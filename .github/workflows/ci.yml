@@ -58,7 +58,7 @@ jobs:
       # even a run whose tests fail leaves a warm cache behind.
       - name: Save the cabal store
         if: steps.cache-cabal.outputs.cache-hit != 'true'
-        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ steps.setup.outputs.cabal-store }}
           key: ${{ steps.cache-cabal.outputs.cache-primary-key }}
@@ -204,14 +204,14 @@ jobs:
       # whatever the audit goes on to report.
       - name: Save the cabal store used to build cabal-audit
         if: steps.deps-changed.outputs.changed == 'true' && steps.cache-audit-bin.outputs.cache-hit != 'true' && steps.cache-audit-store.outputs.cache-hit != 'true'
-        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ steps.setup.outputs.cabal-store }}
           key: ${{ steps.cache-audit-store.outputs.cache-primary-key }}
 
       - name: Save the cabal-audit binary
         if: steps.deps-changed.outputs.changed == 'true' && steps.cache-audit-bin.outputs.cache-hit != 'true'
-        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .ci-tools
           key: ${{ steps.cache-audit-bin.outputs.cache-primary-key }}
