@@ -4,7 +4,7 @@ What is actually installed and verified on the maintainer's
 development machine, and what is still open. This file is the
 authority for toolchain claims: if a step is not recorded here as
 run, it has not been run. Last updated 2026-12-24 (deployment
-workflow added).
+workflow added; its cache layout amended the same day).
 
 ## Native Haskell (verified)
 
@@ -206,7 +206,7 @@ on 2026-12-23:
   and all passed; the core suite is untouched and still passes
   (56 examples, 0 failures).
 
-## Deployment (written 2026-12-24, not yet run - ADR 0013)
+## Deployment (ADR 0013; cache layout amended 2026-12-24)
 
 - **Model**: GitHub Actions builds, Wrangler uploads.
   `.github/workflows/deploy.yml` runs on every push to `main`
@@ -223,10 +223,19 @@ on 2026-12-23:
   `ghcup config add-release-channel cross` +
   `emconfigure ghcup install ghc --set
   javascript-unknown-ghcjs-9.12.2` procedure, Node 26.15.1,
-  pnpm 12.29.0. The Emscripten tree, the cross compiler tree
-  (with the `~/.ghcup/bin` wrappers), and the web cabal store
-  are cached under keys covering the versions and the build
-  plan, following CI's cache pattern.
+  pnpm 12.29.0. The Emscripten tree is cached under its
+  version. The whole GHCup installation - `~/.ghcup/bin`,
+  `~/.ghcup/ghc`, `~/.ghcup/cabal`, so the native and cross
+  compilers together - is one cache under a key naming every
+  version literally, and `haskell-actions/setup` runs only on
+  its miss; a hit puts the cached `~/.ghcup/bin` on PATH
+  instead (the bin entries are relative symlinks into the
+  trees, so the restore is coherent at the same `$HOME`). The
+  web cabal store is cached under the build plan's hash, as in
+  CI's cabal job, and the pnpm store through setup-node's
+  cache. No cache save in the workflow can be orphaned by an
+  earlier step's failure; the audit and the reasoning are in
+  ADR 0013's 2026-12-24 amendment.
 - **Wrangler 4.176.0**, exact-pinned, run as
   `pnpm dlx wrangler@4.176.0` - not a workspace dependency and
   not the wrangler-action; the reasons and the quarantine
@@ -241,11 +250,15 @@ on 2026-12-23:
   **`production`**, which the deploy job declares. The
   environment has no required reviewers until 1.0.0
   (ADR 0013).
-- **Not yet verified**: the workflow has never run. The first
-  real run is what confirms the secrets' scope, the project
-  creation, the cache behaviour, and the deployed site itself;
-  until then every deployment claim is about the local pieces
-  listed above, not about a live site.
+- **Run status**: the workflow has run and the site is
+  deployed (the first run failed on the `build-site.sh`
+  executable bit - a snapshot-push mode loss, fixed in PR #9 -
+  not on anything in this section). What remains unverified
+  is the amended cache layout: the first cold run under it
+  must save the unified GHCup cache, and the first warm run
+  must restore it with the setup step skipped, before the
+  hardening counts as observed rather than designed
+  (ADR 0013, amendment).
 
 ## Open items
 
