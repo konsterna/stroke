@@ -21,17 +21,23 @@ library
   import:           warnings
   exposed-modules:
     Stroke.Ast
+    Stroke.Blockly
     Stroke.Eval
     Stroke.Name
     Stroke.Value
   hs-source-dirs:   src
   default-language: GHC2021
   default-extensions:
+    OverloadedStrings
     StrictData
   build-depends:
+    aeson >= 2.2 && < 3,
     base >= 4.19 && < 5,
+    bytestring >= 0.11 && < 0.13,
     containers >= 0.6 && < 0.8,
-    text >= 2.0 && < 3
+    scientific >= 0.3 && < 0.4,
+    text >= 2.0 && < 3,
+    vector >= 0.13 && < 0.14
 
 test-suite stroke-core-tests
   import:           warnings

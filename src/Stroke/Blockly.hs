@@ -1,0 +1,209 @@
+-- | Reading a Blockly workspace as a Stroke program.
+--
+-- The functional concept this module demonstrates is "parse, don't
+-- validate" at a system boundary. A Blockly workspace arrives as
+-- JSON - untrusted, loosely shaped, written by a JavaScript
+-- library - and leaves this module as a 'Stroke.Ast.Expr', a value
+-- the rest of the core can trust completely. Every way the JSON
+-- can fail to be a program is a constructor of 'BlocklyError',
+-- returned in an 'Either'; nothing here throws, guesses, or
+-- repairs silently.
+--
+-- The workspace is a view, not a model (ADR 0004): Blockly's
+-- serialization is never the project format. This module reads
+-- exactly the block types the editor defines - literals, the four
+-- arithmetic operations, @if@, and @let@, matching what the
+-- evaluator supports - and names any other block type in an
+-- 'UnsupportedBlock' error rather than ignoring it.
+module Stroke.Blockly
+  ( BlocklyError (..)
+  , parseWorkspace
+  , parseWorkspaceJson
+  ) where
+
+import Data.Aeson (Value (..), eitherDecodeStrict)
+import qualified Data.Aeson.Key as Key
+import qualified Data.Aeson.KeyMap as KeyMap
+import Data.ByteString (ByteString)
+import Data.Ratio ((%))
+import Data.Scientific (Scientific, base10Exponent, coefficient)
+import Data.Text (Text)
+import qualified Data.Text as Text
+import qualified Data.Vector as Vector
+import Stroke.Ast (ArithOp (..), Expr (..))
+import Stroke.Name (Name (..))
+
+-- | Everything that can go wrong while reading a workspace, as
+-- data: one constructor per refusal, each carrying exactly what a
+-- learner (or an editor) needs to find the problem.
+data BlocklyError
+  = -- | The bytes were not JSON at all. Carries the decoder's
+    -- explanation.
+    MalformedJson Text
+  | -- | The JSON was not shaped like a Blockly workspace.
+    -- Carries a description of the part that was wrong.
+    MalformedWorkspace Text
+  | -- | The workspace held no blocks. A Stroke program is one
+    -- expression, so an empty canvas is an error, not a program.
+    EmptyWorkspace
+  | -- | The workspace held more than one top-level block. A
+    -- Stroke program is a single expression; carries the count.
+    MultipleTopLevelBlocks Int
+  | -- | A block whose type is outside the supported set. Carries
+    -- the block's type, named exactly as Blockly reported it.
+    UnsupportedBlock Text
+  | -- | A block was missing a field it needs: the block type and
+    -- the field name.
+    MissingField Text Text
+  | -- | A block was missing an input it needs: the block type and
+    -- the input name.
+    MissingInput Text Text
+  | -- | A field was present but held the wrong kind of value (or,
+    -- for a @let@ name, was empty): the block type and the field
+    -- name.
+    InvalidField Text Text
+  deriving (Eq, Show)
+
+-- | Parse a workspace from raw JSON bytes, as exported by
+-- Blockly's serialization.
+parseWorkspaceJson :: ByteString -> Either BlocklyError Expr
+parseWorkspaceJson bytes = case eitherDecodeStrict bytes of
+  Left message -> Left (MalformedJson (Text.pack message))
+  Right value -> parseWorkspace value
+
+-- | Parse a workspace from a decoded JSON value. The expected
+-- shape is Blockly's own: an object whose @blocks@ object holds an
+-- array of top-level blocks, of which a Stroke program has
+-- exactly one. One wrinkle belongs to Blockly's serializer, not to
+-- Stroke: it omits sections that hold nothing, so an empty
+-- workspace serializes as the empty object @{}@ - an absent
+-- @blocks@ entry means an empty workspace, not a malformed one.
+parseWorkspace :: Value -> Either BlocklyError Expr
+parseWorkspace value = case value of
+  Object root -> case KeyMap.lookup "blocks" root of
+    Nothing -> Left EmptyWorkspace
+    Just (Object blocksObject) -> do
+      blocksValue <- requireKey "the block array of a workspace" blocksObject "blocks"
+      case blocksValue of
+        Array blocks -> case Vector.toList blocks of
+          [] -> Left EmptyWorkspace
+          [single] -> parseBlock single
+          several -> Left (MultipleTopLevelBlocks (length several))
+        _ -> Left (MalformedWorkspace "the \"blocks\" entry of a workspace is not an array")
+    Just _ -> Left (MalformedWorkspace "the \"blocks\" entry of a workspace is not an object")
+  _ -> Left (MalformedWorkspace "a workspace is not a JSON object")
+
+-- | Parse one block (and, recursively, the blocks in its inputs)
+-- into an expression.
+parseBlock :: Value -> Either BlocklyError Expr
+parseBlock value = case value of
+  Object block -> do
+    blockType <- case KeyMap.lookup "type" block of
+      Just (String text) -> Right text
+      Just _ -> Left (MalformedWorkspace "a block's \"type\" is not a string")
+      Nothing -> Left (MalformedWorkspace "a block has no \"type\"")
+    case blockType of
+      "stroke_number" -> NumberLit <$> numberField blockType block "NUM"
+      "stroke_text" -> TextLit <$> textField blockType block "TEXT"
+      "stroke_add" -> arithmetic blockType block Add
+      "stroke_subtract" -> arithmetic blockType block Subtract
+      "stroke_multiply" -> arithmetic blockType block Multiply
+      "stroke_divide" -> arithmetic blockType block Divide
+      "stroke_if" ->
+        IfExpr
+          <$> inputExpr blockType block "COND"
+          <*> inputExpr blockType block "THEN"
+          <*> inputExpr blockType block "ELSE"
+      "stroke_let" ->
+        Let
+          <$> nameField blockType block "NAME"
+          <*> inputExpr blockType block "VALUE"
+          <*> inputExpr blockType block "BODY"
+      unsupported -> Left (UnsupportedBlock unsupported)
+  _ -> Left (MalformedWorkspace "a block is not a JSON object")
+
+-- | An arithmetic block: two inputs, @A@ and @B@, and an operator
+-- chosen by the block type.
+arithmetic :: Text -> KeyMap.KeyMap Value -> ArithOp -> Either BlocklyError Expr
+arithmetic blockType block op =
+  Arith op
+    <$> inputExpr blockType block "A"
+    <*> inputExpr blockType block "B"
+
+-- | The expression held by one named input of a block. Blockly
+-- connects an input either to a real block or to a shadow block
+-- (its way of showing a default value); both are programs, so
+-- both are read the same way.
+inputExpr :: Text -> KeyMap.KeyMap Value -> Text -> Either BlocklyError Expr
+inputExpr blockType block inputName = do
+  inputs <- case KeyMap.lookup "inputs" block of
+    Just (Object inputs) -> Right inputs
+    Just _ -> Left (MalformedWorkspace "a block's \"inputs\" is not an object")
+    Nothing -> Left (MissingInput blockType inputName)
+  connection <- case KeyMap.lookup (Key.fromText inputName) inputs of
+    Just (Object connection) -> Right connection
+    Just _ -> Left (MalformedWorkspace "an input connection is not an object")
+    Nothing -> Left (MissingInput blockType inputName)
+  case KeyMap.lookup "block" connection of
+    Just child -> parseBlock child
+    Nothing -> case KeyMap.lookup "shadow" connection of
+      Just child -> parseBlock child
+      Nothing -> Left (MissingInput blockType inputName)
+
+-- | The numeric value of a field, converted to an exact rational:
+-- a child who types 1.5 gets @3 % 2@, never a floating-point
+-- approximation, because Stroke numbers are exact (see
+-- 'Stroke.Ast.Expr').
+numberField :: Text -> KeyMap.KeyMap Value -> Text -> Either BlocklyError Rational
+numberField blockType block fieldName = do
+  field <- fieldValue blockType block fieldName
+  case field of
+    Number scientific -> Right (scientificToRational scientific)
+    _ -> Left (InvalidField blockType fieldName)
+
+-- | The text value of a field.
+textField :: Text -> KeyMap.KeyMap Value -> Text -> Either BlocklyError Text
+textField blockType block fieldName = do
+  field <- fieldValue blockType block fieldName
+  case field of
+    String text -> Right text
+    _ -> Left (InvalidField blockType fieldName)
+
+-- | The binding name of a @let@ block: a text field that may not
+-- be empty, because a binding with no name could never be
+-- referenced.
+nameField :: Text -> KeyMap.KeyMap Value -> Text -> Either BlocklyError Name
+nameField blockType block fieldName = do
+  text <- textField blockType block fieldName
+  if Text.null text
+    then Left (InvalidField blockType fieldName)
+    else Right (Name text)
+
+-- | The raw JSON value of one named field of a block.
+fieldValue :: Text -> KeyMap.KeyMap Value -> Text -> Either BlocklyError Value
+fieldValue blockType block fieldName = do
+  fields <- case KeyMap.lookup "fields" block of
+    Just (Object fields) -> Right fields
+    Just _ -> Left (MalformedWorkspace "a block's \"fields\" is not an object")
+    Nothing -> Left (MissingField blockType fieldName)
+  case KeyMap.lookup (Key.fromText fieldName) fields of
+    Just field -> Right field
+    Nothing -> Left (MissingField blockType fieldName)
+
+-- | Look up a key that a workspace must have, or describe the
+-- malformed shape.
+requireKey :: Text -> KeyMap.KeyMap Value -> Text -> Either BlocklyError Value
+requireKey what object key = case KeyMap.lookup (Key.fromText key) object of
+  Just value -> Right value
+  Nothing -> Left (MalformedWorkspace ("missing " <> what))
+
+-- | Convert a JSON number to an exact rational. A 'Scientific' is
+-- a coefficient times a power of ten; both directions of the
+-- exponent have an exact rational form, built here directly
+-- rather than through any floating-point detour.
+scientificToRational :: Scientific -> Rational
+scientificToRational scientific
+  | powerOfTen >= 0 = fromInteger (coefficient scientific * 10 ^ powerOfTen)
+  | otherwise = coefficient scientific % (10 ^ negate powerOfTen)
+  where
+    powerOfTen = base10Exponent scientific

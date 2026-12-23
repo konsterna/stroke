@@ -1,0 +1,32 @@
+cabal-version:      2.2
+name:               stroke-web
+version:            0.1.0.0
+synopsis:           The Stroke web shell (Miso, compiled to JavaScript)
+description:
+  The imperative shell around stroke-core: a Miso front end
+  (ADR 0003) compiled with GHC's built-in JavaScript backend
+  (ADR 0002), hosting the Blockly editor (ADR 0004). The result is
+  a fully static web site; there is no backend (ADR 0005).
+license:            MIT
+license-file:       ../../LICENSE
+author:             Stroke contributors
+maintainer:         Stroke contributors
+category:           Web
+build-type:         Simple
+
+common options
+  if arch(javascript)
+    ld-options:
+      -sEXPORTED_RUNTIME_METHODS=HEAP8
+
+executable stroke-web
+  import:           options
+  main-is:          Main.hs
+  hs-source-dirs:   app
+  default-language: GHC2021
+  ghc-options:      -Wall
+  build-depends:
+    base >= 4.19 && < 5,
+    miso >= 1.15 && < 1.16,
+    stroke-core,
+    text >= 2.0 && < 3

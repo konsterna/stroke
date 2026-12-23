@@ -1,0 +1,17 @@
+packages: ., ../..
+
+-- This project targets the browser: it is built with GHC's
+-- built-in JavaScript backend (ADR 0002), not the native compiler
+-- named in the repository root project. Dependency versions are
+-- pinned by this directory's cabal.project.freeze and the
+-- index-state below (ADR 0008), updated together, in the open.
+index-state: 2026-12-22T23:48:18Z
+
+with-compiler: javascript-unknown-ghcjs-ghc
+
+-- cabal does not derive the cross compiler's ghc-pkg from the
+-- compiler name in this setup; without this stanza it finds the
+-- native ghc-pkg on PATH and refuses the version mismatch. The
+-- name is resolved on PATH, so this stays machine-independent.
+program-locations
+  ghc-pkg-location: javascript-unknown-ghcjs-ghc-pkg
