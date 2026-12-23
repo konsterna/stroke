@@ -75,6 +75,12 @@ data Expr
     -- answer is therefore never reported - the same reason an
     -- @if@ never evaluates the branch it does not take.
     Logic LogicOp Expr Expr
+  | -- | Negation of a boolean: the answer is the opposite of the
+    -- operand's. The smallest boolean operation there is - one
+    -- operand, no operator to choose - and unlike @and@ and @or@
+    -- it raises no short-circuit question: its one operand is
+    -- always evaluated, because the answer always depends on it.
+    Not Expr
   | -- | @if@ as an expression: condition, then-branch, else-branch.
     IfExpr Expr Expr Expr
   | -- | Immutable binding: @Let name bound body@ binds the value of

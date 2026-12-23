@@ -13,8 +13,8 @@
 -- serialization is never the project format. This module reads
 -- exactly the block types the editor defines - literals (number,
 -- text, boolean), the four arithmetic operations, comparisons,
--- boolean logic, @if@, and @let@, matching what the evaluator
--- supports - and names any
+-- boolean logic and negation, @if@, and @let@, matching what the
+-- evaluator supports - and names any
 -- other block type in an 'UnsupportedBlock' error rather than
 -- ignoring it.
 module Stroke.Blockly
@@ -114,6 +114,7 @@ parseBlock value = case value of
       "stroke_divide" -> arithmetic blockType block Divide
       "stroke_compare" -> comparison blockType block
       "stroke_logic" -> logic blockType block
+      "stroke_not" -> Not <$> inputExpr blockType block "A"
       "stroke_if" ->
         IfExpr
           <$> inputExpr blockType block "COND"
