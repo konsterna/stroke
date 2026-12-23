@@ -2,7 +2,10 @@ name: CI
 
 # Actions are pinned to full commit SHAs, never tags (ADR 0008).
 # The SHA comments name the release each pin corresponds to; a pin
-# update is a reviewed dependency change like any other.
+# update is a reviewed dependency change like any other, and the
+# action's Node.js runtime is part of what that review checks
+# (ADR 0010): Node 20 actions are being force-migrated by GitHub,
+# so pins track Node 24-native releases.
 
 on:
   push:
@@ -18,13 +21,47 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - name: Check out the repository
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
 
       - name: Set up GHC and cabal
-        uses: haskell-actions/setup@9f3ac506801e8cf9661c4418b85eac599d33e426 # v2
+        id: setup
+        uses: haskell-actions/setup@9f3ac506801e8cf9661c4418b85eac599d33e426 # v2.13.1
         with:
           ghc-version: "9.10.3"
           cabal-version: "3.16.1.0"
+
+      # The dry run writes dist-newstyle/cache/plan.json without
+      # building anything; its hash is the cache key below, so the
+      # store is restored exactly when the resolved plan matches
+      # and approximately (restore-keys) when it merely resembles
+      # an older one - cabal rebuilds only what the new plan needs.
+      - name: Configure and resolve the build plan
+        run: |
+          cabal configure --enable-tests --disable-documentation
+          cabal build all --dry-run
+
+      - name: Restore the cabal store
+        id: cache-cabal
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ${{ steps.setup.outputs.cabal-store }}
+          key: ${{ runner.os }}-ghc-${{ steps.setup.outputs.ghc-version }}-cabal-${{ steps.setup.outputs.cabal-version }}-plan-${{ hashFiles('**/plan.json') }}
+          restore-keys: |
+            ${{ runner.os }}-ghc-${{ steps.setup.outputs.ghc-version }}-cabal-${{ steps.setup.outputs.cabal-version }}-plan-
+
+      - name: Install dependencies
+        if: steps.cache-cabal.outputs.cache-hit != 'true'
+        run: cabal build all --only-dependencies --enable-tests
+
+      # The save runs before the build and test steps on purpose:
+      # the dependencies are already fully built at this point, so
+      # even a run whose tests fail leaves a warm cache behind.
+      - name: Save the cabal store
+        if: steps.cache-cabal.outputs.cache-hit != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ${{ steps.setup.outputs.cabal-store }}
+          key: ${{ steps.cache-cabal.outputs.cache-primary-key }}
 
       - name: Build everything, warnings as errors
         run: cabal build all --enable-tests
@@ -37,48 +74,101 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - name: Check out the repository
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
 
-      # HLint is pinned twice, per ADR 0010: the setup action by
-      # full commit SHA (this is its v2.4.9 tag, verified against
-      # the action's repository), and the HLint version exactly.
-      - name: Set up HLint
-        uses: haskell-actions/hlint-setup@0b0024319753ba0c8b2fa21b7018ed252aed8181 # v2.4.9
-        with:
-          version: "3.10"
+      # HLint is installed from its official release binary, not
+      # via haskell-actions/hlint-setup: that action's newest
+      # release (v2.4.9, checked 2026-12-23) still targets the
+      # deprecated Node 20 runtime. The tarball is the official
+      # ndmitchell/hlint v3.10 release asset
+      # (hlint-3.10-x86_64-linux.tar.gz); the sha256 below was
+      # computed from that asset as downloaded on 2026-12-23 and
+      # is verified on every run before anything is extracted.
+      # HLint needs no cache: this download is the whole setup.
+      - name: Install HLint 3.10 (checksum-verified release binary)
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/hlint.tar.gz" https://github.com/ndmitchell/hlint/releases/download/v3.10/hlint-3.10-x86_64-linux.tar.gz
+          echo "ccabc8802a58154699a3583b8dddc5ea2e6d65753a62c45c0e80088ebb16b42b  $RUNNER_TEMP/hlint.tar.gz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/hlint"
+          tar xzf "$RUNNER_TEMP/hlint.tar.gz" -C "$RUNNER_TEMP/hlint"
 
       - name: Run HLint over the Haskell sources
-        run: hlint src test
+        run: '"$RUNNER_TEMP/hlint/hlint-3.10/hlint" src test'
 
   cabal-audit:
     name: cabal-audit (dependency advisories)
     runs-on: ubuntu-24.04
     steps:
       - name: Check out the repository
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
 
       - name: Set up GHC and cabal
-        uses: haskell-actions/setup@9f3ac506801e8cf9661c4418b85eac599d33e426 # v2
+        id: setup
+        uses: haskell-actions/setup@9f3ac506801e8cf9661c4418b85eac599d33e426 # v2.13.1
         with:
           ghc-version: "9.10.3"
           cabal-version: "3.16.1.0"
+
+      # Building cabal-audit from source is this job's expensive
+      # part, so both the installed binary and the cabal store it
+      # was built with are cached. The binary lives under the
+      # workspace (.ci-tools) because $RUNNER_TEMP does not survive
+      # a run and cannot be cached. The keys cover everything the
+      # binary is a function of: its pinned commit, the index-state
+      # it is built against, and the GHC/cabal versions.
+      - name: Restore the cabal-audit binary
+        id: cache-audit-bin
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: .ci-tools
+          key: ${{ runner.os }}-cabal-audit-075deb5dff271725276cc928642b377694ec6ea0-index-2026-12-22T23:48:18Z-ghc-${{ steps.setup.outputs.ghc-version }}-cabal-${{ steps.setup.outputs.cabal-version }}
+
+      - name: Restore the cabal store used to build cabal-audit
+        id: cache-audit-store
+        if: steps.cache-audit-bin.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ${{ steps.setup.outputs.cabal-store }}
+          key: ${{ runner.os }}-cabal-audit-store-075deb5dff271725276cc928642b377694ec6ea0-index-2026-12-22T23:48:18Z-ghc-${{ steps.setup.outputs.ghc-version }}-cabal-${{ steps.setup.outputs.cabal-version }}
+          restore-keys: |
+            ${{ runner.os }}-cabal-audit-store-075deb5dff271725276cc928642b377694ec6ea0-index-2026-12-22T23:48:18Z-ghc-${{ steps.setup.outputs.ghc-version }}-cabal-
 
       # cabal-audit (MangoIV's, ADR 0010 - not the stale Hackage
       # package of the same name) is built from an exact pinned
       # commit of its repository. Its own cabal.project pins its
       # source-repository dependencies by commit; the index-state
-      # below matches cabal.project's and moves with it.
+      # below matches cabal.project's and moves with it. Both steps
+      # are skipped entirely on an exact binary cache hit.
       - name: Check out cabal-audit at its pinned commit
+        if: steps.cache-audit-bin.outputs.cache-hit != 'true'
         run: |
           git clone https://github.com/MangoIV/cabal-audit.git "$RUNNER_TEMP/cabal-audit"
           git -C "$RUNNER_TEMP/cabal-audit" checkout 075deb5dff271725276cc928642b377694ec6ea0
 
       - name: Build and install cabal-audit
+        if: steps.cache-audit-bin.outputs.cache-hit != 'true'
         run: >
           (cd "$RUNNER_TEMP/cabal-audit" && cabal install exe:cabal-audit
           --index-state=2026-12-22T23:48:18Z
-          --installdir="$RUNNER_TEMP/bin"
+          --installdir="$GITHUB_WORKSPACE/.ci-tools/bin"
           --overwrite-policy=always)
 
+      # Saves run before the audit step, as in the cabal job: the
+      # tool build is complete here, so even a run whose audit
+      # fails leaves warm caches behind.
+      - name: Save the cabal store used to build cabal-audit
+        if: steps.cache-audit-bin.outputs.cache-hit != 'true' && steps.cache-audit-store.outputs.cache-hit != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ${{ steps.setup.outputs.cabal-store }}
+          key: ${{ steps.cache-audit-store.outputs.cache-primary-key }}
+
+      - name: Save the cabal-audit binary
+        if: steps.cache-audit-bin.outputs.cache-hit != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: .ci-tools
+          key: ${{ steps.cache-audit-bin.outputs.cache-primary-key }}
+
       - name: Audit this project's dependencies
-        run: '"$RUNNER_TEMP/bin/cabal-audit" --fail-on-warning'
+        run: '"$GITHUB_WORKSPACE/.ci-tools/bin/cabal-audit" --fail-on-warning'
