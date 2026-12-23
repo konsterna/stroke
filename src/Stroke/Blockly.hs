@@ -12,8 +12,8 @@
 -- The workspace is a view, not a model (ADR 0004): Blockly's
 -- serialization is never the project format. This module reads
 -- exactly the block types the editor defines - literals (number,
--- text, boolean), the four arithmetic operations, @if@, and
--- @let@, matching what the evaluator supports - and names any
+-- text, boolean), the four arithmetic operations, comparisons,
+-- @if@, and @let@, matching what the evaluator supports - and names any
 -- other block type in an 'UnsupportedBlock' error rather than
 -- ignoring it.
 module Stroke.Blockly
@@ -31,7 +31,7 @@ import Data.Scientific (Scientific, base10Exponent, coefficient)
 import Data.Text (Text)
 import qualified Data.Text as Text
 import qualified Data.Vector as Vector
-import Stroke.Ast (ArithOp (..), Expr (..))
+import Stroke.Ast (ArithOp (..), CompareOp (..), Expr (..))
 import Stroke.Name (Name (..))
 
 -- | Everything that can go wrong while reading a workspace, as
@@ -111,6 +111,7 @@ parseBlock value = case value of
       "stroke_subtract" -> arithmetic blockType block Subtract
       "stroke_multiply" -> arithmetic blockType block Multiply
       "stroke_divide" -> arithmetic blockType block Divide
+      "stroke_compare" -> comparison blockType block
       "stroke_if" ->
         IfExpr
           <$> inputExpr blockType block "COND"
@@ -130,6 +131,17 @@ arithmetic :: Text -> KeyMap.KeyMap Value -> ArithOp -> Either BlocklyError Expr
 arithmetic blockType block op =
   Arith op
     <$> inputExpr blockType block "A"
+    <*> inputExpr blockType block "B"
+
+-- | A comparison block: two inputs, @A@ and @B@, and an operator
+-- chosen by a dropdown field. The inputs carry no kind
+-- restriction here; comparing values that cannot be compared is
+-- the evaluator's refusal to name, not the parser's.
+comparison :: Text -> KeyMap.KeyMap Value -> Either BlocklyError Expr
+comparison blockType block =
+  Compare
+    <$> compareOpField blockType block "OP"
+    <*> inputExpr blockType block "A"
     <*> inputExpr blockType block "B"
 
 -- | The expression held by one named input of a block. Blockly
@@ -183,6 +195,25 @@ boolField blockType block fieldName = do
   case field of
     String "TRUE" -> Right True
     String "FALSE" -> Right False
+    _ -> Left (InvalidField blockType fieldName)
+
+-- | The operator of a comparison block's dropdown field. As
+-- with the boolean block, Blockly serializes the value the
+-- definition paired with the visible label: @"EQ"@ for @=@,
+-- @"NE"@ for @≠@, @"LT"@ for @<@, @"LE"@ for @≤@, @"GT"@ for @>@,
+-- @"GE"@ for @≥@. Anything else - a different string, or a field
+-- that is not a string at all - is an invalid field, never a
+-- guess.
+compareOpField :: Text -> KeyMap.KeyMap Value -> Text -> Either BlocklyError CompareOp
+compareOpField blockType block fieldName = do
+  field <- fieldValue blockType block fieldName
+  case field of
+    String "EQ" -> Right EqualTo
+    String "NE" -> Right NotEqualTo
+    String "LT" -> Right LessThan
+    String "LE" -> Right LessThanOrEqual
+    String "GT" -> Right GreaterThan
+    String "GE" -> Right GreaterThanOrEqual
     _ -> Left (InvalidField blockType fieldName)
 
 -- | The binding name of a @let@ block: a text field that may not

@@ -193,6 +193,36 @@ spec = do
       parseWorkspaceJson
         "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_bool\",\"fields\":{\"BOOL\":true}}]}}"
         `shouldBe` Left (InvalidField "stroke_bool" "BOOL")
+    it "parses a comparison block for each of the six operators" $ do
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_compare\",\"fields\":{\"OP\":\"EQ\"},\"inputs\":{\"A\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":2}}},\"B\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":2}}}}}]}}"
+        `shouldBe` Right (Compare EqualTo (num 2) (num 2))
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_compare\",\"fields\":{\"OP\":\"NE\"},\"inputs\":{\"A\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":2}}},\"B\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":3}}}}}]}}"
+        `shouldBe` Right (Compare NotEqualTo (num 2) (num 3))
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_compare\",\"fields\":{\"OP\":\"LT\"},\"inputs\":{\"A\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":1}}},\"B\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":2}}}}}]}}"
+        `shouldBe` Right (Compare LessThan (num 1) (num 2))
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_compare\",\"fields\":{\"OP\":\"LE\"},\"inputs\":{\"A\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":3}}},\"B\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":2}}}}}]}}"
+        `shouldBe` Right (Compare LessThanOrEqual (num 3) (num 2))
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_compare\",\"fields\":{\"OP\":\"GT\"},\"inputs\":{\"A\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":3}}},\"B\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":2}}}}}]}}"
+        `shouldBe` Right (Compare GreaterThan (num 3) (num 2))
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_compare\",\"fields\":{\"OP\":\"GE\"},\"inputs\":{\"A\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":3}}},\"B\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":3}}}}}]}}"
+        `shouldBe` Right (Compare GreaterThanOrEqual (num 3) (num 3))
+    it "reports a comparison operator outside the six as an invalid field" $ do
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_compare\",\"fields\":{\"OP\":\"APPROX\"},\"inputs\":{\"A\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":1}}},\"B\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":2}}}}}]}}"
+        `shouldBe` Left (InvalidField "stroke_compare" "OP")
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_compare\",\"fields\":{\"OP\":0},\"inputs\":{\"A\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":1}}},\"B\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":2}}}}}]}}"
+        `shouldBe` Left (InvalidField "stroke_compare" "OP")
+    it "reports a missing input of a comparison block by name" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_compare\",\"fields\":{\"OP\":\"LT\"},\"inputs\":{\"A\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":1}}}}}]}}"
+        `shouldBe` Left (MissingInput "stroke_compare" "B")
     it "parses addition of two number blocks" $
       parseWorkspaceJson
         "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_add\",\"inputs\":{\"A\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":2}}},\"B\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":3}}}}}]}}"
