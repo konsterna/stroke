@@ -184,6 +184,9 @@ Full reasoning lives in the ADRs; this is the settled shape:
   - `stroke_list` - a list of values, in order; the gear dialog
     adds and removes items (Lists, the first block of its
     category).
+  - `stroke_lambda` - a function of one input: the parameter
+    name, and the body that is its answer (Functions, the first
+    block of its category).
 - Fully static web: no backend, no accounts, no sharing server.
   Sharing is by exported project files, done by the user (ADR 0005).
 - The UI reads as a Scratch homage at a glance, with original assets

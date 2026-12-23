@@ -39,6 +39,7 @@ const blockDefinitions: JsonBlockDefinition[] = [
   ...arithmeticBlocks,
   ...choiceBlocks,
   ...bindingBlocks,
+  ...functionsBlocks,
 ];
 
 Blockly.common.defineBlocksWithJsonArray(blockDefinitions);
@@ -50,6 +51,7 @@ const toolbox = {
     arithmeticToolbox,
     choiceToolbox,
     bindingToolbox,
+    functionsToolbox,
     listsToolbox,
   ],
 };

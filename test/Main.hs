@@ -339,6 +339,22 @@ spec = do
       parseWorkspaceJson
         "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_var\",\"fields\":{\"NAME\":\"   \"}}]}}"
         `shouldBe` Left (InvalidField "stroke_var" "NAME")
+    it "parses a lambda block into a function" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_lambda\",\"fields\":{\"PARAM\":\"x\"},\"inputs\":{\"BODY\":{\"block\":{\"type\":\"stroke_var\",\"fields\":{\"NAME\":\"x\"}}}}}]}}"
+        `shouldBe` Right (Lambda (Name "x") (Var (Name "x")))
+    it "reports an empty lambda parameter name as an invalid field" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_lambda\",\"fields\":{\"PARAM\":\"\"},\"inputs\":{\"BODY\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":1}}}}}]}}"
+        `shouldBe` Left (InvalidField "stroke_lambda" "PARAM")
+    it "reports a whitespace-only lambda parameter name as an invalid field" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_lambda\",\"fields\":{\"PARAM\":\"   \"},\"inputs\":{\"BODY\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":1}}}}}]}}"
+        `shouldBe` Left (InvalidField "stroke_lambda" "PARAM")
+    it "reports a missing body of a lambda block by name" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_lambda\",\"fields\":{\"PARAM\":\"x\"}}]}}"
+        `shouldBe` Left (MissingInput "stroke_lambda" "BODY")
     it "parses a list block into a list of its items, in item order" $
       parseWorkspaceJson
         "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_list\",\"extraState\":{\"itemCount\":3},\"inputs\":{\"ITEM0\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":1}}},\"ITEM1\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":2}}},\"ITEM2\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":3}}}}}]}}"
