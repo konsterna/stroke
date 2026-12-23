@@ -1,6 +1,8 @@
 # ADR 0004: Blockly with the Zelos renderer, via FFI
 
-Status: accepted, 2026-12-23.
+Status: accepted, 2026-12-23. The plain-JavaScript glue clause is
+superseded by [ADR 0011](0011-strict-typescript-glue.md); the
+rest of this ADR stands.
 
 ## Context
 

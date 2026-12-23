@@ -152,12 +152,13 @@ on 2026-12-23:
   pinned by tests in `test/Main.hs`, written after observing the
   real serializer output.
 - **Site assembly.** `apps/web/build-site.sh` builds the
-  executable and assembles a self-contained static directory in
+  executable, compiles the glue from its TypeScript source
+  (below), and assembles a self-contained static directory in
   `apps/web/out/` (about 6.1 MB): `index.html`, `style.css`,
   `glue.js`, the compiled `all.js`, and Blockly's compressed core,
   English messages, and media copied from the pnpm install. Any
   static host can serve that directory (ADR 0005).
-- **End-to-end run, headless.** `apps/web/verify/run.mjs` (run as
+- **End-to-end run, headless.** `apps/web/verify/run.mts` (run as
   `pnpm verify` from `apps/web`, after `build-site.sh`) loads the
   assembled site into jsdom 31.3.0, waits for the shell and the
   injected editor, and builds programs from real blocks in the
@@ -176,6 +177,33 @@ on 2026-12-23:
 - **Browser execution is still unverified.** Everything above ran
   under Node + jsdom. No real browser has loaded the assembled
   site yet.
+
+## TypeScript surface (verified 2026-12-23, ADR 0011)
+
+- **The glue and the harness are TypeScript now.** `site/glue.ts`
+  and `verify/run.mts` replace the plain-JavaScript files of
+  phase 2 step 3, under the strictest configuration in
+  `apps/web/tsconfig.json` (provenance and per-target adaptations:
+  ADR 0011). typescript 7.1.2, @types/node 26.6.12 and
+  @types/jsdom 30.0.0 are exact-pinned devDependencies
+  (ADR 0008).
+- **Typecheck.** `pnpm typecheck` from `apps/web` (what CI's
+  `typescript` job runs) is `tsc --noEmit` over both targets and
+  passes clean. `skipLibCheck: false` was tried and reverted:
+  Blockly 13.5.1's own declarations fail it (TS2415 in
+  `core/field_variable.d.ts`); the flag stays at the canonical
+  `true` (ADR 0011).
+- **Emission.** `build-site.sh` compiles the glue with the site
+  tsconfig into `apps/web/.build/` (git-ignored) and copies the
+  one emitted file into the site. The site target's
+  `module: Preserve` matters: NodeNext emit appends `export {};`,
+  which the classic-script page cannot parse - the first
+  assembled run of the converted glue failed exactly there
+  (SyntaxError in the harness), and Preserve is the fix.
+- **Behaviour unchanged.** After the conversion, the six
+  end-to-end checks above were re-run against the assembled site
+  and all passed; the core suite is untouched and still passes
+  (56 examples, 0 failures).
 
 ## Open items
 
