@@ -1,0 +1,33 @@
+name: CI
+
+# Actions are pinned to full commit SHAs, never tags (ADR 0008).
+# The SHA comments name the release each pin corresponds to; a pin
+# update is a reviewed dependency change like any other.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  cabal:
+    name: cabal build and test (native GHC)
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Set up GHC and cabal
+        uses: haskell-actions/setup@9f3ac506801e8cf9661c4418b85eac599d33e426 # v2
+        with:
+          ghc-version: "9.10.3"
+          cabal-version: "3.16.1.0"
+
+      - name: Build everything, warnings as errors
+        run: cabal build all --enable-tests
+
+      - name: Run the test suite
+        run: cabal test all --test-show-details=direct
