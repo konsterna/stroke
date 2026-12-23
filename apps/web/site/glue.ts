@@ -26,7 +26,8 @@ import type { WorkspaceSvg } from 'blockly';
 // block: it has an output connection and no previous/next statement
 // connections, and it can only sit inside another block's input.
 // The set is exactly the set Stroke.Blockly in the core can read:
-// literals, the four arithmetic operations, if, and let. The
+// literals (number, text, boolean), the four arithmetic
+// operations, if, and let. The
 // toolbox further down gives the arithmetic blocks shadow number
 // blocks as their inputs, so a freshly dragged-out block is already
 // a complete program the core can evaluate.
@@ -49,6 +50,15 @@ interface FieldInputArgument {
   readonly text: string;
 }
 
+// A dropdown field: the definition pairs each visible label with
+// the value Blockly serializes for that choice, which is the
+// string the core parser reads.
+interface FieldDropdownArgument {
+  readonly type: 'field_dropdown';
+  readonly name: string;
+  readonly options: readonly (readonly [string, string])[];
+}
+
 interface InputValueArgument {
   readonly type: 'input_value';
   readonly name: string;
@@ -57,7 +67,11 @@ interface InputValueArgument {
   readonly check?: string;
 }
 
-type BlockArgument = FieldNumberArgument | FieldInputArgument | InputValueArgument;
+type BlockArgument =
+  | FieldNumberArgument
+  | FieldInputArgument
+  | FieldDropdownArgument
+  | InputValueArgument;
 
 interface JsonBlockDefinition {
   readonly type: string;
@@ -96,6 +110,23 @@ const blockDefinitions: JsonBlockDefinition[] = [
     output: 'String',
     colour: 230,
     tooltip: 'A piece of text.',
+  },
+  {
+    type: 'stroke_bool',
+    message0: '%1',
+    args0: [
+      {
+        type: 'field_dropdown',
+        name: 'BOOL',
+        options: [
+          ['true', 'TRUE'],
+          ['false', 'FALSE'],
+        ],
+      },
+    ],
+    output: 'Boolean',
+    colour: 230,
+    tooltip: 'True or false: the kind of value an if block chooses with.',
   },
   {
     type: 'stroke_add',
@@ -200,6 +231,7 @@ const toolbox = {
       contents: [
         {kind: 'block', type: 'stroke_number'},
         {kind: 'block', type: 'stroke_text'},
+        {kind: 'block', type: 'stroke_bool'},
       ],
     },
     {
