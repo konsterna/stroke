@@ -17,3 +17,4 @@ in [../SPEC.md](../SPEC.md); ADRs record why it is that way.
 | [0008](0008-supply-chain-security.md) | Supply-chain security: pnpm, Flatt, 3-day quarantine, pins everywhere |
 | [0009](0009-formal-verification-roadmap.md) | Formal verification as a staged roadmap (roadmap only, not implemented) |
 | [0010](0010-static-analysis.md) | Static analysis: GHC first, then HLint and cabal-audit in CI |
+| [0012](0012-dependabot-hybrid.md) | Dependency automation is a hybrid: Dependabot for Actions and JS, cabal-audit for Haskell |
