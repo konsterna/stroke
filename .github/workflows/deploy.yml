@@ -194,7 +194,7 @@ jobs:
       # Emscripten environment itself.
       - name: Assemble the static site
         working-directory: apps/web
-        run: ./build-site.sh
+        run: bash ./build-site.sh
 
       # Wrangler is Cloudflare's own CLI, run from a pinned npm
       # package via pnpm dlx - deliberately not a dependency of
