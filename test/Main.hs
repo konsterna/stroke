@@ -327,6 +327,18 @@ spec = do
       parseWorkspaceJson
         "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_let\",\"fields\":{\"NAME\":\"x\"},\"inputs\":{\"VALUE\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":7}}},\"BODY\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":1}}}}}]}}"
         `shouldBe` Right (Let (Name "x") (num 7) (num 1))
+    it "parses a var block into a reference to its name" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_var\",\"fields\":{\"NAME\":\"x\"}}]}}"
+        `shouldBe` Right (Var (Name "x"))
+    it "reports an empty var name as an invalid field" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_var\",\"fields\":{\"NAME\":\"\"}}]}}"
+        `shouldBe` Left (InvalidField "stroke_var" "NAME")
+    it "reports a whitespace-only var name as an invalid field" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_var\",\"fields\":{\"NAME\":\"   \"}}]}}"
+        `shouldBe` Left (InvalidField "stroke_var" "NAME")
     it "evaluates a parsed workspace end to end" $
       case parseWorkspaceJson
         "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_add\",\"inputs\":{\"A\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":2}}},\"B\":{\"block\":{\"type\":\"stroke_multiply\",\"inputs\":{\"A\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":3}}},\"B\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":4}}}}}}}}]}}" of
