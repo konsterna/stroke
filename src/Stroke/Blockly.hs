@@ -14,9 +14,12 @@
 -- exactly the block types the editor defines - literals (number,
 -- text, boolean), the four arithmetic operations, comparisons,
 -- boolean logic and negation, @if@, @let@, references to bound
--- names, and list literals, matching what the evaluator
--- supports - and names any other block type in an
--- 'UnsupportedBlock' error rather than ignoring it.
+-- names, list literals, and functions (lambda blocks), matching
+-- what the evaluator supports - and names any other block type
+-- in an 'UnsupportedBlock' error rather than ignoring it. A
+-- lambda block's parameter name is read with the same
+-- strictness as a var block's name ('referenceNameField'): a
+-- function whose input has no name could never use it.
 module Stroke.Blockly
   ( BlocklyError (..)
   , parseWorkspace
@@ -128,6 +131,10 @@ parseBlock value = case value of
           <*> inputExpr blockType block "VALUE"
           <*> inputExpr blockType block "BODY"
       "stroke_var" -> Var <$> referenceNameField blockType block "NAME"
+      "stroke_lambda" ->
+        Lambda
+          <$> referenceNameField blockType block "PARAM"
+          <*> inputExpr blockType block "BODY"
       "stroke_list" -> listLiteral blockType block
       unsupported -> Left (UnsupportedBlock unsupported)
   _ -> Left (MalformedWorkspace "a block is not a JSON object")

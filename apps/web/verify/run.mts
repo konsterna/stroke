@@ -186,6 +186,19 @@ function varBlock(workspace: WorkspaceSvg, name: string): BlockSvg {
   return block;
 }
 
+// A lambda block: the parameter name typed into its text
+// field, and the body connected as its one input.
+function lambdaBlock(
+  workspace: WorkspaceSvg,
+  param: string,
+  body: BlockSvg,
+): BlockSvg {
+  const block = freshBlock(workspace, 'stroke_lambda');
+  block.setFieldValue(param, 'PARAM');
+  connect(block, 'BODY', body);
+  return block;
+}
+
 // A list block holding the given numbers. A fresh list block
 // arrives with three item inputs - the state it is dragged out
 // of the toolbox in - so the three-item case needs no state
@@ -364,6 +377,30 @@ async function main(): Promise<void> {
   connect(letListBlock, 'BODY', varBlock(workspace, 'xs'));
   outcomes.push(
     await expectConsole('let xs = [1, 2] in xs, the list under its name', '= [1, 2]'),
+  );
+
+  workspace.clear();
+  lambdaBlock(workspace, 'x', varBlock(workspace, 'x'));
+  outcomes.push(
+    await expectConsole(
+      'a lambda block on its own, a function as a value',
+      '= <function>',
+    ),
+  );
+
+  workspace.clear();
+  const letFnBlock = freshBlock(workspace, 'stroke_let');
+  letFnBlock.setFieldValue('f', 'NAME');
+  const addOneBlock = freshBlock(workspace, 'stroke_add');
+  connect(addOneBlock, 'A', varBlock(workspace, 'x'));
+  connect(addOneBlock, 'B', numberBlock(workspace, 1));
+  connect(letFnBlock, 'VALUE', lambdaBlock(workspace, 'x', addOneBlock));
+  connect(letFnBlock, 'BODY', varBlock(workspace, 'f'));
+  outcomes.push(
+    await expectConsole(
+      'let f = fun x → x + 1 in f, the function under its name',
+      '= <function>',
+    ),
   );
 
   workspace.clear();
