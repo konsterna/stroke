@@ -13,11 +13,10 @@
 -- serialization is never the project format. This module reads
 -- exactly the block types the editor defines - literals (number,
 -- text, boolean), the four arithmetic operations, comparisons,
--- boolean logic and negation, @if@, @let@, and references to
--- bound names, matching what the
--- evaluator supports - and names any
--- other block type in an 'UnsupportedBlock' error rather than
--- ignoring it.
+-- boolean logic and negation, @if@, @let@, references to bound
+-- names, and list literals, matching what the evaluator
+-- supports - and names any other block type in an
+-- 'UnsupportedBlock' error rather than ignoring it.
 module Stroke.Blockly
   ( BlocklyError (..)
   , parseWorkspace
@@ -28,6 +27,8 @@ import Data.Aeson (Value (..), eitherDecodeStrict)
 import qualified Data.Aeson.Key as Key
 import qualified Data.Aeson.KeyMap as KeyMap
 import Data.ByteString (ByteString)
+import Data.Char (digitToInt, isDigit)
+import Data.List (sort)
 import Data.Ratio ((%))
 import Data.Scientific (Scientific, base10Exponent, coefficient)
 import Data.Text (Text)
@@ -127,6 +128,7 @@ parseBlock value = case value of
           <*> inputExpr blockType block "VALUE"
           <*> inputExpr blockType block "BODY"
       "stroke_var" -> Var <$> referenceNameField blockType block "NAME"
+      "stroke_list" -> listLiteral blockType block
       unsupported -> Left (UnsupportedBlock unsupported)
   _ -> Left (MalformedWorkspace "a block is not a JSON object")
 
@@ -160,6 +162,53 @@ logic blockType block =
     <$> logicOpField blockType block "OP"
     <*> inputExpr blockType block "A"
     <*> inputExpr blockType block "B"
+
+-- | A list block: however many item inputs it carries, read in
+-- item order. The block's saved state records the item count,
+-- but the parser does not need it: the items are the inputs, and
+-- a list whose items were all removed in the gear dialog has no
+-- inputs at all - the empty list, a value rather than a refusal.
+-- Inputs that are not items (the editor never makes one) are
+-- ignored, exactly as the other block readers pass over inputs
+-- they do not know.
+listLiteral :: Text -> KeyMap.KeyMap Value -> Either BlocklyError Expr
+listLiteral blockType block = case KeyMap.lookup "inputs" block of
+  Nothing -> Right (ListLit [])
+  Just (Object inputs) -> do
+    let indices =
+          sort
+            [ index
+            | key <- KeyMap.keys inputs
+            , Just index <- [itemInputIndex (Key.toText key)]
+            ]
+    ListLit
+      <$> traverse
+        (\index -> inputExpr blockType block (itemInputName index))
+        indices
+  Just _ -> Left (MalformedWorkspace "a block's \"inputs\" is not an object")
+
+-- | The name of a list block's item input at an index: @ITEM0@,
+-- @ITEM1@, and so on - the names the editor gives them.
+itemInputName :: Int -> Text
+itemInputName index = "ITEM" <> Text.pack (show index)
+
+-- | The index of an item input's name, if the name is one: the
+-- mirror of 'itemInputName'. Read structurally - the prefix,
+-- then nothing but digits - rather than by pattern, and with no
+-- partial reads: a name that is not an item input is 'Nothing',
+-- never an error.
+itemInputIndex :: Text -> Maybe Int
+itemInputIndex name = do
+  digits <- Text.stripPrefix "ITEM" name
+  if Text.null digits || not (Text.all isDigit digits)
+    then Nothing
+    else
+      Just
+        ( Text.foldl'
+            (\total digit -> total * 10 + digitToInt digit)
+            0
+            digits
+        )
 
 -- | The expression held by one named input of a block. Blockly
 -- connects an input either to a real block or to a shadow block

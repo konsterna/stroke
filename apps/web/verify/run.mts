@@ -186,6 +186,25 @@ function varBlock(workspace: WorkspaceSvg, name: string): BlockSvg {
   return block;
 }
 
+// A list block holding the given numbers. A fresh list block
+// arrives with three item inputs - the state it is dragged out
+// of the toolbox in - so the three-item case needs no state
+// call; any other count is applied through the block's own
+// saved-state entry point, the same call deserialization makes.
+function listBlock(
+  workspace: WorkspaceSvg,
+  values: readonly number[],
+): BlockSvg {
+  const block = freshBlock(workspace, 'stroke_list');
+  if (values.length !== 3) {
+    block.loadExtraState?.({itemCount: values.length});
+  }
+  values.forEach((value, index) => {
+    connect(block, `ITEM${index}`, numberBlock(workspace, value));
+  });
+  return block;
+}
+
 // An if block whose condition is a logic block.
 function ifLogicBlock(
   workspace: WorkspaceSvg,
@@ -328,6 +347,23 @@ async function main(): Promise<void> {
   connect(letVarBlock, 'BODY', addVarBlock);
   outcomes.push(
     await expectConsole('let x = 5 in x + 1, the name used in the body', '= 6'),
+  );
+
+  workspace.clear();
+  listBlock(workspace, [1, 2, 3]);
+  outcomes.push(await expectConsole('the list [1, 2, 3]', '= [1, 2, 3]'));
+
+  workspace.clear();
+  listBlock(workspace, []);
+  outcomes.push(await expectConsole('the empty list', '= []'));
+
+  workspace.clear();
+  const letListBlock = freshBlock(workspace, 'stroke_let');
+  letListBlock.setFieldValue('xs', 'NAME');
+  connect(letListBlock, 'VALUE', listBlock(workspace, [1, 2]));
+  connect(letListBlock, 'BODY', varBlock(workspace, 'xs'));
+  outcomes.push(
+    await expectConsole('let xs = [1, 2] in xs, the list under its name', '= [1, 2]'),
   );
 
   workspace.clear();

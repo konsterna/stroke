@@ -27,6 +27,9 @@ import type { WorkspaceSvg } from 'blockly';
 // registers the one and injects with the other. The definitions
 // themselves live with their categories (blocks/values.ts and its
 // siblings); the types they are written in live in blocks/defs.ts.
+// The one exception is the list block: a mutator is behaviour,
+// not data, so blocks/lists.ts defines it in code and registers
+// it itself, and contributes only its toolbox category here.
 
 // The array itself is not readonly: Blockly's any[] parameter
 // refuses a readonly array (TS4104), and the array is created
@@ -42,7 +45,13 @@ Blockly.common.defineBlocksWithJsonArray(blockDefinitions);
 
 const toolbox = {
   kind: 'categoryToolbox',
-  contents: [valuesToolbox, arithmeticToolbox, choiceToolbox, bindingToolbox],
+  contents: [
+    valuesToolbox,
+    arithmeticToolbox,
+    choiceToolbox,
+    bindingToolbox,
+    listsToolbox,
+  ],
 };
 
 // ----------------------------------------------------------------

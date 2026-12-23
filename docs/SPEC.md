@@ -181,6 +181,9 @@ Full reasoning lives in the ADRs; this is the settled shape:
   - `stroke_let` - an immutable binding (Binding).
   - `stroke_var` - a reference to a name bound by a `let`
     (Binding).
+  - `stroke_list` - a list of values, in order; the gear dialog
+    adds and removes items (Lists, the first block of its
+    category).
 - Fully static web: no backend, no accounts, no sharing server.
   Sharing is by exported project files, done by the user (ADR 0005).
 - The UI reads as a Scratch homage at a glance, with original assets

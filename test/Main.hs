@@ -339,6 +339,22 @@ spec = do
       parseWorkspaceJson
         "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_var\",\"fields\":{\"NAME\":\"   \"}}]}}"
         `shouldBe` Left (InvalidField "stroke_var" "NAME")
+    it "parses a list block into a list of its items, in item order" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_list\",\"extraState\":{\"itemCount\":3},\"inputs\":{\"ITEM0\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":1}}},\"ITEM1\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":2}}},\"ITEM2\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":3}}}}}]}}"
+        `shouldBe` Right (ListLit [num 1, num 2, num 3])
+    it "reads a list block's items by item index, not by their order in the JSON" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_list\",\"extraState\":{\"itemCount\":2},\"inputs\":{\"ITEM1\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":2}}},\"ITEM0\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":1}}}}}]}}"
+        `shouldBe` Right (ListLit [num 1, num 2])
+    it "parses a list block with no inputs as the empty list" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_list\",\"extraState\":{\"itemCount\":0}}]}}"
+        `shouldBe` Right (ListLit [])
+    it "parses a list block with one item, held by a shadow block" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_list\",\"extraState\":{\"itemCount\":1},\"inputs\":{\"ITEM0\":{\"shadow\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":7}}}}}]}}"
+        `shouldBe` Right (ListLit [num 7])
     it "evaluates a parsed workspace end to end" $
       case parseWorkspaceJson
         "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_add\",\"inputs\":{\"A\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":2}}},\"B\":{\"block\":{\"type\":\"stroke_multiply\",\"inputs\":{\"A\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":3}}},\"B\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":4}}}}}}}}]}}" of
