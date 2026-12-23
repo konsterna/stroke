@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stroke</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<!-- Load order is the architecture (ADR 0003, ADR 0004): Blockly
+     first, then its English messages, then the compiled Haskell
+     shell (all.js), then the glue that connects the two. -->
+<script src="blockly/blockly_compressed.js"></script>
+<script src="blockly/msg/en.js"></script>
+<script src="all.js"></script>
+<script src="glue.js"></script>
+</body>
+</html>

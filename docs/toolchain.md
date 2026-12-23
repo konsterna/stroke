@@ -3,8 +3,7 @@
 What is actually installed and verified on the maintainer's
 development machine, and what is still open. This file is the
 authority for toolchain claims: if a step is not recorded here as
-run, it has not been run. Last updated 2026-12-23 (phase 1;
-static-analysis section added the same day).
+run, it has not been run. Last updated 2026-12-23 (phase 2).
 
 ## Native Haskell (verified)
 
@@ -12,7 +11,7 @@ static-analysis section added the same day).
   `~/.ghcup`; put `~/.ghcup/bin` on `PATH` before building.
 - Verified 2026-12-23: `cabal build all` completes warning-free
   under `-Wall -Werror`, and `cabal test` passes the whole suite
-  (36 examples, 0 failures).
+  (56 examples, 0 failures, as of phase 2 step 3).
 - Dependency versions are pinned by `cabal.project.freeze` and the
   `index-state` in `cabal.project` (ADR 0008).
 
@@ -22,16 +21,6 @@ properties through a small hand-written helper in `test/Main.hs`
 instead of that glue package. The suite depends only on `hspec`
 and `QuickCheck`; this is a deliberate, recorded deviation, not an
 accident.
-
-Environment note: this machine ships only the GMP runtime library
-(`libgmp.so.10`), not the `libgmp.so` development symlink the
-linker asks for, so a fresh native build in a clean checkout
-fails at link time with `cannot find -lgmp`. A machine-local
-symlink passed with `--extra-lib-dirs` is the workaround used
-here; with it, `cabal build all` and `cabal test` pass in a clean
-checkout (36 examples, 0 failures, verified 2026-12-23). CI
-runners are unaffected: the setup action installs the system
-development libraries.
 
 ## JavaScript target (verified end to end)
 
@@ -79,49 +68,118 @@ on 2026-12-23:
 
    Output verified under Node 26.15.1: `hello from Haskell`.
 
-## JavaScript dependency tooling (in force, no dependencies yet)
+## JavaScript dependency tooling (in force, dependencies landed)
 
 - Node **26.15.1** and pnpm **12.29.0** (user-space install under
   `~/workspace/tools`). pnpm only, under ADR 0008: Flatt Takumi
   Guard registry, three-day `minimumReleaseAge`, exact versions,
-  committed `pnpm-lock.yaml` (currently carrying no project
-  dependencies, because there are none yet).
+  committed `pnpm-lock.yaml`.
+- The first JavaScript dependencies landed in phase 2 (2026-12-23),
+  inside the standard above: **Blockly 13.5.1** (a dependency of
+  the `stroke-web` workspace package in `apps/web`) and
+  **jsdom 31.3.0** (its devDependency, used only by the headless
+  verification harness). Blockly's declared peer range
+  (jsdom >=27.4 <32) is satisfied by that devDependency in the
+  same workspace package, which `strictPeerDependencies` required
+  to be made explicit.
 
-## Static analysis (ADR 0010)
+## Miso on the JavaScript backend (verified 2026-12-23, phase 2)
 
-- **HLint 3.10, run locally 2026-12-23** (the official release
-  binary): `hlint src test` reports **No hints** and exits 0.
-  Hint count before: 0; after: 0. No code changes and no
-  suppressions were needed. In CI the HLint job uses
-  `haskell-actions/hlint-setup` pinned to its v2.4.9 commit with
-  HLint version 3.10 exactly.
-  Note: `cabal install hlint` inside this project cannot work -
-  `cabal.project.freeze` pins the project's own dependencies
-  (QuickCheck ==2.19.0.0), which conflict with HLint's bounds.
-  Tool installs are never governed by the project's freeze file;
-  that is deliberate, not a bug.
-- **cabal-audit: CI job added; local run NOT verified.** Building
-  MangoIV's cabal-audit 1.0.0.0 from its pinned commit
-  (`075deb5dff271725276cc928642b377694ec6ea0`) at this project's
-  index-state was attempted twice on this machine. The solver
-  resolves a full plan (roughly 180 units - `hsec-tools` pulls in
-  pandoc), but the build did not complete in reasonable time
-  here: shared CPU and proxy-throttled package downloads left it
-  a handful of units in after repeated attempts, and it was
-  stopped. The audit has therefore never been run locally, and
-  no local "clean audit" is claimed. The CI job in
-  `.github/workflows/ci.yml` is the execution route; its first
-  real run happens on GitHub, through the maintainer's `gh` flow
-  for workflow files (ADR 0010's delivery note).
+- **Miso 1.15.0.0 builds against `javascript-unknown-ghcjs-9.12.2`.**
+  The spike application in `apps/web` (a counter written as
+  init/update/view, per ADR 0003) compiles end to end:
+  `stroke-web.jsexe/all.js`, about 4.4 MB unminified. Dependency
+  versions for the web project are pinned by
+  `apps/web/cabal.project.freeze` and the `index-state` in
+  `apps/web/cabal.project` (ADR 0008). The first full dependency
+  build took about 21 minutes on this machine; later builds are
+  incremental.
+- **Build command.** From `apps/web`, with the Emscripten
+  environment sourced, a plain build works:
+
+  ```sh
+  source ~/.emsdk/emsdk_env.sh
+  cabal build exe:stroke-web
+  ```
+
+  One non-obvious requirement, recorded because it cost a failed
+  build to find: cabal does not derive the cross compiler's
+  `ghc-pkg` from the compiler name here - it finds the native
+  `ghc-pkg` on `PATH` and refuses the version mismatch.
+  `apps/web/cabal.project` therefore carries a
+  `program-locations` stanza naming
+  `javascript-unknown-ghcjs-ghc-pkg` (resolved on `PATH`, so the
+  file stays machine-independent). Passing
+  `--with-compiler=javascript-unknown-ghcjs-ghc
+  --with-hc-pkg=javascript-unknown-ghcjs-ghc-pkg` explicitly is
+  equivalent.
+- **Run, verified headlessly.** The compiled counter was executed
+  under Node 26.15.1 with jsdom 31.3.0 as the DOM (a throwaway
+  verification harness in `/tmp`, not a project dependency): the
+  app mounted, rendered the counter at 0, and responded to click
+  events on its + and - buttons, moving the displayed count to 1
+  and back to 0. That is a full Model-View-Update round trip of
+  real compiled output, not a load check.
+- **Browser execution is still unverified.** jsdom is a DOM
+  implementation, not a browser; nothing has yet been served as a
+  page and opened in Chrome, Firefox, or Safari.
+
+## Web shell, Blockly, and site assembly (verified 2026-12-23, phase 2 step 3)
+
+- **The shell is complete and wired end to end.** `apps/web` now
+  builds the three-pane shell (palette / workspace / stage) with
+  `stroke-core` as a dependency: workspace JSON arrives through the
+  FFI callback, is parsed by `Stroke.Blockly`, evaluated by
+  `Stroke.Eval`, and the console in the stage shows the value or
+  the named refusal. The web freeze file already pinned every
+  package the enlarged plan needs (verified by comparing the plan
+  against `apps/web/cabal.project.freeze`; no freeze change was
+  required).
+- **FFI convention, learned from a run-time failure.** GHC's
+  JavaScript backend applies a `foreign import javascript` string
+  to the Haskell arguments as a function call; the string must be
+  a JavaScript function expression, e.g.
+  `((callback) => { window.strokeOnWorkspaceChanged = callback; })`.
+  GHCJS's `$1` template style is emitted verbatim and fails at run
+  time with `ReferenceError: $1 is not defined`. The shell's one
+  foreign import (`app/Main.hs`) uses the function-expression form
+  and says why, in its Haddock.
+- **Blockly's empty-workspace serialization is `{}`.** Blockly
+  omits empty sections when saving, so an empty workspace has no
+  `blocks` entry at all. The core parser now reads an absent
+  `blocks` entry as `EmptyWorkspace` (a `blocks` entry of the
+  wrong shape is still `MalformedWorkspace`); the correction is
+  pinned by tests in `test/Main.hs`, written after observing the
+  real serializer output.
+- **Site assembly.** `apps/web/build-site.sh` builds the
+  executable and assembles a self-contained static directory in
+  `apps/web/out/` (about 6.1 MB): `index.html`, `style.css`,
+  `glue.js`, the compiled `all.js`, and Blockly's compressed core,
+  English messages, and media copied from the pnpm install. Any
+  static host can serve that directory (ADR 0005).
+- **End-to-end run, headless.** `apps/web/verify/run.mjs` (run as
+  `pnpm verify` from `apps/web`, after `build-site.sh`) loads the
+  assembled site into jsdom 31.3.0, waits for the shell and the
+  injected editor, and builds programs from real blocks in the
+  rendered workspace. All six checks passed on 2026-12-23:
+  the empty workspace reports "The workspace is empty - there is
+  no program yet."; `1 + 2` shows `= 3`; `1 ÷ 3` shows `= 1/3`
+  (exact, as designed); `let x = 1 ÷ 3 in 42` shows `= 42`;
+  an `if` whose condition is a number is refused with
+  "Expected a KindBool but found a KindNumber."; and an
+  unsupported block type sent through the same callback is refused
+  by name ("The block \"stroke_teleport\" is not part of Stroke
+  yet."). jsdom's unimplemented canvas `getContext` produced
+  informational errors only (Blockly asks a canvas for text
+  metrics; the harness's SVG stubs cover the measurements the
+  logic depends on, and no check asserts pixels).
+- **Browser execution is still unverified.** Everything above ran
+  under Node + jsdom. No real browser has loaded the assembled
+  site yet.
 
 ## Open items
 
-- **Miso is not yet built against the JS backend.** The framework
-  (ADR 0003) has not been compiled or run in this project; the
-  first Miso build is a phase 2 spike, not a done thing.
-- **No Stroke code has been compiled to JavaScript yet.** Only the
-  hello world above has. `stroke-core` is currently built and
-  tested natively only.
-- **Browser execution is unverified.** The hello world ran under
-  Node, not in a browser, and nothing has been served as a page.
+- **Browser execution is unverified** (see above): the hello
+  world, the Miso spike, and the full shell have run under Node
+  (with jsdom as the DOM), not in a browser.
 - The GHC WebAssembly backend remains deferred (ADR 0002).

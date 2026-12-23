@@ -10,6 +10,7 @@ module Main (main) where
 
 import Data.Ratio ((%))
 import Stroke.Ast (ArithOp (..), CompareOp (..), Expr (..))
+import Stroke.Blockly (BlocklyError (..), parseWorkspaceJson)
 import Stroke.Eval (EvalError (..), eval, evalIn)
 import Stroke.Name (Name (..))
 import Stroke.Value (Value (..), ValueKind (..), emptyEnv, extendEnv)
@@ -159,6 +160,107 @@ spec = do
     it "propagates an error from inside a mapped function" $
       eval (MapExpr (Lambda (Name "x") (Arith Divide (Var (Name "x")) (num 0))) (listOf [1]))
         `shouldBe` Left DivisionByZero
+
+  describe "Blockly workspace parsing" $ do
+    -- The JSON in these examples is the shape Blockly's own
+    -- serialization produces for a workspace: a "blocks" object
+    -- holding an array of top-level blocks, each block a "type",
+    -- optional "fields", and named "inputs" holding child blocks.
+    it "parses a number block" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_number\",\"fields\":{\"NUM\":5}}]}}"
+        `shouldBe` Right (num 5)
+    it "parses a decimal number exactly, as a rational" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_number\",\"fields\":{\"NUM\":1.5}}]}}"
+        `shouldBe` Right (NumberLit (3 % 2))
+    it "parses a text block" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_text\",\"fields\":{\"TEXT\":\"hello\"}}]}}"
+        `shouldBe` Right (TextLit "hello")
+    it "parses addition of two number blocks" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_add\",\"inputs\":{\"A\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":2}}},\"B\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":3}}}}}]}}"
+        `shouldBe` Right (Arith Add (num 2) (num 3))
+    it "parses subtraction, multiplication and division by block type" $ do
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_subtract\",\"inputs\":{\"A\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":7}}},\"B\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":2}}}}}]}}"
+        `shouldBe` Right (Arith Subtract (num 7) (num 2))
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_multiply\",\"inputs\":{\"A\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":7}}},\"B\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":2}}}}}]}}"
+        `shouldBe` Right (Arith Multiply (num 7) (num 2))
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_divide\",\"inputs\":{\"A\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":7}}},\"B\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":2}}}}}]}}"
+        `shouldBe` Right (Arith Divide (num 7) (num 2))
+    it "parses nested blocks recursively" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_add\",\"inputs\":{\"A\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":1}}},\"B\":{\"block\":{\"type\":\"stroke_multiply\",\"inputs\":{\"A\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":2}}},\"B\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":3}}}}}}}}]}}"
+        `shouldBe` Right (Arith Add (num 1) (Arith Multiply (num 2) (num 3)))
+    it "accepts a shadow block in an input, as Blockly emits for defaults" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_add\",\"inputs\":{\"A\":{\"shadow\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":1}}},\"B\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":2}}}}}]}}"
+        `shouldBe` Right (Arith Add (num 1) (num 2))
+    it "parses an if block into an if expression" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_if\",\"inputs\":{\"COND\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":1}}},\"THEN\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":10}}},\"ELSE\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":20}}}}}]}}"
+        `shouldBe` Right (IfExpr (num 1) (num 10) (num 20))
+    it "parses a let block, carrying the bound name" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_let\",\"fields\":{\"NAME\":\"x\"},\"inputs\":{\"VALUE\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":7}}},\"BODY\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":1}}}}}]}}"
+        `shouldBe` Right (Let (Name "x") (num 7) (num 1))
+    it "evaluates a parsed workspace end to end" $
+      case parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_add\",\"inputs\":{\"A\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":2}}},\"B\":{\"block\":{\"type\":\"stroke_multiply\",\"inputs\":{\"A\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":3}}},\"B\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":4}}}}}}}}]}}" of
+        Left parseError -> fail (show parseError)
+        Right expr -> eval expr `shouldBe` Right (vnum 14)
+    it "rejects a block type outside the supported set, by name" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"math_number\",\"fields\":{\"NUM\":5}}]}}"
+        `shouldBe` Left (UnsupportedBlock "math_number")
+    it "rejects an empty workspace" $
+      parseWorkspaceJson "{\"blocks\":{\"blocks\":[]}}"
+        `shouldBe` Left EmptyWorkspace
+    it "rejects more than one top-level block, counting them" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_number\",\"fields\":{\"NUM\":1}},{\"type\":\"stroke_number\",\"fields\":{\"NUM\":2}}]}}"
+        `shouldBe` Left (MultipleTopLevelBlocks 2)
+    it "reports a missing input by block type and input name" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_add\",\"inputs\":{\"A\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":1}}}}}]}}"
+        `shouldBe` Left (MissingInput "stroke_add" "B")
+    it "reports a missing field by block type and field name" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_number\",\"fields\":{}}]}}"
+        `shouldBe` Left (MissingField "stroke_number" "NUM")
+    it "reports a field of the wrong kind as an invalid field" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_number\",\"fields\":{\"NUM\":\"five\"}}]}}"
+        `shouldBe` Left (InvalidField "stroke_number" "NUM")
+    it "reports an empty let name as an invalid field" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_let\",\"fields\":{\"NAME\":\"\"},\"inputs\":{\"VALUE\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":7}}},\"BODY\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":1}}}}}]}}"
+        `shouldBe` Left (InvalidField "stroke_let" "NAME")
+    it "reports JSON that is not JSON at all" $
+      ( case parseWorkspaceJson "this is not json" of
+          Left (MalformedJson _) -> True
+          _ -> False
+      )
+        `shouldBe` True
+    it "reads an object with no blocks entry as an empty workspace" $
+      -- Blockly's own serialization of an empty workspace is the
+      -- empty object: it omits sections that hold nothing. An
+      -- absent blocks entry therefore means "no blocks", which is
+      -- the same refusal as an empty block array - not a malformed
+      -- shape. (Observed from Blockly 13.5.1's serializer while
+      -- wiring the web shell, phase 2 step 3.)
+      parseWorkspaceJson "{}"
+        `shouldBe` Left EmptyWorkspace
+    it "reports a blocks entry that is not an object as malformed" $
+      ( case parseWorkspaceJson "{\"blocks\":5}" of
+          Left (MalformedWorkspace _) -> True
+          _ -> False
+      )
+        `shouldBe` True
 
   describe "laws (QuickCheck)" $ do
     prop "addition of numbers commutes" $
