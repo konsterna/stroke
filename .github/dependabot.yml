@@ -1,0 +1,49 @@
+# Dependabot version updates. Decision record: ADR 0012 (hybrid
+# dependency automation). Dependabot owns version updates for the
+# two surfaces it can see - GitHub Actions and the JavaScript
+# dependencies. It has no Haskell/cabal ecosystem, so Haskell
+# advisories stay with cabal-audit in CI (ADR 0010).
+#
+# The cooldown mirrors ADR 0008's three-day quarantine
+# (minimumReleaseAge: 4320 in pnpm-workspace.yaml). Dependabot's
+# own default is also three days today, but the rule is written
+# out here on purpose: it must not silently change if the default
+# moves. Cooldown applies to version updates only; security
+# updates are never delayed by it.
+version: 2
+updates:
+  # GitHub Actions: pins are full commit SHAs (ADR 0008).
+  # Dependabot bumps a SHA pin to the new release's commit SHA,
+  # so the pinning discipline survives automation.
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    cooldown:
+      default-days: 3
+    groups:
+      # Minor and patch bumps land as one grouped PR; majors
+      # stay ungrouped so each is reviewed on its own.
+      actions-minor-and-patch:
+        update-types:
+          - "minor"
+          - "patch"
+
+  # JavaScript dependencies. package-ecosystem "npm" is also
+  # Dependabot's pnpm route: the entry points at the workspace
+  # member's package.json in apps/web, while the lockfile it
+  # updates is the workspace root's pnpm-lock.yaml - that is
+  # where pnpm keeps it, and Dependabot resolves it from there.
+  - package-ecosystem: "npm"
+    directory: "/apps/web"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    cooldown:
+      default-days: 3
+    groups:
+      web-minor-and-patch:
+        update-types:
+          - "minor"
+          - "patch"

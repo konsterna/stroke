@@ -98,12 +98,56 @@ jobs:
   cabal-audit:
     name: cabal-audit (dependency advisories)
     runs-on: ubuntu-24.04
+    # Job-scoped: only this job may file advisory issues. Every
+    # other job keeps the workflow-level contents: read.
+    permissions:
+      contents: read
+      issues: write
     steps:
+      # Full history: the gate step below diffs against the pull
+      # request base (or the push's before-SHA), which a shallow
+      # checkout does not have.
       - name: Check out the repository
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0
+
+      # The audit is a function of the dependency surface alone:
+      # if no dependency-relevant file changed, there is nothing
+      # new for it to find, and every later step in this job is
+      # skipped instead of building cabal-audit (ADR 0010). The
+      # gate is deliberately conservative: an unavailable base
+      # (a push whose before-SHA is missing or the zero SHA), a
+      # failed diff, or any doubt at all means the audit runs.
+      # No third-party action is used; this is git and the event
+      # payload only.
+      - name: Decide whether the dependencies changed
+        id: deps-changed
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          set -u
+          changed=true
+          if [ -n "${BASE_SHA:-}" ] \
+            && [ "$BASE_SHA" != "0000000000000000000000000000000000000000" ] \
+            && git rev-parse --verify --quiet "$BASE_SHA^{commit}" >/dev/null; then
+            if files=$(git diff --name-only "$BASE_SHA" HEAD -- \
+              cabal.project \
+              cabal.project.freeze \
+              '*.cabal' \
+              apps/web/cabal.project \
+              apps/web/cabal.project.freeze); then
+              if [ -z "$files" ]; then
+                changed=false
+              fi
+            fi
+          fi
+          echo "changed=$changed" >> "$GITHUB_OUTPUT"
+          echo "Dependency-relevant files changed: $changed"
 
       - name: Set up GHC and cabal
         id: setup
+        if: steps.deps-changed.outputs.changed == 'true'
         uses: haskell-actions/setup@9f3ac506801e8cf9661c4418b85eac599d33e426 # v2.13.1
         with:
           ghc-version: "9.10.3"
@@ -118,6 +162,7 @@ jobs:
       # it is built against, and the GHC/cabal versions.
       - name: Restore the cabal-audit binary
         id: cache-audit-bin
+        if: steps.deps-changed.outputs.changed == 'true'
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: .ci-tools
@@ -125,7 +170,7 @@ jobs:
 
       - name: Restore the cabal store used to build cabal-audit
         id: cache-audit-store
-        if: steps.cache-audit-bin.outputs.cache-hit != 'true'
+        if: steps.deps-changed.outputs.changed == 'true' && steps.cache-audit-bin.outputs.cache-hit != 'true'
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ${{ steps.setup.outputs.cabal-store }}
@@ -140,13 +185,13 @@ jobs:
       # below matches cabal.project's and moves with it. Both steps
       # are skipped entirely on an exact binary cache hit.
       - name: Check out cabal-audit at its pinned commit
-        if: steps.cache-audit-bin.outputs.cache-hit != 'true'
+        if: steps.deps-changed.outputs.changed == 'true' && steps.cache-audit-bin.outputs.cache-hit != 'true'
         run: |
           git clone https://github.com/MangoIV/cabal-audit.git "$RUNNER_TEMP/cabal-audit"
           git -C "$RUNNER_TEMP/cabal-audit" checkout 075deb5dff271725276cc928642b377694ec6ea0
 
       - name: Build and install cabal-audit
-        if: steps.cache-audit-bin.outputs.cache-hit != 'true'
+        if: steps.deps-changed.outputs.changed == 'true' && steps.cache-audit-bin.outputs.cache-hit != 'true'
         run: >
           (cd "$RUNNER_TEMP/cabal-audit" && cabal install exe:cabal-audit
           --index-state=2026-12-22T23:48:18Z
@@ -154,21 +199,176 @@ jobs:
           --overwrite-policy=always)
 
       # Saves run before the audit step, as in the cabal job: the
-      # tool build is complete here, so even a run whose audit
-      # fails leaves warm caches behind.
+      # tool build is complete here, so the caches are warm
+      # whatever the audit goes on to report.
       - name: Save the cabal store used to build cabal-audit
-        if: steps.cache-audit-bin.outputs.cache-hit != 'true' && steps.cache-audit-store.outputs.cache-hit != 'true'
+        if: steps.deps-changed.outputs.changed == 'true' && steps.cache-audit-bin.outputs.cache-hit != 'true' && steps.cache-audit-store.outputs.cache-hit != 'true'
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ${{ steps.setup.outputs.cabal-store }}
           key: ${{ steps.cache-audit-store.outputs.cache-primary-key }}
 
       - name: Save the cabal-audit binary
-        if: steps.cache-audit-bin.outputs.cache-hit != 'true'
+        if: steps.deps-changed.outputs.changed == 'true' && steps.cache-audit-bin.outputs.cache-hit != 'true'
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: .ci-tools
           key: ${{ steps.cache-audit-bin.outputs.cache-primary-key }}
 
-      - name: Audit this project's dependencies
-        run: '"$GITHUB_WORKSPACE/.ci-tools/bin/cabal-audit" --fail-on-warning'
+      # Report-only (ADR 0010): the audit prints its findings to
+      # the log and writes them as JSON for the filing step below;
+      # it never fails this job. A permanently red job would train
+      # everyone to ignore red - HSEC-2023-0007 against base has no
+      # fixed version at all - so findings live as tracked issues
+      # instead, filed by the next step.
+      - name: Audit this project's dependencies (report-only)
+        if: steps.deps-changed.outputs.changed == 'true'
+        run: |
+          audit_bin="$GITHUB_WORKSPACE/.ci-tools/bin/cabal-audit"
+          "$audit_bin" > cabal-audit-report.txt 2>&1 \
+            || echo "cabal-audit exited $? (report-only; continuing)"
+          cat cabal-audit-report.txt
+          "$audit_bin" --json --to-file cabal-audit.json \
+            || echo "cabal-audit --json exited $? (report-only; continuing)"
+
+      # One issue per advisory ID, deduplicated against every
+      # existing issue, open or closed: a closed issue records a
+      # decision (fixed, accepted risk, not applicable) and is
+      # never refiled. This step is report-only too - its own
+      # failures are logged, never propagated.
+      - name: File issues for advisories found
+        if: steps.deps-changed.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # File one GitHub issue per advisory in cabal-audit's JSON output.
+          # Report-only: this script never fails. Every error is logged and
+          # swallowed so the job stays green (ADR 0010).
+          set -u
+
+          json_file="cabal-audit.json"
+          report_file="cabal-audit-report.txt"
+
+          if [ ! -s "$json_file" ]; then
+            echo "cabal-audit produced no JSON output; nothing to file."
+            exit 0
+          fi
+          if ! jq -e 'type == "object"' "$json_file" >/dev/null 2>&1; then
+            echo "cabal-audit's JSON output is not a JSON object; nothing to file."
+            exit 0
+          fi
+
+          advisory_ids=$(jq -r '[to_entries[] | .value[]? | .id // empty] | unique[]' "$json_file")
+          if [ -z "$advisory_ids" ]; then
+            echo "No advisories found; nothing to file."
+            exit 0
+          fi
+
+          # Best-effort version lookup from the human-readable report. Two
+          # header shapes are known ("dependency \"base\" at version X" and
+          # "Hackage package base at version X"); anything unrecognised
+          # simply leaves the version out of the issue body.
+          versions_file=$(mktemp)
+          if [ -f "$report_file" ]; then
+            awk '
+              /at version/ {
+                pkg = ""; ver = ""
+                for (i = 1; i <= NF; i++) {
+                  if ($i == "package" || $i == "dependency") { pkg = $(i + 1); gsub(/"/, "", pkg) }
+                  if ($i == "version") { ver = $(i + 1) }
+                }
+                curpkg = pkg; curver = ver
+              }
+              /HSEC-[0-9]+-[0-9]+/ {
+                match($0, /HSEC-[0-9]+-[0-9]+/)
+                print substr($0, RSTART, RLENGTH), curpkg, curver
+              }
+            ' "$report_file" | sort -u > "$versions_file"
+          fi
+
+          gh label create security-advisory \
+            --description "Dependency security advisory filed by CI (cabal-audit)" \
+            --color B60205 >/dev/null 2>&1 || true
+
+          printf '%s\n' "$advisory_ids" | while IFS= read -r advisory_id; do
+            [ -n "$advisory_id" ] || continue
+
+            summary=$(jq -r --arg id "$advisory_id" \
+              '[to_entries[] | .value[]? | select(.id == $id) | .summary // empty]
+               | first // "untitled advisory"' "$json_file")
+            packages=$(jq -r --arg id "$advisory_id" \
+              '[to_entries[] | select([.value[]? | .id] | index($id)) | .key]
+               | join(", ")' "$json_file")
+            fixed=$(jq -r --arg id "$advisory_id" \
+              '[to_entries[] | .value[]? | select(.id == $id)
+                | .affected[]? | .ranges[]? | .events[]? | .fixed // empty]
+               | first // ""' "$json_file")
+            url=$(jq -r --arg id "$advisory_id" \
+              '[to_entries[] | .value[]? | select(.id == $id)
+                | .references[]? | .url // empty | select(contains($id))]
+               | first // ""' "$json_file")
+            if [ -z "$url" ]; then
+              url="https://haskell.github.io/security-advisories/advisory/$advisory_id"
+            fi
+            if [ -n "$fixed" ]; then
+              fix_line="A fix is available since version $fixed (for at least one affected package)."
+            else
+              fix_line="No fix version is available."
+            fi
+
+            # Affected packages, with the version in the current plan where
+            # the human-readable report recorded one.
+            affected_lines=""
+            old_ifs=$IFS
+            IFS=','
+            for pkg in $packages; do
+              IFS=$old_ifs
+              pkg=$(printf '%s' "$pkg" | tr -d ' ')
+              ver=$(awk -v id="$advisory_id" -v p="$pkg" \
+                '$1 == id && $2 == p { print $3; exit }' "$versions_file")
+              if [ -n "$ver" ]; then
+                affected_lines="${affected_lines}- ${pkg} ${ver}
+          "
+              else
+                affected_lines="${affected_lines}- ${pkg}
+          "
+              fi
+              IFS=','
+            done
+            IFS=$old_ifs
+
+            existing=$(gh issue list --state all --limit 200 \
+              --search "$advisory_id in:title" \
+              --json number,title,state 2>/dev/null || printf '[]')
+            match=$(printf '%s' "$existing" | jq -r --arg id "$advisory_id" \
+              '[.[] | select(.title | contains($id))]
+               | first | if . then "#\(.number) (\(.state))" else "" end' 2>/dev/null || printf '')
+            if [ -n "$match" ]; then
+              echo "Skipping $advisory_id: issue $match already exists; not refiling."
+              continue
+            fi
+
+            body_file=$(mktemp)
+            {
+              printf 'Filed automatically by the cabal-audit CI job (report-only, ADR 0010).\n\n'
+              printf -- '- Advisory: %s - %s\n' "$advisory_id" "$summary"
+              printf -- '- Advisory URL: %s\n' "$url"
+              printf -- '- Fix: %s\n' "$fix_line"
+              printf 'Affected package(s) in the current plan:\n\n%s\n' "$affected_lines"
+              printf 'Closing this issue records the decision taken (fixed, accepted\n'
+              printf 'risk, or not applicable). A closed issue is never refiled, even\n'
+              printf 'if the advisory still applies.\n'
+            } > "$body_file"
+
+            if created=$(gh issue create \
+                --title "[security-advisory] $advisory_id: $summary" \
+                --label security-advisory \
+                --body-file "$body_file" 2>&1); then
+              echo "Filed $advisory_id: $created"
+            else
+              echo "Could not file $advisory_id (continuing; the job stays green): $created"
+            fi
+            rm -f "$body_file"
+          done
+
+          rm -f "$versions_file"
