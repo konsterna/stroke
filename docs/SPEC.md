@@ -160,6 +160,16 @@ Full reasoning lives in the ADRs; this is the settled shape:
 - Editor: Blockly with the Zelos renderer, driven from Haskell via
   FFI with a minimal glue file, written in strict TypeScript
   (ADR 0004, ADR 0011).
+- The block subset implemented so far, identical in the editor,
+  the core parser, and the evaluator; any other block type is
+  refused by name:
+  - `stroke_number` - a number literal (Values).
+  - `stroke_text` - a text literal (Values).
+  - `stroke_bool` - a boolean literal, true or false (Values).
+  - `stroke_add`, `stroke_subtract`, `stroke_multiply`,
+    `stroke_divide` - the four arithmetic operations (Arithmetic).
+  - `stroke_if` - a choice between two values (Choice).
+  - `stroke_let` - an immutable binding (Binding).
 - Fully static web: no backend, no accounts, no sharing server.
   Sharing is by exported project files, done by the user (ADR 0005).
 - The UI reads as a Scratch homage at a glance, with original assets

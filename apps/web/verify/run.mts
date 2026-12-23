@@ -136,6 +136,15 @@ function numberBlock(workspace: WorkspaceSvg, value: number): BlockSvg {
   return block;
 }
 
+// A boolean block set through its dropdown field, whose value is
+// the serialized choice ('TRUE' or 'FALSE'), as in the JSON the
+// core parser reads.
+function boolBlock(workspace: WorkspaceSvg, value: string): BlockSvg {
+  const block = freshBlock(workspace, 'stroke_bool');
+  block.setFieldValue(value, 'BOOL');
+  return block;
+}
+
 function connect(parent: BlockSvg, inputName: string, child: BlockSvg): void {
   const input = parent.getInput(inputName);
   if (input === null) {
@@ -204,6 +213,24 @@ async function main(): Promise<void> {
   connect(letBlock, 'VALUE', binaryBlock(workspace, 'stroke_divide', 1, 3));
   connect(letBlock, 'BODY', numberBlock(workspace, 42));
   outcomes.push(await expectConsole('let x = 1 / 3 in 42', '= 42'));
+
+  workspace.clear();
+  const ifTrueBlock = freshBlock(workspace, 'stroke_if');
+  connect(ifTrueBlock, 'COND', boolBlock(workspace, 'TRUE'));
+  connect(ifTrueBlock, 'THEN', numberBlock(workspace, 1));
+  connect(ifTrueBlock, 'ELSE', numberBlock(workspace, 2));
+  outcomes.push(
+    await expectConsole('if with a true block as its condition', '= 1'),
+  );
+
+  workspace.clear();
+  const ifFalseBlock = freshBlock(workspace, 'stroke_if');
+  connect(ifFalseBlock, 'COND', boolBlock(workspace, 'FALSE'));
+  connect(ifFalseBlock, 'THEN', numberBlock(workspace, 1));
+  connect(ifFalseBlock, 'ELSE', numberBlock(workspace, 2));
+  outcomes.push(
+    await expectConsole('if with a false block as its condition', '= 2'),
+  );
 
   workspace.clear();
   const ifBlock = freshBlock(workspace, 'stroke_if');
