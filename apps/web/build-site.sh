@@ -5,9 +5,10 @@
 #
 #   site/index.html, site/style.css
 #       The page and its layout, hand-written in this repository.
-#   glue.js
-#       The Blockly glue, compiled by tsc from site/glue.ts
-#       (ADR 0011); the emitted file is a build artefact and is
+#   glue.js, blocks/
+#       The Blockly glue, compiled by tsc from site/glue.ts and
+#       the block-definition modules under site/blocks/
+#       (ADR 0011); the emitted files are build artefacts and are
 #       never edited by hand.
 #   all.js
 #       The compiled Haskell shell: the stroke-web executable built
@@ -48,14 +49,15 @@ fi
 
 # Compile the glue from its TypeScript source (ADR 0011). The
 # site tsconfig emits into .build/, a scratch directory; only the
-# one emitted file is copied into the site below.
+# emitted files are copied into the site below.
 pnpm exec tsc -p site/tsconfig.json
 
 OUT=out
 rm -rf "$OUT"
-mkdir -p "$OUT/blockly/msg"
+mkdir -p "$OUT/blockly/msg" "$OUT/blocks"
 cp site/index.html site/style.css "$OUT/"
 cp .build/glue.js "$OUT/glue.js"
+cp .build/blocks/*.js "$OUT/blocks/"
 cp "$JSEXE_DIR/all.js" "$OUT/all.js"
 cp "$BLOCKLY_DIR/blockly_compressed.js" "$OUT/blockly/"
 cp "$BLOCKLY_DIR/msg/en.js" "$OUT/blockly/msg/en.js"

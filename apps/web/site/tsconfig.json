@@ -15,6 +15,14 @@
   //   (Preserve cannot pair with NodeNext resolution, TS5110;
   //   Bundler resolution only feeds that type import - the glue
   //   resolves no module at run time.)
+  // - moduleDetection is legacy: the base configuration's force
+  //   treats every file as a module, which makes an import-less
+  //   file's top-level names private to that file. The glue's
+  //   companion scripts under blocks/ share theirs with the glue
+  //   on purpose (the block-definition types in blocks/defs.ts
+  //   are the first of them), so this target detects modules the
+  //   legacy way: a file is a module when it imports or exports,
+  //   a shared script when it does not.
   // - noEmit is false, with rootDir/outDir: this target emits.
   //   CI still typechecks it with an explicit --noEmit.
   "extends": "../tsconfig.json",
@@ -23,9 +31,10 @@
     "types": [],
     "module": "Preserve",
     "moduleResolution": "Bundler",
+    "moduleDetection": "legacy",
     "noEmit": false,
     "rootDir": ".",
     "outDir": "../.build"
   },
-  "include": ["glue.ts", "../types/**/*.d.ts"]
+  "include": ["glue.ts", "blocks/**/*.ts", "../types/**/*.d.ts"]
 }

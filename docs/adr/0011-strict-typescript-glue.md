@@ -63,7 +63,14 @@ weighed against that since:
   glue as a classic script and NodeNext emit appends
   `export {};`, which a classic script cannot parse - Preserve
   emits the source's own absent module syntax, and the glue's
-  only import is a type import, which is elided; the verify
+  only import is a type import, which is elided; the site target
+  also sets `moduleDetection: legacy`, because the glue is
+  several classic scripts loaded in order by `index.html` - the
+  shared block-definition vocabulary in `site/blocks/defs.ts`
+  and one module per palette category under `site/blocks/` -
+  whose top-level names are shared on purpose, and the canonical
+  `force` would make every file a module and those names private
+  to their file; the verify
   target gains the `DOM` library (jsdom's window is typed with
   DOM types) and `types: ["node"]` (it is a Node program).
 - `skipLibCheck` was tried at `false` and reverted to the

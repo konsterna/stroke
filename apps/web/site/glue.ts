@@ -1,8 +1,9 @@
 // The Stroke glue: the whole hand-written TypeScript surface of
 // the web shell (ADR 0004, ADR 0011). Its only job is to host
 // Blockly and expose the FFI surface the Haskell side expects. It
-// holds no language logic: block shapes are declared here because
-// Blockly definitions are data for the editor, but what a program
+// holds no language logic: block shapes are declared in the
+// category modules under blocks/ because Blockly definitions are
+// data for the editor, but what a program
 // *means* is decided entirely by the Haskell core, which receives
 // the workspace as JSON through window.strokeOnWorkspaceChanged
 // (the callback the Miso subscription installs, typed in
@@ -20,244 +21,28 @@
 import type { WorkspaceSvg } from 'blockly';
 
 // ----------------------------------------------------------------
-// Block definitions.
-//
-// Stroke blocks are expressions, so every block here is a value
-// block: it has an output connection and no previous/next statement
-// connections, and it can only sit inside another block's input.
-// The set is exactly the set Stroke.Blockly in the core can read:
-// literals (number, text, boolean), the four arithmetic
-// operations, if, and let. The
-// toolbox further down gives the arithmetic blocks shadow number
-// blocks as their inputs, so a freshly dragged-out block is already
-// a complete program the core can evaluate.
-//
-// The interfaces below are the JSON block-definition format,
-// stated precisely on our side of the boundary. Blockly's own
-// entry point (defineBlocksWithJsonArray) is declared by Blockly
-// as taking any[], so these types are what keep our definitions
-// honest; nothing here weakens them to match that signature.
-
-interface FieldNumberArgument {
-  readonly type: 'field_number';
-  readonly name: string;
-  readonly value: number;
-}
-
-interface FieldInputArgument {
-  readonly type: 'field_input';
-  readonly name: string;
-  readonly text: string;
-}
-
-// A dropdown field: the definition pairs each visible label with
-// the value Blockly serializes for that choice, which is the
-// string the core parser reads.
-interface FieldDropdownArgument {
-  readonly type: 'field_dropdown';
-  readonly name: string;
-  readonly options: readonly (readonly [string, string])[];
-}
-
-interface InputValueArgument {
-  readonly type: 'input_value';
-  readonly name: string;
-  // A connection check ('Number', 'String', ...), when the input
-  // only accepts one kind of value; absent when any value fits.
-  readonly check?: string;
-}
-
-type BlockArgument =
-  | FieldNumberArgument
-  | FieldInputArgument
-  | FieldDropdownArgument
-  | InputValueArgument;
-
-interface JsonBlockDefinition {
-  readonly type: string;
-  readonly message0: string;
-  readonly args0: readonly BlockArgument[];
-  readonly message1?: string;
-  readonly args1?: readonly BlockArgument[];
-  readonly message2?: string;
-  readonly args2?: readonly BlockArgument[];
-  // Whether value inputs render on one line; the arithmetic
-  // blocks set it, the rest leave it absent.
-  readonly inputsInline?: boolean;
-  // The connection check this block's output offers, or null for
-  // "any kind of value" (if and let, whose kind is their branches').
-  readonly output: string | null;
-  readonly colour: number;
-  readonly tooltip: string;
-}
+// Block definitions and the toolbox, assembled from the category
+// modules under blocks/: each contributes its blocks' definitions
+// and its toolbox category, in palette order, and this file
+// registers the one and injects with the other. The definitions
+// themselves live with their categories (blocks/values.ts and its
+// siblings); the types they are written in live in blocks/defs.ts.
 
 // The array itself is not readonly: Blockly's any[] parameter
 // refuses a readonly array (TS4104), and the array is created
 // once, here, and never mutated. Its elements stay readonly.
 const blockDefinitions: JsonBlockDefinition[] = [
-  {
-    type: 'stroke_number',
-    message0: '%1',
-    args0: [{type: 'field_number', name: 'NUM', value: 0}],
-    output: 'Number',
-    colour: 230,
-    tooltip: 'A number. Stroke numbers are exact: 1 / 3 is a third, not 0.333...',
-  },
-  {
-    type: 'stroke_text',
-    message0: '"%1"',
-    args0: [{type: 'field_input', name: 'TEXT', text: 'hello'}],
-    output: 'String',
-    colour: 230,
-    tooltip: 'A piece of text.',
-  },
-  {
-    type: 'stroke_bool',
-    message0: '%1',
-    args0: [
-      {
-        type: 'field_dropdown',
-        name: 'BOOL',
-        options: [
-          ['true', 'TRUE'],
-          ['false', 'FALSE'],
-        ],
-      },
-    ],
-    output: 'Boolean',
-    colour: 230,
-    tooltip: 'True or false: the kind of value an if block chooses with.',
-  },
-  {
-    type: 'stroke_add',
-    message0: '%1 + %2',
-    args0: [
-      {type: 'input_value', name: 'A', check: 'Number'},
-      {type: 'input_value', name: 'B', check: 'Number'},
-    ],
-    inputsInline: true,
-    output: 'Number',
-    colour: 120,
-    tooltip: 'Add two numbers.',
-  },
-  {
-    type: 'stroke_subtract',
-    message0: '%1 − %2',
-    args0: [
-      {type: 'input_value', name: 'A', check: 'Number'},
-      {type: 'input_value', name: 'B', check: 'Number'},
-    ],
-    inputsInline: true,
-    output: 'Number',
-    colour: 120,
-    tooltip: 'Subtract the second number from the first.',
-  },
-  {
-    type: 'stroke_multiply',
-    message0: '%1 × %2',
-    args0: [
-      {type: 'input_value', name: 'A', check: 'Number'},
-      {type: 'input_value', name: 'B', check: 'Number'},
-    ],
-    inputsInline: true,
-    output: 'Number',
-    colour: 120,
-    tooltip: 'Multiply two numbers.',
-  },
-  {
-    type: 'stroke_divide',
-    message0: '%1 ÷ %2',
-    args0: [
-      {type: 'input_value', name: 'A', check: 'Number'},
-      {type: 'input_value', name: 'B', check: 'Number'},
-    ],
-    inputsInline: true,
-    output: 'Number',
-    colour: 120,
-    tooltip: 'Divide the first number by the second. The answer stays exact.',
-  },
-  {
-    type: 'stroke_if',
-    message0: 'if %1',
-    args0: [{type: 'input_value', name: 'COND'}],
-    message1: 'then %1',
-    args1: [{type: 'input_value', name: 'THEN'}],
-    message2: 'else %1',
-    args2: [{type: 'input_value', name: 'ELSE'}],
-    output: null,
-    colour: 40,
-    tooltip: 'Choose between two values: the first when the condition is true, the second when it is false.',
-  },
-  {
-    type: 'stroke_let',
-    message0: 'let %1 = %2',
-    args0: [
-      {type: 'field_input', name: 'NAME', text: 'x'},
-      {type: 'input_value', name: 'VALUE'},
-    ],
-    message1: 'in %1',
-    args1: [{type: 'input_value', name: 'BODY'}],
-    output: null,
-    colour: 270,
-    tooltip: 'Give a value a name, and use that name inside the second part. The name only exists there.',
-  },
+  ...valuesBlocks,
+  ...arithmeticBlocks,
+  ...choiceBlocks,
+  ...bindingBlocks,
 ];
 
 Blockly.common.defineBlocksWithJsonArray(blockDefinitions);
 
-// ----------------------------------------------------------------
-// The toolbox: the same semantic categories the shell's palette
-// names (docs/SPEC.md). Arithmetic blocks arrive with shadow
-// numbers already in their inputs (see the note above).
-
-interface ShadowNumber {
-  readonly shadow: {
-    readonly type: 'stroke_number';
-    readonly fields: {readonly NUM: number};
-  };
-}
-
-function shadowNumber(value: number): ShadowNumber {
-  return {shadow: {type: 'stroke_number', fields: {NUM: value}}};
-}
-
 const toolbox = {
   kind: 'categoryToolbox',
-  contents: [
-    {
-      kind: 'category',
-      name: 'Values',
-      colour: '230',
-      contents: [
-        {kind: 'block', type: 'stroke_number'},
-        {kind: 'block', type: 'stroke_text'},
-        {kind: 'block', type: 'stroke_bool'},
-      ],
-    },
-    {
-      kind: 'category',
-      name: 'Arithmetic',
-      colour: '120',
-      contents: [
-        {kind: 'block', type: 'stroke_add', inputs: {A: shadowNumber(1), B: shadowNumber(2)}},
-        {kind: 'block', type: 'stroke_subtract', inputs: {A: shadowNumber(3), B: shadowNumber(1)}},
-        {kind: 'block', type: 'stroke_multiply', inputs: {A: shadowNumber(2), B: shadowNumber(3)}},
-        {kind: 'block', type: 'stroke_divide', inputs: {A: shadowNumber(1), B: shadowNumber(3)}},
-      ],
-    },
-    {
-      kind: 'category',
-      name: 'Choice',
-      colour: '40',
-      contents: [{kind: 'block', type: 'stroke_if'}],
-    },
-    {
-      kind: 'category',
-      name: 'Binding',
-      colour: '270',
-      contents: [{kind: 'block', type: 'stroke_let'}],
-    },
-  ],
+  contents: [valuesToolbox, arithmeticToolbox, choiceToolbox, bindingToolbox],
 };
 
 // ----------------------------------------------------------------

@@ -1,0 +1,109 @@
+// The shared vocabulary of the block definitions: the types the
+// category modules in this directory are written in, and the one
+// helper they share.
+//
+// Stroke blocks are expressions, so every block is a value block:
+// it has an output connection and no previous/next statement
+// connections, and it can only sit inside another block's input.
+// The set of definitions written in these types is exactly the
+// set Stroke.Blockly in the core can read.
+//
+// The interfaces below are the JSON block-definition format,
+// stated precisely on our side of the boundary. Blockly's own
+// entry point (defineBlocksWithJsonArray) is declared by Blockly
+// as taking any[], so these types are what keep our definitions
+// honest; nothing here weakens them to match that signature.
+//
+// Like the rest of the glue, this file is a plain script, not a
+// module (the site tsconfig records why): index.html loads it
+// before the category modules, and its top-level names are shared
+// with them and with glue.ts. Keep those names few and specific.
+
+interface FieldNumberArgument {
+  readonly type: 'field_number';
+  readonly name: string;
+  readonly value: number;
+}
+
+interface FieldInputArgument {
+  readonly type: 'field_input';
+  readonly name: string;
+  readonly text: string;
+}
+
+// A dropdown field: the definition pairs each visible label with
+// the value Blockly serializes for that choice, which is the
+// string the core parser reads.
+interface FieldDropdownArgument {
+  readonly type: 'field_dropdown';
+  readonly name: string;
+  readonly options: readonly (readonly [string, string])[];
+}
+
+interface InputValueArgument {
+  readonly type: 'input_value';
+  readonly name: string;
+  // A connection check ('Number', 'String', ...), when the input
+  // only accepts one kind of value; absent when any value fits.
+  readonly check?: string;
+}
+
+type BlockArgument =
+  | FieldNumberArgument
+  | FieldInputArgument
+  | FieldDropdownArgument
+  | InputValueArgument;
+
+interface JsonBlockDefinition {
+  readonly type: string;
+  readonly message0: string;
+  readonly args0: readonly BlockArgument[];
+  readonly message1?: string;
+  readonly args1?: readonly BlockArgument[];
+  readonly message2?: string;
+  readonly args2?: readonly BlockArgument[];
+  // Whether value inputs render on one line; the arithmetic
+  // blocks set it, the rest leave it absent.
+  readonly inputsInline?: boolean;
+  // The connection check this block's output offers, or null for
+  // "any kind of value" (if and let, whose kind is their branches').
+  readonly output: string | null;
+  readonly colour: number;
+  readonly tooltip: string;
+}
+
+// ----------------------------------------------------------------
+// Toolbox entries.
+//
+// The toolbox is the same semantic categories the shell's palette
+// names (docs/SPEC.md): each category module in this directory
+// contributes one ToolboxCategory, and glue.ts assembles them in
+// palette order. The arithmetic blocks arrive with shadow number
+// blocks already in their inputs, so a freshly dragged-out block
+// is already a complete program the core can evaluate.
+
+interface ShadowNumber {
+  readonly shadow: {
+    readonly type: 'stroke_number';
+    readonly fields: {readonly NUM: number};
+  };
+}
+
+function shadowNumber(value: number): ShadowNumber {
+  return {shadow: {type: 'stroke_number', fields: {NUM: value}}};
+}
+
+interface ToolboxBlockEntry {
+  readonly kind: 'block';
+  readonly type: string;
+  // Shadow blocks pre-placed in the block's inputs, keyed by
+  // input name; absent when the block arrives with empty inputs.
+  readonly inputs?: {readonly [inputName: string]: ShadowNumber};
+}
+
+interface ToolboxCategory {
+  readonly kind: 'category';
+  readonly name: string;
+  readonly colour: string;
+  readonly contents: ToolboxBlockEntry[];
+}
