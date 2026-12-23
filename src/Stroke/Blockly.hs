@@ -183,7 +183,7 @@ listLiteral blockType block = case KeyMap.lookup "inputs" block of
             ]
     ListLit
       <$> traverse
-        (\index -> inputExpr blockType block (itemInputName index))
+        (inputExpr blockType block . itemInputName)
         indices
   Just _ -> Left (MalformedWorkspace "a block's \"inputs\" is not an object")
 
