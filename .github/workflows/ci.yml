@@ -31,3 +31,54 @@ jobs:
 
       - name: Run the test suite
         run: cabal test all --test-show-details=direct
+
+  hlint:
+    name: HLint (idiom check)
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      # HLint is pinned twice, per ADR 0010: the setup action by
+      # full commit SHA (this is its v2.4.9 tag, verified against
+      # the action's repository), and the HLint version exactly.
+      - name: Set up HLint
+        uses: haskell-actions/hlint-setup@0b0024319753ba0c8b2fa21b7018ed252aed8181 # v2.4.9
+        with:
+          version: "3.10"
+
+      - name: Run HLint over the Haskell sources
+        run: hlint src test
+
+  cabal-audit:
+    name: cabal-audit (dependency advisories)
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Set up GHC and cabal
+        uses: haskell-actions/setup@9f3ac506801e8cf9661c4418b85eac599d33e426 # v2
+        with:
+          ghc-version: "9.10.3"
+          cabal-version: "3.16.1.0"
+
+      # cabal-audit (MangoIV's, ADR 0010 - not the stale Hackage
+      # package of the same name) is built from an exact pinned
+      # commit of its repository. Its own cabal.project pins its
+      # source-repository dependencies by commit; the index-state
+      # below matches cabal.project's and moves with it.
+      - name: Check out cabal-audit at its pinned commit
+        run: |
+          git clone https://github.com/MangoIV/cabal-audit.git "$RUNNER_TEMP/cabal-audit"
+          git -C "$RUNNER_TEMP/cabal-audit" checkout 075deb5dff271725276cc928642b377694ec6ea0
+
+      - name: Build and install cabal-audit
+        run: >
+          (cd "$RUNNER_TEMP/cabal-audit" && cabal install exe:cabal-audit
+          --index-state=2026-12-22T23:48:18Z
+          --installdir="$RUNNER_TEMP/bin"
+          --overwrite-policy=always)
+
+      - name: Audit this project's dependencies
+        run: '"$RUNNER_TEMP/bin/cabal-audit" --fail-on-warning'
