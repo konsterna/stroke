@@ -9,10 +9,18 @@
 <body>
 <!-- Load order is the architecture (ADR 0003, ADR 0004): Blockly
      first, then its English messages, then the compiled Haskell
-     shell (all.js), then the glue that connects the two. -->
+     shell (all.js), then the glue that connects the two - the
+     block definitions first (blocks/defs.js, then the category
+     modules in palette order), then glue.js, which assembles
+     and injects them. -->
 <script src="blockly/blockly_compressed.js"></script>
 <script src="blockly/msg/en.js"></script>
 <script src="all.js"></script>
+<script src="blocks/defs.js"></script>
+<script src="blocks/values.js"></script>
+<script src="blocks/arithmetic.js"></script>
+<script src="blocks/choice.js"></script>
+<script src="blocks/binding.js"></script>
 <script src="glue.js"></script>
 </body>
 </html>
