@@ -1,0 +1,48 @@
+{
+  // The strictest TypeScript configuration this project knows how
+  // to hold (ADR 0011). The option set is the project owner's
+  // canonical strictest tsconfig, copied verbatim; the two targets
+  // (site/, verify/) extend this file and adapt only what their
+  // environment forces - a DOM library for the browser glue, Node
+  // types for the harness - and ADR 0011 records each adaptation.
+  //
+  // skipLibCheck stays at the canonical true: it was tried at
+  // false, and Blockly 13.5.1's own declarations fail the check
+  // (TS2415, FieldVariable incorrectly extends FieldDropdown).
+  // ADR 0011 records the attempt and the error.
+  "compilerOptions": {
+    "allowUnreachableCode": false,
+    "allowUnusedLabels": false,
+    "alwaysStrict": true,
+    "erasableSyntaxOnly": true,
+    "esModuleInterop": true,
+    "exactOptionalPropertyTypes": true,
+    "forceConsistentCasingInFileNames": true,
+    "isolatedModules": true,
+    "lib": ["ES2024"],
+    "module": "NodeNext",
+    "moduleDetection": "force",
+    "moduleResolution": "NodeNext",
+    "noEmit": true,
+    "noFallthroughCasesInSwitch": true,
+    "noImplicitAny": true,
+    "noImplicitOverride": true,
+    "noImplicitReturns": true,
+    "noImplicitThis": true,
+    "noPropertyAccessFromIndexSignature": true,
+    "noUncheckedIndexedAccess": true,
+    "noUncheckedSideEffectImports": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "skipLibCheck": true,
+    "strict": true,
+    "strictBindCallApply": true,
+    "strictBuiltinIteratorReturn": true,
+    "strictFunctionTypes": true,
+    "strictNullChecks": true,
+    "strictPropertyInitialization": true,
+    "target": "ES2024",
+    "useUnknownInCatchVariables": true,
+    "verbatimModuleSyntax": true
+  }
+}

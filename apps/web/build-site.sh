@@ -3,9 +3,12 @@
 # the whole product is a static directory; any static host can
 # serve it). The pieces, each copied from its one source:
 #
-#   site/index.html, site/style.css, site/glue.js
-#       The page, its layout, and the Blockly glue (ADR 0004),
-#       hand-written in this repository.
+#   site/index.html, site/style.css
+#       The page and its layout, hand-written in this repository.
+#   glue.js
+#       The Blockly glue, compiled by tsc from site/glue.ts
+#       (ADR 0011); the emitted file is a build artefact and is
+#       never edited by hand.
 #   all.js
 #       The compiled Haskell shell: the stroke-web executable built
 #       by GHC's JavaScript backend (ADR 0002), located in cabal's
@@ -43,10 +46,16 @@ if [ ! -f "$BLOCKLY_DIR/blockly_compressed.js" ]; then
   exit 1
 fi
 
+# Compile the glue from its TypeScript source (ADR 0011). The
+# site tsconfig emits into .build/, a scratch directory; only the
+# one emitted file is copied into the site below.
+pnpm exec tsc -p site/tsconfig.json
+
 OUT=out
 rm -rf "$OUT"
 mkdir -p "$OUT/blockly/msg"
-cp site/index.html site/style.css site/glue.js "$OUT/"
+cp site/index.html site/style.css "$OUT/"
+cp .build/glue.js "$OUT/glue.js"
 cp "$JSEXE_DIR/all.js" "$OUT/all.js"
 cp "$BLOCKLY_DIR/blockly_compressed.js" "$OUT/blockly/"
 cp "$BLOCKLY_DIR/msg/en.js" "$OUT/blockly/msg/en.js"

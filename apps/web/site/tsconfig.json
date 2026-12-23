@@ -1,0 +1,31 @@
+{
+  // The browser glue target: glue.ts is compiled to plain
+  // JavaScript for the static site (build-site.sh copies the
+  // output into out/). Adaptations from the base configuration,
+  // each forced by the target (ADR 0011):
+  // - lib gains DOM: the glue runs in a browser page.
+  // - types is empty: no ambient @types packages leak into a
+  //   browser program (Node's globals would shadow the DOM's).
+  // - module is Preserve and moduleResolution Bundler: index.html
+  //   loads the emitted glue.js as a classic script, and NodeNext
+  //   emit appends `export {};` to a module source, which a
+  //   classic script cannot parse. Preserve emits the source's own
+  //   (absent) module syntax; the glue's only import is a type
+  //   import, which is elided, so the output is a plain script.
+  //   (Preserve cannot pair with NodeNext resolution, TS5110;
+  //   Bundler resolution only feeds that type import - the glue
+  //   resolves no module at run time.)
+  // - noEmit is false, with rootDir/outDir: this target emits.
+  //   CI still typechecks it with an explicit --noEmit.
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ES2024", "DOM"],
+    "types": [],
+    "module": "Preserve",
+    "moduleResolution": "Bundler",
+    "noEmit": false,
+    "rootDir": ".",
+    "outDir": "../.build"
+  },
+  "include": ["glue.ts", "../types/**/*.d.ts"]
+}

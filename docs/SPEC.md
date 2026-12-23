@@ -158,7 +158,8 @@ Full reasoning lives in the ADRs; this is the settled shape:
 - Front end: Miso, whose Model-View-Update is the architecture
   Stroke teaches (ADR 0003).
 - Editor: Blockly with the Zelos renderer, driven from Haskell via
-  FFI with a minimal plain-JavaScript glue file (ADR 0004).
+  FFI with a minimal glue file, written in strict TypeScript
+  (ADR 0004, ADR 0011).
 - Fully static web: no backend, no accounts, no sharing server.
   Sharing is by exported project files, done by the user (ADR 0005).
 - The UI reads as a Scratch homage at a glance, with original assets

@@ -6,7 +6,7 @@ dist-newstyle/
 *.dyn_o
 .ghc.environment.*
 
-# Node / pnpm (JS glue surface only; see ADR 0004 and ADR 0008)
+# Node / pnpm (JS glue surface only; see ADR 0011 and ADR 0008)
 node_modules/
 
 # Editor and OS noise
@@ -14,5 +14,7 @@ node_modules/
 *.swp
 *~
 
-# Build output of the static site
+# Build output of the static site, and the glue compiler's
+# scratch directory (ADR 0011)
 out/
+.build/
