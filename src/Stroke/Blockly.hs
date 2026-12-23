@@ -13,7 +13,8 @@
 -- serialization is never the project format. This module reads
 -- exactly the block types the editor defines - literals (number,
 -- text, boolean), the four arithmetic operations, comparisons,
--- @if@, and @let@, matching what the evaluator supports - and names any
+-- boolean logic, @if@, and @let@, matching what the evaluator
+-- supports - and names any
 -- other block type in an 'UnsupportedBlock' error rather than
 -- ignoring it.
 module Stroke.Blockly
@@ -31,7 +32,7 @@ import Data.Scientific (Scientific, base10Exponent, coefficient)
 import Data.Text (Text)
 import qualified Data.Text as Text
 import qualified Data.Vector as Vector
-import Stroke.Ast (ArithOp (..), CompareOp (..), Expr (..))
+import Stroke.Ast (ArithOp (..), CompareOp (..), Expr (..), LogicOp (..))
 import Stroke.Name (Name (..))
 
 -- | Everything that can go wrong while reading a workspace, as
@@ -112,6 +113,7 @@ parseBlock value = case value of
       "stroke_multiply" -> arithmetic blockType block Multiply
       "stroke_divide" -> arithmetic blockType block Divide
       "stroke_compare" -> comparison blockType block
+      "stroke_logic" -> logic blockType block
       "stroke_if" ->
         IfExpr
           <$> inputExpr blockType block "COND"
@@ -141,6 +143,18 @@ comparison :: Text -> KeyMap.KeyMap Value -> Either BlocklyError Expr
 comparison blockType block =
   Compare
     <$> compareOpField blockType block "OP"
+    <*> inputExpr blockType block "A"
+    <*> inputExpr blockType block "B"
+
+-- | A logic block: two inputs, @A@ and @B@, and an operator
+-- chosen by a dropdown field, exactly as a comparison block is
+-- read. Whether the right input is ever evaluated is the
+-- evaluator's short-circuit decision, not the parser's: parsing
+-- always reads both sides of the program as written.
+logic :: Text -> KeyMap.KeyMap Value -> Either BlocklyError Expr
+logic blockType block =
+  Logic
+    <$> logicOpField blockType block "OP"
     <*> inputExpr blockType block "A"
     <*> inputExpr blockType block "B"
 
@@ -214,6 +228,19 @@ compareOpField blockType block fieldName = do
     String "LE" -> Right LessThanOrEqual
     String "GT" -> Right GreaterThan
     String "GE" -> Right GreaterThanOrEqual
+    _ -> Left (InvalidField blockType fieldName)
+
+-- | The operator of a logic block's dropdown field, read the
+-- same way as the comparison operator: the definition pairs
+-- @and@ with @"AND"@ and @or@ with @"OR"@, and anything else -
+-- a different string, or a field that is not a string at all -
+-- is an invalid field, never a guess.
+logicOpField :: Text -> KeyMap.KeyMap Value -> Text -> Either BlocklyError LogicOp
+logicOpField blockType block fieldName = do
+  field <- fieldValue blockType block fieldName
+  case field of
+    String "AND" -> Right And
+    String "OR" -> Right Or
     _ -> Left (InvalidField blockType fieldName)
 
 -- | The binding name of a @let@ block: a text field that may not
