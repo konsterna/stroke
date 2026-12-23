@@ -179,6 +179,8 @@ Full reasoning lives in the ADRs; this is the settled shape:
   - `stroke_not` - a negation of a boolean (Choice).
   - `stroke_if` - a choice between two values (Choice).
   - `stroke_let` - an immutable binding (Binding).
+  - `stroke_var` - a reference to a name bound by a `let`
+    (Binding).
 - Fully static web: no backend, no accounts, no sharing server.
   Sharing is by exported project files, done by the user (ADR 0005).
 - The UI reads as a Scratch homage at a glance, with original assets

@@ -178,6 +178,14 @@ function logicBlock(
   return block;
 }
 
+// A name-reference block: the name is typed into its text
+// field, the same field a let's name is typed into.
+function varBlock(workspace: WorkspaceSvg, name: string): BlockSvg {
+  const block = freshBlock(workspace, 'stroke_var');
+  block.setFieldValue(name, 'NAME');
+  return block;
+}
+
 // An if block whose condition is a logic block.
 function ifLogicBlock(
   workspace: WorkspaceSvg,
@@ -311,6 +319,18 @@ async function main(): Promise<void> {
   outcomes.push(await expectConsole('let x = 1 / 3 in 42', '= 42'));
 
   workspace.clear();
+  const letVarBlock = freshBlock(workspace, 'stroke_let');
+  letVarBlock.setFieldValue('x', 'NAME');
+  connect(letVarBlock, 'VALUE', numberBlock(workspace, 5));
+  const addVarBlock = freshBlock(workspace, 'stroke_add');
+  connect(addVarBlock, 'A', varBlock(workspace, 'x'));
+  connect(addVarBlock, 'B', numberBlock(workspace, 1));
+  connect(letVarBlock, 'BODY', addVarBlock);
+  outcomes.push(
+    await expectConsole('let x = 5 in x + 1, the name used in the body', '= 6'),
+  );
+
+  workspace.clear();
   const ifTrueBlock = freshBlock(workspace, 'stroke_if');
   connect(ifTrueBlock, 'COND', boolBlock(workspace, 'TRUE'));
   connect(ifTrueBlock, 'THEN', numberBlock(workspace, 1));
@@ -388,6 +408,15 @@ async function main(): Promise<void> {
     await expectConsole(
       'if with a number as its condition (a named refusal)',
       'Expected a KindBool but found a KindNumber.',
+    ),
+  );
+
+  workspace.clear();
+  varBlock(workspace, 'y');
+  outcomes.push(
+    await expectConsole(
+      'a name with no binding (a named refusal)',
+      'The name "y" has no value yet.',
     ),
   );
 

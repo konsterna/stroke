@@ -13,7 +13,8 @@
 -- serialization is never the project format. This module reads
 -- exactly the block types the editor defines - literals (number,
 -- text, boolean), the four arithmetic operations, comparisons,
--- boolean logic and negation, @if@, and @let@, matching what the
+-- boolean logic and negation, @if@, @let@, and references to
+-- bound names, matching what the
 -- evaluator supports - and names any
 -- other block type in an 'UnsupportedBlock' error rather than
 -- ignoring it.
@@ -125,6 +126,7 @@ parseBlock value = case value of
           <$> nameField blockType block "NAME"
           <*> inputExpr blockType block "VALUE"
           <*> inputExpr blockType block "BODY"
+      "stroke_var" -> Var <$> referenceNameField blockType block "NAME"
       unsupported -> Left (UnsupportedBlock unsupported)
   _ -> Left (MalformedWorkspace "a block is not a JSON object")
 
@@ -251,6 +253,19 @@ nameField :: Text -> KeyMap.KeyMap Value -> Text -> Either BlocklyError Name
 nameField blockType block fieldName = do
   text <- textField blockType block fieldName
   if Text.null text
+    then Left (InvalidField blockType fieldName)
+    else Right (Name text)
+
+-- | The name a var block refers to: a text field that may not
+-- be blank - empty, or nothing but whitespace - because a blank
+-- name could never be bound by a @let@, so it could only ever be
+-- a mistake. ('nameField' is the binding side of the same idea;
+-- a reference is read more strictly because a learner who types
+-- spaces has written no name at all.)
+referenceNameField :: Text -> KeyMap.KeyMap Value -> Text -> Either BlocklyError Name
+referenceNameField blockType block fieldName = do
+  text <- textField blockType block fieldName
+  if Text.null (Text.strip text)
     then Left (InvalidField blockType fieldName)
     else Right (Name text)
 
