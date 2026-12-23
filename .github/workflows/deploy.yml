@@ -1,0 +1,235 @@
+name: Deploy to Cloudflare Pages
+
+# The site is built here, in GitHub Actions, and uploaded to
+# Cloudflare Pages as finished static files (direct upload; the
+# Pages project's Git integration is deliberately unused). Pages'
+# own build image cannot build Stroke: the bundle needs GHC's
+# JavaScript backend and Emscripten (ADR 0002), which that image
+# does not carry. ADR 0013 is the decision record; ADR 0005 is the
+# static-only decision this implements.
+#
+# Actions are pinned to full commit SHAs, never tags (ADR 0008).
+# The SHA comments name the release each pin corresponds to; a pin
+# update is a reviewed dependency change like any other, and the
+# action's Node.js runtime is part of what that review checks
+# (ADR 0010).
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One deployment at a time. A second push queues behind the
+# running one instead of racing it to Pages.
+concurrency:
+  group: cloudflare-pages-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Build and deploy the static site
+    runs-on: ubuntu-24.04
+    # The Cloudflare secrets live in the GitHub Environment
+    # named production (ADR 0013); a job can read an
+    # environment's secrets only by declaring it. The
+    # environment has no required reviewers until 1.0.0, so this
+    # declaration gates nothing yet - it is how the secrets are
+    # scoped, and the reviewer gate is a deliberate post-1.0.0
+    # step (ADR 0013).
+    environment: production
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+
+      # pnpm and Node are set up exactly as in CI's typescript
+      # job: pnpm is pinned exactly, as it is locally; the
+      # repository has no packageManager field for the action to
+      # read.
+      - name: Set up pnpm
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+        with:
+          version: "12.29.0"
+          run_install: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "26.15.1"
+
+      # build-site.sh copies Blockly's distribution files and the
+      # compiled glue out of this install, so it is a build input,
+      # not just a check.
+      - name: Install JavaScript dependencies from the lockfile
+        run: pnpm install --frozen-lockfile
+
+      # Emscripten is installed the way docs/toolchain.md records
+      # for the development machine: a clone of the emsdk
+      # repository at the release tag. No third-party action is
+      # used. Tag 3.1.74 resolves to commit
+      # 3d6d8ee910466516a53e665b86458faa81dae9ba (verified with
+      # git ls-remote against the emsdk repository, 2026-12-24).
+      # The installed tree is cached under the version alone: the
+      # SDK payload is a pure function of it.
+      - name: Restore the Emscripten SDK cache
+        id: cache-emsdk
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.emsdk
+          key: ${{ runner.os }}-emsdk-3.1.74
+
+      - name: Install Emscripten 3.1.74
+        if: steps.cache-emsdk.outputs.cache-hit != 'true'
+        run: |
+          git clone --depth 1 --branch 3.1.74 https://github.com/emscripten-core/emsdk.git "$HOME/.emsdk"
+          "$HOME/.emsdk/emsdk" install 3.1.74
+
+      - name: Save the Emscripten SDK cache
+        if: steps.cache-emsdk.outputs.cache-hit != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.emsdk
+          key: ${{ steps.cache-emsdk.outputs.cache-primary-key }}
+
+      # Activation writes ~/.emscripten, which a cache restore
+      # does not bring back; it is cheap and idempotent, so it
+      # runs on both paths and reproduces the recorded local
+      # state (docs/toolchain.md).
+      - name: Activate Emscripten 3.1.74
+        run: '"$HOME/.emsdk/emsdk" activate 3.1.74'
+
+      - name: Set up GHC and cabal
+        id: setup
+        uses: haskell-actions/setup@9f3ac506801e8cf9661c4418b85eac599d33e426 # v2.13.1
+        with:
+          ghc-version: "9.10.3"
+          cabal-version: "3.16.1.0"
+
+      # The cross compiler tree and the ghcup bin wrappers are
+      # cached together: the unversioned names cabal looks for
+      # (javascript-unknown-ghcjs-ghc, ...-ghc-pkg) are wrappers
+      # ghcup generates into ~/.ghcup/bin at install time, with
+      # paths baked in, so the tree alone is not runnable. The
+      # key covers every version the cached content is a function
+      # of: the cross compiler, the Emscripten it was configured
+      # against, and the native GHC/cabal whose wrappers share
+      # the same bin directory.
+      - name: Restore the cross compiler cache
+        id: cache-cross-ghc
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            ~/.ghcup/ghc/javascript-unknown-ghcjs-9.12.2
+            ~/.ghcup/bin
+          key: ${{ runner.os }}-ghcup-cross-javascript-unknown-ghcjs-9.12.2-emsdk-3.1.74-ghc-${{ steps.setup.outputs.ghc-version }}-cabal-${{ steps.setup.outputs.cabal-version }}
+
+      # The install mirrors docs/toolchain.md exactly: the cross
+      # release channel must be added first, and the install must
+      # run under emconfigure. The native compiler is restored as
+      # the default afterwards, as recorded locally.
+      - name: Install the JavaScript-backend cross compiler
+        if: steps.cache-cross-ghc.outputs.cache-hit != 'true'
+        run: |
+          ghcup config add-release-channel cross
+          source "$HOME/.emsdk/emsdk_env.sh"
+          emconfigure ghcup install ghc --set javascript-unknown-ghcjs-9.12.2
+          ghcup set ghc 9.10.3
+
+      - name: Save the cross compiler cache
+        if: steps.cache-cross-ghc.outputs.cache-hit != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            ~/.ghcup/ghc/javascript-unknown-ghcjs-9.12.2
+            ~/.ghcup/bin
+          key: ${{ steps.cache-cross-ghc.outputs.cache-primary-key }}
+
+      # The dry run writes apps/web/dist-newstyle/cache/plan.json
+      # without building anything; its hash keys the store cache
+      # below, the same pattern as CI's cabal job. The Emscripten
+      # environment is sourced because configuring the JavaScript
+      # backend probes the target.
+      - name: Resolve the web build plan
+        working-directory: apps/web
+        run: |
+          source "$HOME/.emsdk/emsdk_env.sh"
+          cabal build all --dry-run
+
+      # In this job the cabal store holds only JavaScript-backend
+      # builds (nothing native is compiled here), so the whole
+      # store directory the setup action reports is the cross
+      # store.
+      - name: Restore the web cabal store
+        id: cache-web-store
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ${{ steps.setup.outputs.cabal-store }}
+          key: ${{ runner.os }}-web-store-javascript-unknown-ghcjs-9.12.2-cabal-${{ steps.setup.outputs.cabal-version }}-plan-${{ hashFiles('apps/web/dist-newstyle/cache/plan.json') }}
+          restore-keys: |
+            ${{ runner.os }}-web-store-javascript-unknown-ghcjs-9.12.2-cabal-${{ steps.setup.outputs.cabal-version }}-plan-
+
+      - name: Build the web dependencies only
+        if: steps.cache-web-store.outputs.cache-hit != 'true'
+        working-directory: apps/web
+        run: |
+          source "$HOME/.emsdk/emsdk_env.sh"
+          cabal build all --only-dependencies
+
+      # The save runs before the site build and the deployment,
+      # as in CI's cabal job: the dependencies are fully built at
+      # this point, so even a run whose deployment fails leaves a
+      # warm cache behind.
+      - name: Save the web cabal store
+        if: steps.cache-web-store.outputs.cache-hit != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ${{ steps.setup.outputs.cabal-store }}
+          key: ${{ steps.cache-web-store.outputs.cache-primary-key }}
+
+      # Assembles apps/web/out/ (ADR 0005): the compiled Haskell
+      # shell, the compiled glue, index.html and styles, and
+      # Blockly's distribution files. The script sources the
+      # Emscripten environment itself.
+      - name: Assemble the static site
+        working-directory: apps/web
+        run: ./build-site.sh
+
+      # Wrangler is Cloudflare's own CLI, run from a pinned npm
+      # package via pnpm dlx - deliberately not a dependency of
+      # the workspace: adding it to the lockfile would pull its
+      # esbuild and workerd install scripts into every CI
+      # install, where ADR 0008 keeps install scripts blocked
+      # (the frozen install fails on them), while a Pages deploy
+      # of finished static files runs neither script's product.
+      # The version is exact-pinned here instead: 4.176.0,
+      # published 2026-12-17, the newest release that had passed
+      # ADR 0008's three-day quarantine when adopted (4.177.0,
+      # published 2026-12-22, had not). A bump is a manual,
+      # reviewed change to this file; Dependabot does not track
+      # dlx pins (ADR 0013). Cloudflare's wrangler-action is not
+      # used either: it installs wrangler itself, through its own
+      # package-manager call, outside this repository's pnpm
+      # configuration - the Flatt registry and the quarantine of
+      # ADR 0008 would not apply to the tool that deploys the
+      # site. (Its runtime is not the obstacle: v3.9.0 targets
+      # Node 20, but v4.1.3 targets Node 24 - both checked
+      # 2026-12-24 against the action's repository.)
+      #
+      # Creating the project is idempotent in effect only: it
+      # fails once the project exists, so the step tolerates
+      # failure and the deploy below is what surfaces real
+      # problems (bad token, wrong account).
+      - name: Create the Pages project if it does not exist
+        continue-on-error: true
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: pnpm dlx wrangler@4.176.0 pages project create stroke --production-branch main
+
+      - name: Deploy to Cloudflare Pages
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: pnpm dlx wrangler@4.176.0 pages deploy apps/web/out --project-name stroke --branch main
