@@ -129,6 +129,20 @@ spec = do
       eval (Logic Or (TextLit "a") (BoolLit False))
         `shouldBe` Left (TypeMismatch KindBool KindText)
 
+  describe "negation" $ do
+    it "negates true to false" $
+      eval (Not (BoolLit True)) `shouldBe` Right (VBool False)
+    it "negates false to true" $
+      eval (Not (BoolLit False)) `shouldBe` Right (VBool True)
+    it "negating twice returns the original value" $ do
+      eval (Not (Not (BoolLit True))) `shouldBe` Right (VBool True)
+      eval (Not (Not (BoolLit False))) `shouldBe` Right (VBool False)
+    it "rejects a non-boolean operand" $ do
+      eval (Not (num 1))
+        `shouldBe` Left (TypeMismatch KindBool KindNumber)
+      eval (Not (TextLit "a"))
+        `shouldBe` Left (TypeMismatch KindBool KindText)
+
   describe "if expressions" $ do
     it "takes the then branch when the condition is true" $
       eval (IfExpr (BoolLit True) (num 1) (num 2)) `shouldBe` Right (vnum 1)
@@ -271,6 +285,18 @@ spec = do
       parseWorkspaceJson
         "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_logic\",\"fields\":{\"OP\":\"AND\"},\"inputs\":{\"A\":{\"block\":{\"type\":\"stroke_bool\",\"fields\":{\"BOOL\":\"TRUE\"}}}}}]}}"
         `shouldBe` Left (MissingInput "stroke_logic" "B")
+    it "parses a not block into a negation" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_not\",\"inputs\":{\"A\":{\"block\":{\"type\":\"stroke_bool\",\"fields\":{\"BOOL\":\"TRUE\"}}}}}]}}"
+        `shouldBe` Right (Not (BoolLit True))
+    it "accepts a shadow boolean in a not block's input" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_not\",\"inputs\":{\"A\":{\"shadow\":{\"type\":\"stroke_bool\",\"fields\":{\"BOOL\":\"FALSE\"}}}}}]}}"
+        `shouldBe` Right (Not (BoolLit False))
+    it "reports a missing input of a not block by name" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_not\"}]}}"
+        `shouldBe` Left (MissingInput "stroke_not" "A")
     it "parses addition of two number blocks" $
       parseWorkspaceJson
         "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_add\",\"inputs\":{\"A\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":2}}},\"B\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":3}}}}}]}}"

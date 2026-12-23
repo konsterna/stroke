@@ -83,6 +83,9 @@ evalIn env expr = case expr of
       (And, False) -> Right (VBool False)
       (Or, True) -> Right (VBool True)
       _ -> VBool <$> evalBool env rhs
+  Not operand -> do
+    operandValue <- evalBool env operand
+    Right (VBool (not operandValue))
   IfExpr condition thenBranch elseBranch -> do
     conditionValue <- evalIn env condition
     case conditionValue of

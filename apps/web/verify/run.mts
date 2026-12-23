@@ -192,6 +192,24 @@ function ifLogicBlock(
   return block;
 }
 
+// A not block around an already-built boolean block: the
+// negation of whatever the operand answers.
+function notBlock(workspace: WorkspaceSvg, operand: BlockSvg): BlockSvg {
+  const block = freshBlock(workspace, 'stroke_not');
+  connect(block, 'A', operand);
+  return block;
+}
+
+// An if block whose condition is a not block around the given
+// boolean block.
+function ifNotBlock(workspace: WorkspaceSvg, operand: BlockSvg): BlockSvg {
+  const block = freshBlock(workspace, 'stroke_if');
+  connect(block, 'COND', notBlock(workspace, operand));
+  connect(block, 'THEN', numberBlock(workspace, 10));
+  connect(block, 'ELSE', numberBlock(workspace, 20));
+  return block;
+}
+
 // The short-circuit witness: false and ((1 / 0) = 0). The right
 // side of the and is a comparison whose left input divides by
 // zero, so evaluating it at all would be a named refusal; the
@@ -338,6 +356,18 @@ async function main(): Promise<void> {
   ifLogicBlock(workspace, 'OR', 'FALSE', 'TRUE');
   outcomes.push(
     await expectConsole('if with false or true as its condition', '= 10'),
+  );
+
+  workspace.clear();
+  ifNotBlock(workspace, boolBlock(workspace, 'FALSE'));
+  outcomes.push(
+    await expectConsole('if with not false as its condition', '= 10'),
+  );
+
+  workspace.clear();
+  ifNotBlock(workspace, compareBlock(workspace, 'EQ', 1, 1));
+  outcomes.push(
+    await expectConsole('if with not (1 = 1) as its condition', '= 20'),
   );
 
   workspace.clear();

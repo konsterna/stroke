@@ -1,6 +1,7 @@
 // Choice: choosing between two values - the comparisons, which
 // produce the booleans, the logic blocks, which combine them,
-// and if, which chooses with them. The
+// the not block, which negates one, and if, which chooses with
+// them. The
 // definitions and the Choice toolbox category; glue.ts assembles
 // the categories in palette order. The types are in defs.ts,
 // loaded before this file.
@@ -51,6 +52,14 @@ const choiceBlocks: readonly JsonBlockDefinition[] = [
     tooltip: 'Combine two true-or-false values: "and" needs both to be true, "or" needs either. The right side is only asked when the left side has not already decided.',
   },
   {
+    type: 'stroke_not',
+    message0: 'not %1',
+    args0: [{type: 'input_value', name: 'A', check: 'Boolean'}],
+    output: 'Boolean',
+    colour: 40,
+    tooltip: 'The opposite of a true-or-false value: not true is false, and not false is true.',
+  },
+  {
     type: 'stroke_if',
     message0: 'if %1',
     args0: [{type: 'input_value', name: 'COND'}],
@@ -71,6 +80,7 @@ const choiceToolbox: ToolboxCategory = {
   contents: [
     {kind: 'block', type: 'stroke_compare', inputs: {A: shadowNumber(1), B: shadowNumber(2)}},
     {kind: 'block', type: 'stroke_logic', inputs: {A: shadowBool(true), B: shadowBool(false)}},
+    {kind: 'block', type: 'stroke_not', inputs: {A: shadowBool(false)}},
     {kind: 'block', type: 'stroke_if'},
   ],
 };

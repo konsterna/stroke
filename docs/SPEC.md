@@ -176,6 +176,7 @@ Full reasoning lives in the ADRs; this is the settled shape:
     =, ≠, <, ≤, >, ≥ (Choice).
   - `stroke_logic` - a combination of two booleans, one of
     and, or; short-circuiting (Choice).
+  - `stroke_not` - a negation of a boolean (Choice).
   - `stroke_if` - a choice between two values (Choice).
   - `stroke_let` - an immutable binding (Binding).
 - Fully static web: no backend, no accounts, no sharing server.
