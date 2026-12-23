@@ -19,3 +19,4 @@ in [../SPEC.md](../SPEC.md); ADRs record why it is that way.
 | [0010](0010-static-analysis.md) | Static analysis: GHC first, then HLint and cabal-audit in CI |
 | [0011](0011-strict-typescript-glue.md) | The glue is strict TypeScript, not plain JavaScript (supersedes ADR 0004's glue clause) |
 | [0012](0012-dependabot-hybrid.md) | Dependency automation is a hybrid: Dependabot for Actions and JS, cabal-audit for Haskell |
+| [0013](0013-deployment-cloudflare-pages.md) | Deployment is an Actions-built direct upload to Cloudflare Pages |

@@ -3,7 +3,8 @@
 What is actually installed and verified on the maintainer's
 development machine, and what is still open. This file is the
 authority for toolchain claims: if a step is not recorded here as
-run, it has not been run. Last updated 2026-12-23 (phase 2).
+run, it has not been run. Last updated 2026-12-24 (deployment
+workflow added).
 
 ## Native Haskell (verified)
 
@@ -204,6 +205,47 @@ on 2026-12-23:
   end-to-end checks above were re-run against the assembled site
   and all passed; the core suite is untouched and still passes
   (56 examples, 0 failures).
+
+## Deployment (written 2026-12-24, not yet run - ADR 0013)
+
+- **Model**: GitHub Actions builds, Wrangler uploads.
+  `.github/workflows/deploy.yml` runs on every push to `main`
+  (and `workflow_dispatch`), assembles `apps/web/out/` with the
+  same toolchain recorded above, and deploys it to the
+  Cloudflare Pages project **`stroke`** by direct upload
+  (`wrangler pages deploy`). The Pages Git integration is not
+  used: Pages' build image has no GHC cross toolchain or
+  Emscripten. ADR 0013 is the decision record.
+- **Toolchain in CI** mirrors this file exactly: Emscripten
+  3.1.74 from an emsdk clone at the release tag (commit
+  `3d6d8ee910466516a53e665b86458faa81dae9ba`, verified with
+  `git ls-remote`), the cross compiler installed by the recorded
+  `ghcup config add-release-channel cross` +
+  `emconfigure ghcup install ghc --set
+  javascript-unknown-ghcjs-9.12.2` procedure, Node 26.15.1,
+  pnpm 12.29.0. The Emscripten tree, the cross compiler tree
+  (with the `~/.ghcup/bin` wrappers), and the web cabal store
+  are cached under keys covering the versions and the build
+  plan, following CI's cache pattern.
+- **Wrangler 4.176.0**, exact-pinned, run as
+  `pnpm dlx wrangler@4.176.0` - not a workspace dependency and
+  not the wrangler-action; the reasons and the quarantine
+  arithmetic (4.177.0 was still inside ADR 0008's three days
+  when this was written) are in ADR 0013. Verified locally
+  2026-12-24: the pinned version runs with its dependency
+  install scripts blocked, and its `pages deploy` / `pages
+  project create` command surfaces are as the workflow uses
+  them.
+- **Secrets**: `CLOUDFLARE_API_TOKEN` (Pages: Edit) and
+  `CLOUDFLARE_ACCOUNT_ID` live in the GitHub Environment named
+  **`production`**, which the deploy job declares. The
+  environment has no required reviewers until 1.0.0
+  (ADR 0013).
+- **Not yet verified**: the workflow has never run. The first
+  real run is what confirms the secrets' scope, the project
+  creation, the cache behaviour, and the deployed site itself;
+  until then every deployment claim is about the local pieces
+  listed above, not about a live site.
 
 ## Open items
 
