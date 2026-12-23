@@ -18,6 +18,7 @@ module Stroke.Ast
   ( Expr (..)
   , ArithOp (..)
   , CompareOp (..)
+  , LogicOp (..)
   ) where
 
 import Data.Text (Text)
@@ -44,6 +45,14 @@ data CompareOp
   | NotEqualTo
   deriving (Eq, Show)
 
+-- | Boolean combination operators. Both are short-circuiting:
+-- the right operand is evaluated only when the left one does not
+-- already decide the answer (see 'Stroke.Eval.evalIn').
+data LogicOp
+  = And
+  | Or
+  deriving (Eq, Show)
+
 -- | A pure Stroke expression.
 data Expr
   = -- | A number literal. Numbers are exact rationals: a child who
@@ -59,6 +68,19 @@ data Expr
     Arith ArithOp Expr Expr
   | -- | A comparison, producing a boolean.
     Compare CompareOp Expr Expr
+  | -- | A boolean combination of two booleans. Short-circuiting:
+    -- for @and@, a false left operand settles the answer without
+    -- evaluating the right one; for @or@, a true left operand
+    -- does. An error hiding on the side that cannot change the
+    -- answer is therefore never reported - the same reason an
+    -- @if@ never evaluates the branch it does not take.
+    Logic LogicOp Expr Expr
+  | -- | Negation of a boolean: the answer is the opposite of the
+    -- operand's. The smallest boolean operation there is - one
+    -- operand, no operator to choose - and unlike @and@ and @or@
+    -- it raises no short-circuit question: its one operand is
+    -- always evaluated, because the answer always depends on it.
+    Not Expr
   | -- | @if@ as an expression: condition, then-branch, else-branch.
     IfExpr Expr Expr Expr
   | -- | Immutable binding: @Let name bound body@ binds the value of

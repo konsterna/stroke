@@ -17,7 +17,7 @@ module Stroke.Eval
   , evalIn
   ) where
 
-import Stroke.Ast (ArithOp (..), CompareOp (..), Expr (..))
+import Stroke.Ast (ArithOp (..), CompareOp (..), Expr (..), LogicOp (..))
 import Stroke.Name (Name)
 import Stroke.Value
   ( Env
@@ -72,6 +72,20 @@ evalIn env expr = case expr of
     left <- evalIn env lhs
     right <- evalIn env rhs
     applyCompare op left right
+  Logic op lhs rhs -> do
+    -- Short-circuiting, like the branches of an @if@: when the
+    -- left operand already decides the answer, the right operand
+    -- is not evaluated at all, so an error inside it - a division
+    -- by zero, say - is never even seen. Only when the left
+    -- operand leaves the answer open is the right one asked.
+    left <- evalBool env lhs
+    case (op, left) of
+      (And, False) -> Right (VBool False)
+      (Or, True) -> Right (VBool True)
+      _ -> VBool <$> evalBool env rhs
+  Not operand -> do
+    operandValue <- evalBool env operand
+    Right (VBool (not operandValue))
   IfExpr condition thenBranch elseBranch -> do
     conditionValue <- evalIn env condition
     case conditionValue of
@@ -100,6 +114,14 @@ evalIn env expr = case expr of
     initialValue <- evalIn env initial
     elements <- evalList env list
     foldFromLeft stepValue initialValue elements
+
+-- | Evaluate an expression that must produce a boolean.
+evalBool :: Env -> Expr -> Either EvalError Bool
+evalBool env expr = do
+  value <- evalIn env expr
+  case value of
+    VBool b -> Right b
+    other -> Left (TypeMismatch KindBool (kindOf other))
 
 -- | Evaluate an expression that must produce a number.
 evalNumber :: Env -> Expr -> Either EvalError Rational

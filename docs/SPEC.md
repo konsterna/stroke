@@ -80,6 +80,10 @@ Expression blocks only: numbers, booleans, text, lists, pictures,
 lambda, `if` as an expression, `let`, `case` / pattern matching,
 recursion, and higher-order functions. The live value of every block
 is shown under it. Nothing in this layer performs an effect.
+Boolean combination (`and`, `or`) is short-circuiting: the right
+operand is not evaluated when the left one already decides the
+answer, so an error on the side that cannot change the answer is
+never reported.
 
 ### 2. Monad layer
 
@@ -168,6 +172,11 @@ Full reasoning lives in the ADRs; this is the settled shape:
   - `stroke_bool` - a boolean literal, true or false (Values).
   - `stroke_add`, `stroke_subtract`, `stroke_multiply`,
     `stroke_divide` - the four arithmetic operations (Arithmetic).
+  - `stroke_compare` - a comparison of two values, one of
+    =, ≠, <, ≤, >, ≥ (Choice).
+  - `stroke_logic` - a combination of two booleans, one of
+    and, or; short-circuiting (Choice).
+  - `stroke_not` - a negation of a boolean (Choice).
   - `stroke_if` - a choice between two values (Choice).
   - `stroke_let` - an immutable binding (Binding).
 - Fully static web: no backend, no accounts, no sharing server.
