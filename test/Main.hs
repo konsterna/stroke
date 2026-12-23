@@ -178,6 +178,21 @@ spec = do
       parseWorkspaceJson
         "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_text\",\"fields\":{\"TEXT\":\"hello\"}}]}}"
         `shouldBe` Right (TextLit "hello")
+    it "parses a boolean block set to true" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_bool\",\"fields\":{\"BOOL\":\"TRUE\"}}]}}"
+        `shouldBe` Right (BoolLit True)
+    it "parses a boolean block set to false" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_bool\",\"fields\":{\"BOOL\":\"FALSE\"}}]}}"
+        `shouldBe` Right (BoolLit False)
+    it "reports a boolean field holding anything else as an invalid field" $ do
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_bool\",\"fields\":{\"BOOL\":\"yes\"}}]}}"
+        `shouldBe` Left (InvalidField "stroke_bool" "BOOL")
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_bool\",\"fields\":{\"BOOL\":true}}]}}"
+        `shouldBe` Left (InvalidField "stroke_bool" "BOOL")
     it "parses addition of two number blocks" $
       parseWorkspaceJson
         "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_add\",\"inputs\":{\"A\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":2}}},\"B\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":3}}}}}]}}"

@@ -11,10 +11,11 @@
 --
 -- The workspace is a view, not a model (ADR 0004): Blockly's
 -- serialization is never the project format. This module reads
--- exactly the block types the editor defines - literals, the four
--- arithmetic operations, @if@, and @let@, matching what the
--- evaluator supports - and names any other block type in an
--- 'UnsupportedBlock' error rather than ignoring it.
+-- exactly the block types the editor defines - literals (number,
+-- text, boolean), the four arithmetic operations, @if@, and
+-- @let@, matching what the evaluator supports - and names any
+-- other block type in an 'UnsupportedBlock' error rather than
+-- ignoring it.
 module Stroke.Blockly
   ( BlocklyError (..)
   , parseWorkspace
@@ -105,6 +106,7 @@ parseBlock value = case value of
     case blockType of
       "stroke_number" -> NumberLit <$> numberField blockType block "NUM"
       "stroke_text" -> TextLit <$> textField blockType block "TEXT"
+      "stroke_bool" -> BoolLit <$> boolField blockType block "BOOL"
       "stroke_add" -> arithmetic blockType block Add
       "stroke_subtract" -> arithmetic blockType block Subtract
       "stroke_multiply" -> arithmetic blockType block Multiply
@@ -167,6 +169,20 @@ textField blockType block fieldName = do
   field <- fieldValue blockType block fieldName
   case field of
     String text -> Right text
+    _ -> Left (InvalidField blockType fieldName)
+
+-- | The boolean value of a dropdown field. Blockly serializes a
+-- dropdown choice as the string the block definition paired with
+-- the visible label; the boolean block's definition pairs @true@
+-- with @"TRUE"@ and @false@ with @"FALSE"@. Anything else - a
+-- different string, or a field that is not a string at all - is
+-- an invalid field, never a guess.
+boolField :: Text -> KeyMap.KeyMap Value -> Text -> Either BlocklyError Bool
+boolField blockType block fieldName = do
+  field <- fieldValue blockType block fieldName
+  case field of
+    String "TRUE" -> Right True
+    String "FALSE" -> Right False
     _ -> Left (InvalidField blockType fieldName)
 
 -- | The binding name of a @let@ block: a text field that may not
