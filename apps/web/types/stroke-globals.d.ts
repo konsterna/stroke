@@ -1,0 +1,34 @@
+// The FFI surface between the Haskell shell and the TypeScript
+// glue (ADR 0004, ADR 0011), declared once, here, so neither side
+// reaches across the boundary with an untyped value.
+//
+// The shell installs strokeOnWorkspaceChanged from Haskell (a Miso
+// subscription, apps/web/app/Main.hs); the glue calls it with the
+// serialized workspace whenever the workspace changes. In return
+// the glue publishes the live workspace as strokeWorkspace, which
+// only the verification harness (apps/web/verify) reads - the
+// canonical program remains the JSON the Haskell core parses,
+// never the live object.
+import type { WorkspaceSvg } from 'blockly';
+
+declare global {
+  // The Blockly global itself. At run time it is the compressed
+  // distribution (blockly_compressed.js), which index.html loads
+  // before the glue; this declaration binds that global to the
+  // blockly package's own types, so every use in the glue is
+  // checked against the real API. There is deliberately no value
+  // import of 'blockly' in the glue: the site loads the global,
+  // not a module.
+  const Blockly: typeof import('blockly');
+
+  interface Window {
+    // Installed by the Haskell shell when it starts; absent until
+    // then, which is why the glue polls for it instead of assuming.
+    strokeOnWorkspaceChanged?: (workspaceJson: string) => void;
+    // Published by the glue after Blockly injection, for the
+    // verification harness.
+    strokeWorkspace?: WorkspaceSvg;
+  }
+}
+
+export {};
