@@ -9,7 +9,7 @@
 module Main (main) where
 
 import Data.Ratio ((%))
-import Stroke.Ast (ArithOp (..), CompareOp (..), Expr (..))
+import Stroke.Ast (ArithOp (..), CompareOp (..), Expr (..), LogicOp (..))
 import Stroke.Blockly (BlocklyError (..), parseWorkspaceJson)
 import Stroke.Eval (EvalError (..), eval, evalIn)
 import Stroke.Name (Name (..))
@@ -98,6 +98,36 @@ spec = do
     it "rejects ordering on text" $
       eval (Compare LessThan (TextLit "a") (TextLit "b"))
         `shouldBe` Left (TypeMismatch KindNumber KindText)
+
+  describe "boolean logic" $ do
+    -- The expression that must never be evaluated in the
+    -- short-circuit examples below: (1 / 0) = 0, whose left side
+    -- is a division by zero.
+    let unreachable = Compare EqualTo (Arith Divide (num 1) (num 0)) (num 0)
+    it "and is true only when both sides are true" $ do
+      eval (Logic And (BoolLit True) (BoolLit True)) `shouldBe` Right (VBool True)
+      eval (Logic And (BoolLit True) (BoolLit False)) `shouldBe` Right (VBool False)
+      eval (Logic And (BoolLit False) (BoolLit True)) `shouldBe` Right (VBool False)
+      eval (Logic And (BoolLit False) (BoolLit False)) `shouldBe` Right (VBool False)
+    it "or is false only when both sides are false" $ do
+      eval (Logic Or (BoolLit True) (BoolLit True)) `shouldBe` Right (VBool True)
+      eval (Logic Or (BoolLit True) (BoolLit False)) `shouldBe` Right (VBool True)
+      eval (Logic Or (BoolLit False) (BoolLit True)) `shouldBe` Right (VBool True)
+      eval (Logic Or (BoolLit False) (BoolLit False)) `shouldBe` Right (VBool False)
+    it "does not evaluate the right side of and when the left is false" $
+      eval (Logic And (BoolLit False) unreachable) `shouldBe` Right (VBool False)
+    it "does not evaluate the right side of or when the left is true" $
+      eval (Logic Or (BoolLit True) unreachable) `shouldBe` Right (VBool True)
+    it "does evaluate the right side when the left does not decide" $ do
+      eval (Logic And (BoolLit True) unreachable) `shouldBe` Left DivisionByZero
+      eval (Logic Or (BoolLit False) unreachable) `shouldBe` Left DivisionByZero
+    it "rejects non-boolean operands" $ do
+      eval (Logic And (num 1) (BoolLit True))
+        `shouldBe` Left (TypeMismatch KindBool KindNumber)
+      eval (Logic And (BoolLit True) (num 1))
+        `shouldBe` Left (TypeMismatch KindBool KindNumber)
+      eval (Logic Or (TextLit "a") (BoolLit False))
+        `shouldBe` Left (TypeMismatch KindBool KindText)
 
   describe "if expressions" $ do
     it "takes the then branch when the condition is true" $
@@ -193,6 +223,54 @@ spec = do
       parseWorkspaceJson
         "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_bool\",\"fields\":{\"BOOL\":true}}]}}"
         `shouldBe` Left (InvalidField "stroke_bool" "BOOL")
+    it "parses a comparison block for each of the six operators" $ do
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_compare\",\"fields\":{\"OP\":\"EQ\"},\"inputs\":{\"A\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":2}}},\"B\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":2}}}}}]}}"
+        `shouldBe` Right (Compare EqualTo (num 2) (num 2))
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_compare\",\"fields\":{\"OP\":\"NE\"},\"inputs\":{\"A\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":2}}},\"B\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":3}}}}}]}}"
+        `shouldBe` Right (Compare NotEqualTo (num 2) (num 3))
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_compare\",\"fields\":{\"OP\":\"LT\"},\"inputs\":{\"A\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":1}}},\"B\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":2}}}}}]}}"
+        `shouldBe` Right (Compare LessThan (num 1) (num 2))
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_compare\",\"fields\":{\"OP\":\"LE\"},\"inputs\":{\"A\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":3}}},\"B\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":2}}}}}]}}"
+        `shouldBe` Right (Compare LessThanOrEqual (num 3) (num 2))
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_compare\",\"fields\":{\"OP\":\"GT\"},\"inputs\":{\"A\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":3}}},\"B\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":2}}}}}]}}"
+        `shouldBe` Right (Compare GreaterThan (num 3) (num 2))
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_compare\",\"fields\":{\"OP\":\"GE\"},\"inputs\":{\"A\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":3}}},\"B\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":3}}}}}]}}"
+        `shouldBe` Right (Compare GreaterThanOrEqual (num 3) (num 3))
+    it "reports a comparison operator outside the six as an invalid field" $ do
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_compare\",\"fields\":{\"OP\":\"APPROX\"},\"inputs\":{\"A\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":1}}},\"B\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":2}}}}}]}}"
+        `shouldBe` Left (InvalidField "stroke_compare" "OP")
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_compare\",\"fields\":{\"OP\":0},\"inputs\":{\"A\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":1}}},\"B\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":2}}}}}]}}"
+        `shouldBe` Left (InvalidField "stroke_compare" "OP")
+    it "reports a missing input of a comparison block by name" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_compare\",\"fields\":{\"OP\":\"LT\"},\"inputs\":{\"A\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":1}}}}}]}}"
+        `shouldBe` Left (MissingInput "stroke_compare" "B")
+    it "parses a logic block for each of the two operators" $ do
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_logic\",\"fields\":{\"OP\":\"AND\"},\"inputs\":{\"A\":{\"block\":{\"type\":\"stroke_bool\",\"fields\":{\"BOOL\":\"TRUE\"}}},\"B\":{\"block\":{\"type\":\"stroke_bool\",\"fields\":{\"BOOL\":\"FALSE\"}}}}}]}}"
+        `shouldBe` Right (Logic And (BoolLit True) (BoolLit False))
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_logic\",\"fields\":{\"OP\":\"OR\"},\"inputs\":{\"A\":{\"block\":{\"type\":\"stroke_bool\",\"fields\":{\"BOOL\":\"FALSE\"}}},\"B\":{\"block\":{\"type\":\"stroke_bool\",\"fields\":{\"BOOL\":\"TRUE\"}}}}}]}}"
+        `shouldBe` Right (Logic Or (BoolLit False) (BoolLit True))
+    it "reports a logic operator outside the two as an invalid field" $ do
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_logic\",\"fields\":{\"OP\":\"XOR\"},\"inputs\":{\"A\":{\"block\":{\"type\":\"stroke_bool\",\"fields\":{\"BOOL\":\"TRUE\"}}},\"B\":{\"block\":{\"type\":\"stroke_bool\",\"fields\":{\"BOOL\":\"FALSE\"}}}}}]}}"
+        `shouldBe` Left (InvalidField "stroke_logic" "OP")
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_logic\",\"fields\":{\"OP\":0},\"inputs\":{\"A\":{\"block\":{\"type\":\"stroke_bool\",\"fields\":{\"BOOL\":\"TRUE\"}}},\"B\":{\"block\":{\"type\":\"stroke_bool\",\"fields\":{\"BOOL\":\"FALSE\"}}}}}]}}"
+        `shouldBe` Left (InvalidField "stroke_logic" "OP")
+    it "reports a missing input of a logic block by name" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_logic\",\"fields\":{\"OP\":\"AND\"},\"inputs\":{\"A\":{\"block\":{\"type\":\"stroke_bool\",\"fields\":{\"BOOL\":\"TRUE\"}}}}}]}}"
+        `shouldBe` Left (MissingInput "stroke_logic" "B")
     it "parses addition of two number blocks" $
       parseWorkspaceJson
         "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_add\",\"inputs\":{\"A\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":2}}},\"B\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":3}}}}}]}}"

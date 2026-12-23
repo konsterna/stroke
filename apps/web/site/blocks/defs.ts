@@ -79,8 +79,9 @@ interface JsonBlockDefinition {
 // names (docs/SPEC.md): each category module in this directory
 // contributes one ToolboxCategory, and glue.ts assembles them in
 // palette order. The arithmetic blocks arrive with shadow number
-// blocks already in their inputs, so a freshly dragged-out block
-// is already a complete program the core can evaluate.
+// blocks and the logic block with shadow boolean blocks already
+// in their inputs, so a freshly dragged-out block is already a
+// complete program the core can evaluate.
 
 interface ShadowNumber {
   readonly shadow: {
@@ -93,12 +94,26 @@ function shadowNumber(value: number): ShadowNumber {
   return {shadow: {type: 'stroke_number', fields: {NUM: value}}};
 }
 
+// A shadow boolean block: the field holds the serialized
+// dropdown choice ('TRUE' or 'FALSE'), the same string the core
+// parser reads from a real boolean block.
+interface ShadowBool {
+  readonly shadow: {
+    readonly type: 'stroke_bool';
+    readonly fields: {readonly BOOL: string};
+  };
+}
+
+function shadowBool(value: boolean): ShadowBool {
+  return {shadow: {type: 'stroke_bool', fields: {BOOL: value ? 'TRUE' : 'FALSE'}}};
+}
+
 interface ToolboxBlockEntry {
   readonly kind: 'block';
   readonly type: string;
   // Shadow blocks pre-placed in the block's inputs, keyed by
   // input name; absent when the block arrives with empty inputs.
-  readonly inputs?: {readonly [inputName: string]: ShadowNumber};
+  readonly inputs?: {readonly [inputName: string]: ShadowNumber | ShadowBool};
 }
 
 interface ToolboxCategory {

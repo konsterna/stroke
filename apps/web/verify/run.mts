@@ -145,6 +145,84 @@ function boolBlock(workspace: WorkspaceSvg, value: string): BlockSvg {
   return block;
 }
 
+// A comparison block: two number inputs and the operator chosen
+// through its dropdown field, whose value is the serialized
+// choice ('EQ', 'NE', 'LT', 'LE', 'GT', 'GE').
+function compareBlock(
+  workspace: WorkspaceSvg,
+  op: string,
+  a: number,
+  b: number,
+): BlockSvg {
+  const block = freshBlock(workspace, 'stroke_compare');
+  block.setFieldValue(op, 'OP');
+  connect(block, 'A', numberBlock(workspace, a));
+  connect(block, 'B', numberBlock(workspace, b));
+  return block;
+}
+
+// A logic block: two boolean inputs and the operator chosen
+// through its dropdown field, whose value is the serialized
+// choice ('AND' or 'OR'). The operands are boolean blocks set
+// through their own dropdowns, as a learner would drag them in.
+function logicBlock(
+  workspace: WorkspaceSvg,
+  op: string,
+  a: string,
+  b: string,
+): BlockSvg {
+  const block = freshBlock(workspace, 'stroke_logic');
+  block.setFieldValue(op, 'OP');
+  connect(block, 'A', boolBlock(workspace, a));
+  connect(block, 'B', boolBlock(workspace, b));
+  return block;
+}
+
+// An if block whose condition is a logic block.
+function ifLogicBlock(
+  workspace: WorkspaceSvg,
+  op: string,
+  a: string,
+  b: string,
+): BlockSvg {
+  const block = freshBlock(workspace, 'stroke_if');
+  connect(block, 'COND', logicBlock(workspace, op, a, b));
+  connect(block, 'THEN', numberBlock(workspace, 10));
+  connect(block, 'ELSE', numberBlock(workspace, 20));
+  return block;
+}
+
+// The short-circuit witness: false and ((1 / 0) = 0). The right
+// side of the and is a comparison whose left input divides by
+// zero, so evaluating it at all would be a named refusal; the
+// and must answer false without ever asking it.
+function shortCircuitBlock(workspace: WorkspaceSvg): BlockSvg {
+  const block = freshBlock(workspace, 'stroke_logic');
+  block.setFieldValue('AND', 'OP');
+  connect(block, 'A', boolBlock(workspace, 'FALSE'));
+  const comparison = freshBlock(workspace, 'stroke_compare');
+  comparison.setFieldValue('EQ', 'OP');
+  connect(comparison, 'A', binaryBlock(workspace, 'stroke_divide', 1, 0));
+  connect(comparison, 'B', numberBlock(workspace, 0));
+  connect(block, 'B', comparison);
+  return block;
+}
+
+// An if block whose condition is a comparison, the shape the
+// comparison block exists for.
+function ifCompareBlock(
+  workspace: WorkspaceSvg,
+  op: string,
+  a: number,
+  b: number,
+): BlockSvg {
+  const block = freshBlock(workspace, 'stroke_if');
+  connect(block, 'COND', compareBlock(workspace, op, a, b));
+  connect(block, 'THEN', numberBlock(workspace, 10));
+  connect(block, 'ELSE', numberBlock(workspace, 20));
+  return block;
+}
+
 function connect(parent: BlockSvg, inputName: string, child: BlockSvg): void {
   const input = parent.getInput(inputName);
   if (input === null) {
@@ -230,6 +308,45 @@ async function main(): Promise<void> {
   connect(ifFalseBlock, 'ELSE', numberBlock(workspace, 2));
   outcomes.push(
     await expectConsole('if with a false block as its condition', '= 2'),
+  );
+
+  workspace.clear();
+  ifCompareBlock(workspace, 'LT', 1, 2);
+  outcomes.push(
+    await expectConsole('if with 1 < 2 as its condition', '= 10'),
+  );
+
+  workspace.clear();
+  ifCompareBlock(workspace, 'EQ', 2, 2);
+  outcomes.push(
+    await expectConsole('if with 2 = 2 as its condition', '= 10'),
+  );
+
+  workspace.clear();
+  ifCompareBlock(workspace, 'LE', 3, 2);
+  outcomes.push(
+    await expectConsole('if with 3 ≤ 2 as its condition', '= 20'),
+  );
+
+  workspace.clear();
+  ifLogicBlock(workspace, 'AND', 'TRUE', 'FALSE');
+  outcomes.push(
+    await expectConsole('if with true and false as its condition', '= 20'),
+  );
+
+  workspace.clear();
+  ifLogicBlock(workspace, 'OR', 'FALSE', 'TRUE');
+  outcomes.push(
+    await expectConsole('if with false or true as its condition', '= 10'),
+  );
+
+  workspace.clear();
+  shortCircuitBlock(workspace);
+  outcomes.push(
+    await expectConsole(
+      'false and (1 / 0 = 0), answered without evaluating the right side',
+      '= false',
+    ),
   );
 
   workspace.clear();
