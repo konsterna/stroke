@@ -1,0 +1,202 @@
+-- | The evaluator for Stroke's pure expression layer.
+--
+-- The functional concept this module demonstrates is the
+-- interpreter as a pure function: 'eval' takes an expression and
+-- returns either a value or a structured error, and nothing else
+-- can happen - no printing, no state, no surprises. Same expression,
+-- same environment, same result, every time; the test suite states
+-- this as a QuickCheck law, because referential transparency is the
+-- first idea Stroke teaches.
+--
+-- Errors are values of 'EvalError', never exceptions, so a learner
+-- (or an editor) can be shown exactly what went wrong and where the
+-- language refused to guess.
+module Stroke.Eval
+  ( EvalError (..)
+  , eval
+  , evalIn
+  ) where
+
+import Stroke.Ast (ArithOp (..), CompareOp (..), Expr (..))
+import Stroke.Name (Name)
+import Stroke.Value
+  ( Env
+  , Value (..)
+  , ValueKind (..)
+  , emptyEnv
+  , extendEnv
+  , kindOf
+  , lookupEnv
+  )
+
+-- | Everything that can go wrong while evaluating a pure
+-- expression, as data. There is one constructor per refusal, and
+-- each carries exactly the information a learner needs.
+data EvalError
+  = -- | A variable was referenced with no binding in scope.
+    UnboundVariable Name
+  | -- | A value of the wrong kind reached an operation:
+    -- the kind that was expected, and the kind that arrived.
+    TypeMismatch ValueKind ValueKind
+  | -- | Division by zero. Reported, never thrown.
+    DivisionByZero
+  | -- | Two functions were asked to compare equal. Functions are
+    -- not comparable values in Stroke.
+    NotComparable ValueKind
+  deriving (Eq, Show)
+
+-- | Evaluate an expression in the empty environment.
+eval :: Expr -> Either EvalError Value
+eval = evalIn emptyEnv
+
+-- | Evaluate an expression in a given environment.
+--
+-- This is a structural recursion over the expression tree: every
+-- constructor of 'Expr' has exactly one case here, and the
+-- compiler's exhaustiveness check (with @-Wall -Werror@) is what
+-- guarantees the evaluator is total - a new expression form cannot
+-- be added without deciding what it means.
+evalIn :: Env -> Expr -> Either EvalError Value
+evalIn env expr = case expr of
+  NumberLit n -> Right (VNumber n)
+  TextLit t -> Right (VText t)
+  BoolLit b -> Right (VBool b)
+  Var name -> case lookupEnv name env of
+    Just value -> Right value
+    Nothing -> Left (UnboundVariable name)
+  Arith op lhs rhs -> do
+    left <- evalNumber env lhs
+    right <- evalNumber env rhs
+    applyArith op left right
+  Compare op lhs rhs -> do
+    left <- evalIn env lhs
+    right <- evalIn env rhs
+    applyCompare op left right
+  IfExpr condition thenBranch elseBranch -> do
+    conditionValue <- evalIn env condition
+    case conditionValue of
+      VBool True -> evalIn env thenBranch
+      VBool False -> evalIn env elseBranch
+      other -> Left (TypeMismatch KindBool (kindOf other))
+  Let name bound body -> do
+    boundValue <- evalIn env bound
+    evalIn (extendEnv name boundValue env) body
+  Lambda parameter body -> Right (VClosure parameter body env)
+  Apply function argument -> do
+    functionValue <- evalIn env function
+    argumentValue <- evalIn env argument
+    applyValue functionValue argumentValue
+  ListLit elements -> VList <$> traverse (evalIn env) elements
+  MapExpr function list -> do
+    functionValue <- evalIn env function
+    elements <- evalList env list
+    VList <$> traverse (applyValue functionValue) elements
+  FilterExpr predicate list -> do
+    predicateValue <- evalIn env predicate
+    elements <- evalList env list
+    VList <$> filterByPredicate predicateValue elements
+  FoldExpr step initial list -> do
+    stepValue <- evalIn env step
+    initialValue <- evalIn env initial
+    elements <- evalList env list
+    foldFromLeft stepValue initialValue elements
+
+-- | Evaluate an expression that must produce a number.
+evalNumber :: Env -> Expr -> Either EvalError Rational
+evalNumber env expr = do
+  value <- evalIn env expr
+  case value of
+    VNumber n -> Right n
+    other -> Left (TypeMismatch KindNumber (kindOf other))
+
+-- | Evaluate an expression that must produce a list, and return
+-- its elements.
+evalList :: Env -> Expr -> Either EvalError [Value]
+evalList env expr = do
+  value <- evalIn env expr
+  case value of
+    VList elements -> Right elements
+    other -> Left (TypeMismatch KindList (kindOf other))
+
+-- | Apply an already-evaluated function value to an argument value.
+-- The only functions are closures, so application extends the
+-- environment the closure captured when it was defined - not the
+-- environment of the caller. This is lexical scoping, and the test
+-- suite pins it down with an example.
+applyValue :: Value -> Value -> Either EvalError Value
+applyValue function argument = case function of
+  VClosure parameter body capturedEnv ->
+    evalIn (extendEnv parameter argument capturedEnv) body
+  other -> Left (TypeMismatch KindFunction (kindOf other))
+
+-- | Arithmetic on two numbers. Division checks its divisor first:
+-- in Stroke, dividing by zero is an answer (an error value), not
+-- a crash.
+applyArith :: ArithOp -> Rational -> Rational -> Either EvalError Value
+applyArith op left right = case op of
+  Add -> Right (VNumber (left + right))
+  Subtract -> Right (VNumber (left - right))
+  Multiply -> Right (VNumber (left * right))
+  Divide
+    | right == 0 -> Left DivisionByZero
+    | otherwise -> Right (VNumber (left / right))
+
+-- | Comparison of two values, dispatched to the two helpers below.
+applyCompare :: CompareOp -> Value -> Value -> Either EvalError Value
+applyCompare op left right = case op of
+  LessThan -> applyOrdering (<) left right
+  LessThanOrEqual -> applyOrdering (<=) left right
+  GreaterThan -> applyOrdering (>) left right
+  GreaterThanOrEqual -> applyOrdering (>=) left right
+  EqualTo -> applyEquality (==) left right
+  NotEqualTo -> applyEquality (/=) left right
+
+-- | An ordering comparison. Numbers only: anything else is a type
+-- mismatch naming the first value that is not a number.
+applyOrdering
+  :: (Rational -> Rational -> Bool)
+  -> Value
+  -> Value
+  -> Either EvalError Value
+applyOrdering relation left right = case (left, right) of
+  (VNumber a, VNumber b) -> Right (VBool (relation a b))
+  (VNumber _, other) -> Left (TypeMismatch KindNumber (kindOf other))
+  (other, _) -> Left (TypeMismatch KindNumber (kindOf other))
+
+-- | An equality comparison. Any two values may be compared - values
+-- of different kinds are simply unequal - except functions, which
+-- cannot be compared at all.
+applyEquality
+  :: (Value -> Value -> Bool)
+  -> Value
+  -> Value
+  -> Either EvalError Value
+applyEquality relation left right = case (left, right) of
+  (VClosure {}, _) -> Left (NotComparable KindFunction)
+  (_, VClosure {}) -> Left (NotComparable KindFunction)
+  _ -> Right (VBool (relation left right))
+
+-- | Keep the elements a predicate accepts. The predicate must
+-- answer with a boolean for every element; anything else is a
+-- type mismatch, reported on the first offending element.
+filterByPredicate :: Value -> [Value] -> Either EvalError [Value]
+filterByPredicate predicate elements =
+  concat <$> traverse keepIfAccepted elements
+  where
+    keepIfAccepted element = do
+      verdict <- applyValue predicate element
+      case verdict of
+        VBool True -> Right [element]
+        VBool False -> Right []
+        other -> Left (TypeMismatch KindBool (kindOf other))
+
+-- | A left fold over evaluated elements, written as explicit
+-- recursion so the order is visible: the step function is curried,
+-- so folding applies it to the accumulator first and to the next
+-- element second, one element at a time, left to right.
+foldFromLeft :: Value -> Value -> [Value] -> Either EvalError Value
+foldFromLeft _step accumulator [] = Right accumulator
+foldFromLeft step accumulator (element : rest) = do
+  withAccumulator <- applyValue step accumulator
+  nextAccumulator <- applyValue withAccumulator element
+  foldFromLeft step nextAccumulator rest

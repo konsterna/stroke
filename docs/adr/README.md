@@ -1,0 +1,18 @@
+# Architecture Decision Records
+
+One file per decision, numbered in the order it was made. An ADR is
+immutable once accepted: to change a decision, write a new ADR that
+supersedes it and mark the old one superseded. The design itself is
+in [../SPEC.md](../SPEC.md); ADRs record why it is that way.
+
+| ADR | Decision |
+| --- | --- |
+| [0001](0001-name-and-mascot.md) | Name Stroke; mascot a turtle named Memo, a stateless value |
+| [0002](0002-haskell-ghc-javascript-backend.md) | Haskell via GHC's built-in JavaScript backend |
+| [0003](0003-miso-framework.md) | Miso as the front-end framework |
+| [0004](0004-blockly-zelos-ffi.md) | Blockly with the Zelos renderer, via FFI, minimal plain-JS glue |
+| [0005](0005-static-web-sharing-by-export.md) | Fully static web; sharing by user-exported files only |
+| [0006](0006-scratch-homage-original-assets.md) | Scratch homage in UI, original assets only, provenance recorded |
+| [0007](0007-english-first-i18n-keys.md) | English first; labels are keys; the AST stores node kinds |
+| [0008](0008-supply-chain-security.md) | Supply-chain security: pnpm, Flatt, 3-day quarantine, pins everywhere |
+| [0009](0009-formal-verification-roadmap.md) | Formal verification as a staged roadmap (roadmap only, not implemented) |

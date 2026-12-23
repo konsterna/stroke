@@ -1,0 +1,22 @@
+# pnpm workspace settings. ADR 0008 is the decision record.
+# There are no JavaScript packages yet; these settings are in force
+# before the first JS dependency (Blockly and glue tooling, ADR 0004)
+# arrives, so that no dependency can land outside the standard.
+packages:
+  - apps/*
+  - tools/*
+# Dependency build scripts stay blocked unless a package is listed
+# here with an explicit justification.
+allowBuilds: {}
+# Three days, in minutes: the quarantine every published package
+# version must age through before it can be installed. The Flatt
+# registry (see .npmrc) screens at publication and blocks some
+# malicious releases within minutes; this cooldown is the second
+# layer, for the misses. A security patch younger than three days
+# may bypass the quarantine only through an explicit, documented
+# exclusion recorded in the pull request that needs it (ADR 0008).
+minimumReleaseAge: 4320
+saveExact: true
+strictPeerDependencies: true
+autoInstallPeers: false
+resolutionMode: highest
