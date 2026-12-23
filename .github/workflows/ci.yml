@@ -69,6 +69,7 @@ jobs:
       - name: Run the test suite
         run: cabal test all --test-show-details=direct
 
+
   hlint:
     name: HLint (idiom check)
     runs-on: ubuntu-24.04
@@ -372,3 +373,31 @@ jobs:
           done
 
           rm -f "$versions_file"
+  typescript:
+    name: TypeScript typecheck (strictest)
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+
+      # pnpm is pinned exactly, as it is locally; the repository
+      # has no packageManager field for the action to read.
+      - name: Set up pnpm
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+        with:
+          version: "12.29.0"
+          run_install: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "26.15.1"
+
+      - name: Install JavaScript dependencies from the lockfile
+        run: pnpm install --frozen-lockfile
+
+      # tsc --noEmit over both targets (site glue, verify harness)
+      # at the strictest settings of apps/web/tsconfig.json
+      # (ADR 0011).
+      - name: Typecheck the TypeScript surface
+        run: pnpm --filter stroke-web run typecheck
