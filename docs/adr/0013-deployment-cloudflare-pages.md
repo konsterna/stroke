@@ -132,3 +132,92 @@ Cloudflare Pages offers two ways in:
   first authenticated run. Those are confirmed by the first real
   deployment, and docs/toolchain.md records deployment as
   unverified until that run has happened.
+
+## Amendment, 2026-12-24: the caches, audited and hardened
+
+The workflow has since run for real (the site is deployed; the
+first run's failure was the `build-site.sh` executable bit,
+fixed in PR #9, not a cache). The maintainer then asked whether
+the caches actually work. Auditing the workflow as merged
+found them correct in their keys but fragile in their failure
+paths, and one claim in this ADR was wrong:
+
+- **The cross compiler cache could be orphaned.** Its save
+  step sat behind the `haskell-actions/setup` step and the
+  cross install: if the setup step failed, the job ended
+  before any save ran, and every subsequent run paid the cold
+  cost again. A cache that only saves on a fully green path
+  trains exactly the permanent-miss behaviour it exists to
+  prevent.
+- **The web cabal store had the same defect one step later.**
+  Its save sits after the `--only-dependencies` build, so a
+  failed dependency build (the moment the cache is worth
+  most) left nothing cached. CI's cabal job does not have
+  this problem - its save precedes the steps that can fail -
+  but in the deploy job the save can only be reached through
+  the build.
+- **The native toolchain was never cached at all.** The setup
+  action reinstalled GHC 9.10.3 and cabal 3.16.1.0 on every
+  deploy; only the cross tree beside it was cached.
+- **The pnpm store was cached nowhere** - not in the deploy
+  job and not in CI's typescript job, whose setup-node step
+  carries no cache input either. Every run resolved every
+  package from the network.
+- **A correction to the record above**: the `~/.ghcup/bin`
+  entries are not wrappers with baked-in absolute paths. They
+  are relative symlinks into the ghc and cabal trees
+  (`ghc -> ../ghc/9.10.3/bin/ghc-9.10.3`; verified on the
+  development machine, 2026-12-24). The conclusion drawn from
+  the wrong claim - cache the bin directory together with the
+  trees - still holds, for the better reason that the three
+  directories are one coherent whole at a single `$HOME`.
+
+The amended design:
+
+- **One GHCup cache, and the setup action only on its miss.**
+  `~/.ghcup/bin`, `~/.ghcup/ghc` and `~/.ghcup/cabal` are
+  restored together under a key naming every version
+  literally (native GHC, cabal, the cross compiler,
+  Emscripten). On a hit, `haskell-actions/setup` is skipped:
+  a small step puts `~/.ghcup/bin` on PATH and smoke-checks
+  that the restored `ghc` and `cabal` run. On a miss, the
+  action installs as before, the cross install follows, and
+  the cache is saved immediately - before the plan
+  resolution, the dependency build, or anything else that can
+  fail. There are no restore-keys, deliberately: a prefix
+  restore could only return a different version set.
+- **The setup action's outputs are no longer consumed.** The
+  deploy job was its only consumer of `ghc-version`,
+  `cabal-version` and `cabal-store` outputs in a caching
+  position; the versions are now literals recorded by a
+  dedicated step, and the store path is asked of cabal itself
+  (`cabal path`), because cabal's default layout differs
+  between a machine with a legacy `~/.cabal` and a fresh
+  runner. The store directory is also created before the
+  store cache steps run, so a cold run cannot trip the cache
+  actions' missing-path behaviour (the Emscripten install
+  step creates `~/.emsdk` the same way, which is why that
+  cache never had the exposure).
+- **The dependency build tolerates failure; the save does
+  not move.** `--only-dependencies` now runs with
+  `continue-on-error`, so the store save runs whether or not
+  it finished, caching whatever did build. A real failure
+  still fails the run - at the site build, which rebuilds in
+  full - so no failure is hidden, only re-ordered behind the
+  save.
+- **The pnpm store is cached in the deploy job** through
+  setup-node's `cache: pnpm`, keyed on the root lockfile.
+  CI's typescript job still lacks it; giving CI the same
+  treatment is a noted follow-up, not part of this amendment.
+- **Size**: the unified GHCup cache is the two compiler trees
+  (about 5.4 GB uncompressed on the development machine)
+  under the same per-repository cache limit discussed above.
+  Eviction still costs only a cold rebuild.
+
+What only real runs can confirm: that the first cold run
+saves the unified cache and the first warm run restores it
+with the setup step skipped and the smoke check green; that
+`cabal path` on the runner reports the store the builds
+actually use; and the warm run's end-to-end time. Until a warm
+run has been observed, the hardened layout is a reviewed
+design, not a measured fact.

@@ -13,6 +13,11 @@ name: Deploy to Cloudflare Pages
 # update is a reviewed dependency change like any other, and the
 # action's Node.js runtime is part of what that review checks
 # (ADR 0010).
+#
+# The cache layout was audited and hardened on 2026-12-24
+# (ADR 0013, amendment): the GHCup installation is one cache and
+# the setup action runs only on its miss, and no cache save in
+# this file can be orphaned by an earlier step's failure.
 
 on:
   push:
@@ -54,10 +59,19 @@ jobs:
           version: "12.29.0"
           run_install: false
 
+      # The pnpm store is cached through setup-node, keyed on
+      # the lockfile: the frozen install below then resolves
+      # from the store instead of the network on repeat runs.
+      # CI's typescript job does not do this yet (its setup-node
+      # step carries no cache input); the deploy job is the
+      # first to get it, and CI is the follow-up (ADR 0013,
+      # 2026-12-24 amendment).
       - name: Set up Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: "26.15.1"
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
 
       # build-site.sh copies Blockly's distribution files and the
       # compiled glue out of this install, so it is a build input,
@@ -100,51 +114,116 @@ jobs:
       - name: Activate Emscripten 3.1.74
         run: '"$HOME/.emsdk/emsdk" activate 3.1.74'
 
+      # The whole GHCup installation is one cache: the native
+      # GHC and cabal trees, the cross compiler tree, and the
+      # bin directory, restored together to the same $HOME they
+      # were saved from. That coherence is what makes the trees
+      # runnable after a restore: every entry in ~/.ghcup/bin is
+      # a relative symlink into the ghc and cabal trees
+      # (ghc -> ../ghc/9.10.3/bin/ghc-9.10.3, cabal ->
+      # ../cabal/3.16.1.0/cabal, the cross compiler likewise;
+      # verified on the development machine, 2026-12-24), so no
+      # path baked into the saved content points anywhere else.
+      # The key names every version the cached content is a
+      # function of, literally: a version bump in this file is a
+      # key change and a cold rebuild, never a stale restore.
+      # There are deliberately no restore-keys: a prefix restore
+      # could only bring back a different version set, whose
+      # version-named directories would sit beside the wanted
+      # ones and mislead every later step; the miss path below
+      # is complete and correct, so an exact key is the whole
+      # design.
+      - name: Restore the GHCup toolchain cache
+        id: cache-ghcup
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            ~/.ghcup/bin
+            ~/.ghcup/ghc
+            ~/.ghcup/cabal
+          key: ${{ runner.os }}-ghcup-ghc-9.10.3-cabal-3.16.1.0-cross-javascript-unknown-ghcjs-9.12.2-emsdk-3.1.74
+
+      # On a cache miss the setup action does the install, as
+      # before: it places GHCup, GHC 9.10.3 and cabal 3.16.1.0
+      # into exactly the trees the cache above restores, and
+      # puts ~/.ghcup/bin on PATH. On a hit it is skipped
+      # entirely - everything it would install is already in
+      # place, and the step after this one takes over the PATH
+      # duty. What the action does beyond installing (nothing
+      # this workflow consumes: the version and store outputs
+      # the steps below used to read from it are produced by
+      # the "Record the toolchain outputs" step instead) is
+      # therefore not missed on the warm path.
       - name: Set up GHC and cabal
-        id: setup
+        if: steps.cache-ghcup.outputs.cache-hit != 'true'
         uses: haskell-actions/setup@9f3ac506801e8cf9661c4418b85eac599d33e426 # v2.13.1
         with:
           ghc-version: "9.10.3"
           cabal-version: "3.16.1.0"
 
-      # The cross compiler tree and the ghcup bin wrappers are
-      # cached together: the unversioned names cabal looks for
-      # (javascript-unknown-ghcjs-ghc, ...-ghc-pkg) are wrappers
-      # ghcup generates into ~/.ghcup/bin at install time, with
-      # paths baked in, so the tree alone is not runnable. The
-      # key covers every version the cached content is a function
-      # of: the cross compiler, the Emscripten it was configured
-      # against, and the native GHC/cabal whose wrappers share
-      # the same bin directory.
-      - name: Restore the cross compiler cache
-        id: cache-cross-ghc
-        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        with:
-          path: |
-            ~/.ghcup/ghc/javascript-unknown-ghcjs-9.12.2
-            ~/.ghcup/bin
-          key: ${{ runner.os }}-ghcup-cross-javascript-unknown-ghcjs-9.12.2-emsdk-3.1.74-ghc-${{ steps.setup.outputs.ghc-version }}-cabal-${{ steps.setup.outputs.cabal-version }}
+      # The warm path's half of the setup bargain: PATH, plus a
+      # smoke check that the restored trees actually run, so a
+      # corrupt restore fails here, legibly, instead of halfway
+      # through the site build.
+      - name: Put the cached toolchain on PATH
+        if: steps.cache-ghcup.outputs.cache-hit == 'true'
+        run: |
+          echo "$HOME/.ghcup/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.ghcup/bin:$PATH"
+          ghc --version
+          cabal --version
+          test -x "$HOME/.ghcup/bin/javascript-unknown-ghcjs-ghc"
 
       # The install mirrors docs/toolchain.md exactly: the cross
       # release channel must be added first, and the install must
       # run under emconfigure. The native compiler is restored as
-      # the default afterwards, as recorded locally.
+      # the default afterwards, as recorded locally. This runs
+      # only on a GHCup cache miss: the cross compiler is part
+      # of the cached trees, so a hit already has it.
       - name: Install the JavaScript-backend cross compiler
-        if: steps.cache-cross-ghc.outputs.cache-hit != 'true'
+        if: steps.cache-ghcup.outputs.cache-hit != 'true'
         run: |
           ghcup config add-release-channel cross
           source "$HOME/.emsdk/emsdk_env.sh"
           emconfigure ghcup install ghc --set javascript-unknown-ghcjs-9.12.2
           ghcup set ghc 9.10.3
 
-      - name: Save the cross compiler cache
-        if: steps.cache-cross-ghc.outputs.cache-hit != 'true'
+      # Saved as soon as both installs have completed, before
+      # anything that can fail for unrelated reasons (the plan
+      # resolution, the dependency build, the deployment): a run
+      # that fails later still leaves the toolchain cache warm.
+      # Before this step was placed here, the cross compiler's
+      # cache was saved by a step the setup action's own failure
+      # could orphan - the save never ran, and every later run
+      # paid the cold cost again (ADR 0013, 2026-12-24
+      # amendment).
+      - name: Save the GHCup toolchain cache
+        if: steps.cache-ghcup.outputs.cache-hit != 'true'
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: |
-            ~/.ghcup/ghc/javascript-unknown-ghcjs-9.12.2
             ~/.ghcup/bin
-          key: ${{ steps.cache-cross-ghc.outputs.cache-primary-key }}
+            ~/.ghcup/ghc
+            ~/.ghcup/cabal
+          key: ${{ steps.cache-ghcup.outputs.cache-primary-key }}
+
+      # The versions and the cabal store path, for the cache
+      # keys below. These used to be outputs of the setup
+      # action, which the warm path now skips, so they are
+      # produced here instead: the versions are the literals
+      # pinned above, and the store path is asked of cabal
+      # itself (`cabal path` reports the store directory for
+      # the configuration in effect) rather than assumed -
+      # cabal's default layout differs between a machine with a
+      # legacy ~/.cabal and a fresh runner, and the question is
+      # the only way to get the same answer the setup action's
+      # output gave.
+      - name: Record the toolchain outputs
+        id: toolchain
+        run: |
+          echo "ghc-version=9.10.3" >> "$GITHUB_OUTPUT"
+          echo "cabal-version=3.16.1.0" >> "$GITHUB_OUTPUT"
+          echo "cabal-store=$(cabal path | sed -n 's/^store-dir: //p')" >> "$GITHUB_OUTPUT"
 
       # The dry run writes apps/web/dist-newstyle/cache/plan.json
       # without building anything; its hash keys the store cache
@@ -157,35 +236,51 @@ jobs:
           source "$HOME/.emsdk/emsdk_env.sh"
           cabal build all --dry-run
 
+      # The store directory may not exist yet on a cold run (no
+      # build has written to it), and the cache steps below are
+      # documented to misbehave on a missing path; the dry run
+      # above does not create it. Creating it empty is harmless:
+      # it is where the build would put it anyway.
+      - name: Ensure the cabal store directory exists
+        run: mkdir -p "${{ steps.toolchain.outputs.cabal-store }}"
+
       # In this job the cabal store holds only JavaScript-backend
       # builds (nothing native is compiled here), so the whole
-      # store directory the setup action reports is the cross
-      # store.
+      # store directory is the cross store.
       - name: Restore the web cabal store
         id: cache-web-store
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
-          path: ${{ steps.setup.outputs.cabal-store }}
-          key: ${{ runner.os }}-web-store-javascript-unknown-ghcjs-9.12.2-cabal-${{ steps.setup.outputs.cabal-version }}-plan-${{ hashFiles('apps/web/dist-newstyle/cache/plan.json') }}
+          path: ${{ steps.toolchain.outputs.cabal-store }}
+          key: ${{ runner.os }}-web-store-javascript-unknown-ghcjs-9.12.2-cabal-${{ steps.toolchain.outputs.cabal-version }}-plan-${{ hashFiles('apps/web/dist-newstyle/cache/plan.json') }}
           restore-keys: |
-            ${{ runner.os }}-web-store-javascript-unknown-ghcjs-9.12.2-cabal-${{ steps.setup.outputs.cabal-version }}-plan-
+            ${{ runner.os }}-web-store-javascript-unknown-ghcjs-9.12.2-cabal-${{ steps.toolchain.outputs.cabal-version }}-plan-
 
+      # The dependency build tolerates failure so the save below
+      # runs either way: whatever finished building is worth
+      # caching, and the site build further down re-runs this
+      # build in full and is where a real failure surfaces. (CI's
+      # cabal job can let the step fail because its save already
+      # sits before the test steps; here the save can only be
+      # reached through this build, so the build must not be
+      # able to orphan it - ADR 0013, 2026-12-24 amendment.)
       - name: Build the web dependencies only
         if: steps.cache-web-store.outputs.cache-hit != 'true'
+        continue-on-error: true
         working-directory: apps/web
         run: |
           source "$HOME/.emsdk/emsdk_env.sh"
           cabal build all --only-dependencies
 
       # The save runs before the site build and the deployment,
-      # as in CI's cabal job: the dependencies are fully built at
-      # this point, so even a run whose deployment fails leaves a
+      # as in CI's cabal job: the dependencies are built at this
+      # point, so even a run whose deployment fails leaves a
       # warm cache behind.
       - name: Save the web cabal store
         if: steps.cache-web-store.outputs.cache-hit != 'true'
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
-          path: ${{ steps.setup.outputs.cabal-store }}
+          path: ${{ steps.toolchain.outputs.cabal-store }}
           key: ${{ steps.cache-web-store.outputs.cache-primary-key }}
 
       # Assembles apps/web/out/ (ADR 0005): the compiled Haskell
