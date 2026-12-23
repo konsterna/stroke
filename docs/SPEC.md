@@ -168,6 +168,8 @@ Full reasoning lives in the ADRs; this is the settled shape:
   - `stroke_bool` - a boolean literal, true or false (Values).
   - `stroke_add`, `stroke_subtract`, `stroke_multiply`,
     `stroke_divide` - the four arithmetic operations (Arithmetic).
+  - `stroke_compare` - a comparison of two values, one of
+    =, ≠, <, ≤, >, ≥ (Choice).
   - `stroke_if` - a choice between two values (Choice).
   - `stroke_let` - an immutable binding (Binding).
 - Fully static web: no backend, no accounts, no sharing server.

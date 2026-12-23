@@ -145,6 +145,37 @@ function boolBlock(workspace: WorkspaceSvg, value: string): BlockSvg {
   return block;
 }
 
+// A comparison block: two number inputs and the operator chosen
+// through its dropdown field, whose value is the serialized
+// choice ('EQ', 'NE', 'LT', 'LE', 'GT', 'GE').
+function compareBlock(
+  workspace: WorkspaceSvg,
+  op: string,
+  a: number,
+  b: number,
+): BlockSvg {
+  const block = freshBlock(workspace, 'stroke_compare');
+  block.setFieldValue(op, 'OP');
+  connect(block, 'A', numberBlock(workspace, a));
+  connect(block, 'B', numberBlock(workspace, b));
+  return block;
+}
+
+// An if block whose condition is a comparison, the shape the
+// comparison block exists for.
+function ifCompareBlock(
+  workspace: WorkspaceSvg,
+  op: string,
+  a: number,
+  b: number,
+): BlockSvg {
+  const block = freshBlock(workspace, 'stroke_if');
+  connect(block, 'COND', compareBlock(workspace, op, a, b));
+  connect(block, 'THEN', numberBlock(workspace, 10));
+  connect(block, 'ELSE', numberBlock(workspace, 20));
+  return block;
+}
+
 function connect(parent: BlockSvg, inputName: string, child: BlockSvg): void {
   const input = parent.getInput(inputName);
   if (input === null) {
@@ -230,6 +261,24 @@ async function main(): Promise<void> {
   connect(ifFalseBlock, 'ELSE', numberBlock(workspace, 2));
   outcomes.push(
     await expectConsole('if with a false block as its condition', '= 2'),
+  );
+
+  workspace.clear();
+  ifCompareBlock(workspace, 'LT', 1, 2);
+  outcomes.push(
+    await expectConsole('if with 1 < 2 as its condition', '= 10'),
+  );
+
+  workspace.clear();
+  ifCompareBlock(workspace, 'EQ', 2, 2);
+  outcomes.push(
+    await expectConsole('if with 2 = 2 as its condition', '= 10'),
+  );
+
+  workspace.clear();
+  ifCompareBlock(workspace, 'LE', 3, 2);
+  outcomes.push(
+    await expectConsole('if with 3 ≤ 2 as its condition', '= 20'),
   );
 
   workspace.clear();
