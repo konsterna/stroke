@@ -3,7 +3,8 @@
 What is actually installed and verified on the maintainer's
 development machine, and what is still open. This file is the
 authority for toolchain claims: if a step is not recorded here as
-run, it has not been run. Last updated 2026-12-23 (phase 1).
+run, it has not been run. Last updated 2026-12-23 (phase 1;
+static-analysis section added the same day).
 
 ## Native Haskell (verified)
 
@@ -21,6 +22,16 @@ properties through a small hand-written helper in `test/Main.hs`
 instead of that glue package. The suite depends only on `hspec`
 and `QuickCheck`; this is a deliberate, recorded deviation, not an
 accident.
+
+Environment note: this machine ships only the GMP runtime library
+(`libgmp.so.10`), not the `libgmp.so` development symlink the
+linker asks for, so a fresh native build in a clean checkout
+fails at link time with `cannot find -lgmp`. A machine-local
+symlink passed with `--extra-lib-dirs` is the workaround used
+here; with it, `cabal build all` and `cabal test` pass in a clean
+checkout (36 examples, 0 failures, verified 2026-12-23). CI
+runners are unaffected: the setup action installs the system
+development libraries.
 
 ## JavaScript target (verified end to end)
 
@@ -75,6 +86,33 @@ on 2026-12-23:
   Guard registry, three-day `minimumReleaseAge`, exact versions,
   committed `pnpm-lock.yaml` (currently carrying no project
   dependencies, because there are none yet).
+
+## Static analysis (ADR 0010)
+
+- **HLint 3.10, run locally 2026-12-23** (the official release
+  binary): `hlint src test` reports **No hints** and exits 0.
+  Hint count before: 0; after: 0. No code changes and no
+  suppressions were needed. In CI the HLint job uses
+  `haskell-actions/hlint-setup` pinned to its v2.4.9 commit with
+  HLint version 3.10 exactly.
+  Note: `cabal install hlint` inside this project cannot work -
+  `cabal.project.freeze` pins the project's own dependencies
+  (QuickCheck ==2.19.0.0), which conflict with HLint's bounds.
+  Tool installs are never governed by the project's freeze file;
+  that is deliberate, not a bug.
+- **cabal-audit: CI job added; local run NOT verified.** Building
+  MangoIV's cabal-audit 1.0.0.0 from its pinned commit
+  (`075deb5dff271725276cc928642b377694ec6ea0`) at this project's
+  index-state was attempted twice on this machine. The solver
+  resolves a full plan (roughly 180 units - `hsec-tools` pulls in
+  pandoc), but the build did not complete in reasonable time
+  here: shared CPU and proxy-throttled package downloads left it
+  a handful of units in after repeated attempts, and it was
+  stopped. The audit has therefore never been run locally, and
+  no local "clean audit" is claimed. The CI job in
+  `.github/workflows/ci.yml` is the execution route; its first
+  real run happens on GitHub, through the maintainer's `gh` flow
+  for workflow files (ADR 0010's delivery note).
 
 ## Open items
 
