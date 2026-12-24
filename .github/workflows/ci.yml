@@ -42,7 +42,7 @@ jobs:
 
       - name: Restore the cabal store
         id: cache-cabal
-        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ steps.setup.outputs.cabal-store }}
           key: ${{ runner.os }}-ghc-${{ steps.setup.outputs.ghc-version }}-cabal-${{ steps.setup.outputs.cabal-version }}-plan-${{ hashFiles('**/plan.json') }}
@@ -164,7 +164,7 @@ jobs:
       - name: Restore the cabal-audit binary
         id: cache-audit-bin
         if: steps.deps-changed.outputs.changed == 'true'
-        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .ci-tools
           key: ${{ runner.os }}-cabal-audit-075deb5dff271725276cc928642b377694ec6ea0-index-2026-12-22T23:48:18Z-ghc-${{ steps.setup.outputs.ghc-version }}-cabal-${{ steps.setup.outputs.cabal-version }}
@@ -172,7 +172,7 @@ jobs:
       - name: Restore the cabal store used to build cabal-audit
         id: cache-audit-store
         if: steps.deps-changed.outputs.changed == 'true' && steps.cache-audit-bin.outputs.cache-hit != 'true'
-        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ steps.setup.outputs.cabal-store }}
           key: ${{ runner.os }}-cabal-audit-store-075deb5dff271725276cc928642b377694ec6ea0-index-2026-12-22T23:48:18Z-ghc-${{ steps.setup.outputs.ghc-version }}-cabal-${{ steps.setup.outputs.cabal-version }}
