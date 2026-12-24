@@ -4,6 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Stroke</title>
+<!-- Stylesheet order is the cascade (ADR 0014): shell.css first
+     (Stroke's own layout, generated from Clay by build-site.sh),
+     then style.css (the overrides for Blockly's own DOM). -->
+<link rel="stylesheet" href="shell.css">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>

@@ -1,4 +1,4 @@
-packages: ., ../..
+packages: ., ../.., ./style
 
 -- This project targets the browser: it is built with GHC's
 -- built-in JavaScript backend (ADR 0002), not the native compiler

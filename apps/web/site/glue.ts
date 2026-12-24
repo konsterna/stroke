@@ -83,8 +83,9 @@ function reportWorkspace(): void {
 // The two layouts: wide and narrow.
 //
 // The shell arranges the same pieces two ways (docs/SPEC.md,
-// "Homage boundary"), and this file and style.css switch together
-// at one width: NARROW_MAX_WIDTH_PX, which the stylesheet uses in
+// "Homage boundary"), and this file and the Clay stylesheet
+// (style/src/Stroke/Web/Styles.hs, ADR 0014) switch together at
+// one width: NARROW_MAX_WIDTH_PX, which the stylesheet uses in
 // its media query and the glue uses for the matchMedia query in
 // initEditor below. If one moves, the other must move with it.
 //
