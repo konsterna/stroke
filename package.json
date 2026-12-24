@@ -1,1 +1,16 @@
-{"description":"Stroke - a functional-first block programming language for ages 8-16.","engines":{"node":">=24.24.0 <25.0.0 || >=26.15.1 <27.0.0","pnpm":">=12.0.0"},"license":"MIT","name":"stroke","packageManager":"pnpm@12.29.0","private":true,"scripts":{"preinstall":"node -e \"if(!/pnpm/.test(process.env.npm_config_user_agent||'')){console.error('Use pnpm only');process.exit(1)}\""},"type":"module","version":"0.1.0"}
+{
+  "description": "Stroke - a functional-first block programming language for ages 8-16.",
+  "engines": {
+    "node": ">=24.24.0 <25.0.0 || >=26.15.1 <27.0.0",
+    "pnpm": ">=12.0.0"
+  },
+  "license": "MIT",
+  "name": "stroke",
+  "packageManager": "pnpm@12.29.0",
+  "private": true,
+  "scripts": {
+    "preinstall": "node -e \"if(!/pnpm/.test(process.env.npm_config_user_agent||'')){console.error('Use pnpm only');process.exit(1)}\""
+  },
+  "type": "module",
+  "version": "0.1.0"
+}

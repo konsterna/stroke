@@ -31,13 +31,28 @@ interface FieldInputArgument {
   readonly text: string;
 }
 
-// A dropdown field: the definition pairs each visible label with
-// the value Blockly serializes for that choice, which is the
-// string the core parser reads.
+// An image standing in for a dropdown option's label: Blockly
+// draws the image in the open menu, and on the closed field
+// when that option is selected. The shape is Blockly's own
+// ImageProperties (core/field_dropdown), stated here so our
+// definitions stay precise on our side of the boundary. The
+// option's value is unaffected: still the string Blockly
+// serializes and the core parser reads.
+interface FieldDropdownImage {
+  readonly src: string;
+  readonly alt: string;
+  readonly width: number;
+  readonly height: number;
+}
+
+// A dropdown field: the definition pairs each visible label -
+// a text label, or an image - with the value Blockly
+// serializes for that choice, which is the string the core
+// parser reads.
 interface FieldDropdownArgument {
   readonly type: 'field_dropdown';
   readonly name: string;
-  readonly options: readonly (readonly [string, string])[];
+  readonly options: readonly (readonly [string | FieldDropdownImage, string])[];
 }
 
 interface InputValueArgument {
@@ -64,6 +79,8 @@ interface JsonBlockDefinition {
   readonly args2?: readonly BlockArgument[];
   readonly message3?: string;
   readonly args3?: readonly BlockArgument[];
+  readonly message4?: string;
+  readonly args4?: readonly BlockArgument[];
   // Whether value inputs render on one line; the arithmetic
   // blocks set it, the rest leave it absent.
   readonly inputsInline?: boolean;

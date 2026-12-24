@@ -57,23 +57,78 @@
 
 const picturesColor = 310;
 
-// The color block's dropdown: each visible name paired with
-// the value Blockly serializes for it, which is the name in
-// capitals - the string the core parser reads, matching
-// exactly the palette of the core's Color type.
-const colorOptions: readonly (readonly [string, string])[] = [
-  ['red', 'RED'],
-  ['orange', 'ORANGE'],
-  ['yellow', 'YELLOW'],
-  ['green', 'GREEN'],
-  ['blue', 'BLUE'],
-  ['purple', 'PURPLE'],
-  ['pink', 'PINK'],
-  ['brown', 'BROWN'],
-  ['black', 'BLACK'],
-  ['white', 'WHITE'],
-  ['teal', 'TEAL'],
+// One color of the palette: the name a learner knows it by,
+// the value Blockly serializes for it - the name in capitals,
+// the string the core parser reads - and its shade.
+//
+// The shades are a mirror: colorHex in the core
+// (src/Stroke/Picture.hs) is the canonical table, the one
+// place the palette's shades are written for the language,
+// and the hexes here copy it so the color block's dropdown
+// can draw each color's swatch in its true shade. If a shade
+// ever changes, it changes in the core first and this table
+// follows.
+interface PaletteColor {
+  readonly name: string;
+  readonly value: string;
+  readonly hex: string;
+}
+
+const paletteColors: readonly PaletteColor[] = [
+  {name: 'red', value: 'RED', hex: '#E74C3C'},
+  {name: 'orange', value: 'ORANGE', hex: '#E67E22'},
+  {name: 'yellow', value: 'YELLOW', hex: '#F1C40F'},
+  {name: 'green', value: 'GREEN', hex: '#2ECC71'},
+  {name: 'blue', value: 'BLUE', hex: '#3498DB'},
+  {name: 'purple', value: 'PURPLE', hex: '#9B59B6'},
+  {name: 'pink', value: 'PINK', hex: '#F472B6'},
+  {name: 'brown', value: 'BROWN', hex: '#A0522D'},
+  {name: 'black', value: 'BLACK', hex: '#222222'},
+  {name: 'white', value: 'WHITE', hex: '#FFFFFF'},
+  {name: 'teal', value: 'TEAL', hex: '#2AA198'},
 ];
+
+// A color's label: the color's swatch and its name side by
+// side, drawn as one inline SVG image. A Blockly dropdown
+// option is a string or an image, never both, so the name is
+// baked into the graphic beside the circle; the dropdown
+// shows it in the open menu and on the closed field, and a
+// learner picks a color by its color and reads its name too.
+// The name also rides along as the image's alt text. The
+// thin grey ring keeps the pale colors - white above all -
+// visible against the menu's light ground.
+//
+// Every label is 16 tall. The circle takes the left 16
+// units and the name follows it, set at 11 and allowed 7
+// units a letter, with a little air at the end - so each
+// label is exactly as wide as its name needs and no wider.
+function colorSwatch(color: PaletteColor): FieldDropdownImage {
+  const height = 16;
+  const width = 22 + color.name.length * 7;
+  const svg =
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">` +
+    `<circle cx="8" cy="8" r="6.5" fill="${color.hex}"` +
+    ' stroke="#888888" stroke-width="1"/>' +
+    `<text x="20" y="12" font-family="sans-serif" font-size="11"` +
+    ` fill="#333333">${color.name}</text></svg>`;
+  return {
+    src: `data:image/svg+xml,${encodeURIComponent(svg)}`,
+    alt: color.name,
+    width,
+    height,
+  };
+}
+
+// The color block's dropdown: each color offered as its
+// swatch-and-name label, paired with the value Blockly
+// serializes for it.
+const colorOptions: readonly (readonly [FieldDropdownImage, string])[] =
+  paletteColors.map(
+    (color): readonly [FieldDropdownImage, string] => [
+      colorSwatch(color),
+      color.value,
+    ],
+  );
 
 const picturesBlocks: readonly JsonBlockDefinition[] = [
   {

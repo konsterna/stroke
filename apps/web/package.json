@@ -1,1 +1,20 @@
-{"description":"JavaScript surface of the Stroke web shell: Blockly and the strict-TypeScript glue (ADR 0011). Managed with pnpm only, under ADR 0008.","name":"stroke-web","private":true,"type":"module","version":"0.1.0","scripts":{"typecheck":"tsc --noEmit -p site/tsconfig.json && tsc --noEmit -p verify/tsconfig.json","verify":"node verify/run.mts"},"devDependencies":{"@types/jsdom":"30.0.0","@types/node":"26.6.12","jsdom":"31.3.0","typescript":"7.1.2"},"dependencies":{"blockly":"13.5.1"}}
+{
+  "description": "JavaScript surface of the Stroke web shell: Blockly and the strict-TypeScript glue (ADR 0011). Managed with pnpm only, under ADR 0008.",
+  "name": "stroke-web",
+  "private": true,
+  "type": "module",
+  "version": "0.1.0",
+  "scripts": {
+    "typecheck": "tsc --noEmit -p site/tsconfig.json && tsc --noEmit -p verify/tsconfig.json",
+    "verify": "node verify/run.mts"
+  },
+  "devDependencies": {
+    "@types/jsdom": "30.0.0",
+    "@types/node": "26.6.12",
+    "jsdom": "31.3.0",
+    "typescript": "7.1.2"
+  },
+  "dependencies": {
+    "blockly": "13.5.1"
+  }
+}
