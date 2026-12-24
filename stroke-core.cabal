@@ -44,6 +44,12 @@ test-suite stroke-core-tests
   import:           warnings
   type:             exitcode-stdio-1.0
   main-is:          Main.hs
+  other-modules:
+    Stroke.BlocklySpec
+    Stroke.EvalSpec
+    Stroke.LawsSpec
+    Stroke.PictureSpec
+    Stroke.TestHelpers
   hs-source-dirs:   test
   default-language: GHC2021
   default-extensions:

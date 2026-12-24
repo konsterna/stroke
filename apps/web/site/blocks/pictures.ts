@@ -10,7 +10,7 @@
 //
 // The colour is 310, a magenta-pink. Scratch's looks category
 // is a purple, and the homage echoes Scratch's mapping at a
-// shifted hue (docs/SPEC.md); Binding already holds the violet
+// shifted hue (docs/spec/homage.md); Binding already holds the
 // at 270 and Lists the red at 345, so Pictures takes the hue
 // between them that neither uses, far enough from both to tell
 // apart at a glance.

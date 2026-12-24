@@ -1,0 +1,112 @@
+-- | Examples for pictures: the picture expressions of the
+-- evaluator, the drawing a picture flattens to ('Stroke.Picture'),
+-- and the named colors. A picture is a value, and these examples
+-- treat it as one: built by expressions, compared by its drawing.
+module Stroke.PictureSpec (spec) where
+
+import Stroke.Ast (CompareOp (..), Expr (..))
+import Stroke.Eval (EvalError (..), eval)
+import Stroke.Picture
+  ( Color (..)
+  , Leaf (..)
+  , LeafShape (..)
+  , Picture (..)
+  , Transform (..)
+  , colorHex
+  , defaultColor
+  , flattenPicture
+  )
+import Stroke.TestHelpers (num)
+import Stroke.Value (Value (..), ValueKind (..))
+import Test.Hspec (Spec, describe, it, shouldBe)
+
+spec :: Spec
+spec = do
+  describe "pictures" $ do
+    it "evaluates a circle to a picture value" $
+      eval (CircleExpr (num 50)) `shouldBe` Right (VPicture (Circle 50))
+    it "evaluates a rectangle to a picture value" $
+      eval (RectangleExpr (num 80) (num 50))
+        `shouldBe` Right (VPicture (Rectangle 80 50))
+    it "evaluates the blank block to the empty picture" $
+      eval BlankExpr `shouldBe` Right (VPicture EmptyPicture)
+    it "evaluates the memo block to Memo's picture" $
+      eval MemoExpr `shouldBe` Right (VPicture MemoPicture)
+    it "overlays two pictures, the second on top of the first" $
+      eval (OverlayExpr (CircleExpr (num 50)) (RectangleExpr (num 80) (num 50)))
+        `shouldBe` Right (VPicture (Overlay (Circle 50) (Rectangle 80 50)))
+    it "colors a picture" $
+      eval (ColorExpr Red (CircleExpr (num 50)))
+        `shouldBe` Right (VPicture (Colored Red (Circle 50)))
+    it "moves a picture by the two numbers it is given" $
+      eval (MoveExpr (CircleExpr (num 50)) (num 20) (num 30))
+        `shouldBe` Right (VPicture (Translated 20 30 (Circle 50)))
+    it "turns a picture by the degrees it is given" $
+      eval (RotateExpr (CircleExpr (num 50)) (num 45))
+        `shouldBe` Right (VPicture (Rotated 45 (Circle 50)))
+    it "scales a picture by the factor it is given" $
+      eval (ScaleExpr (CircleExpr (num 50)) (num 2))
+        `shouldBe` Right (VPicture (Scaled 2 (Circle 50)))
+    it "rejects a circle whose radius is not a number" $
+      eval (CircleExpr (TextLit "big"))
+        `shouldBe` Left (TypeMismatch KindNumber KindText)
+    it "rejects overlaying a number" $
+      eval (OverlayExpr (num 1) (CircleExpr (num 50)))
+        `shouldBe` Left (TypeMismatch KindPicture KindNumber)
+    it "rejects overlaying onto a number" $
+      eval (OverlayExpr (CircleExpr (num 50)) (num 1))
+        `shouldBe` Left (TypeMismatch KindPicture KindNumber)
+    it "rejects coloring a number" $
+      eval (ColorExpr Blue (num 3))
+        `shouldBe` Left (TypeMismatch KindPicture KindNumber)
+    it "rejects moving a picture by a text" $
+      eval (MoveExpr (CircleExpr (num 50)) (TextLit "left") (num 0))
+        `shouldBe` Left (TypeMismatch KindNumber KindText)
+    it "compares two pictures that draw the same thing as equal" $
+      eval
+        ( Compare
+            EqualTo
+            ( OverlayExpr
+                (OverlayExpr (CircleExpr (num 1)) (CircleExpr (num 2)))
+                (CircleExpr (num 3))
+            )
+            ( OverlayExpr
+                (CircleExpr (num 1))
+                (OverlayExpr (CircleExpr (num 2)) (CircleExpr (num 3)))
+            )
+        )
+        `shouldBe` Right (VBool True)
+    it "compares two pictures that draw different things as unequal" $
+      eval (Compare EqualTo (CircleExpr (num 1)) (CircleExpr (num 2)))
+        `shouldBe` Right (VBool False)
+
+  describe "picture drawings (flattening)" $ do
+    it "flattens an overlay into its leaves, in drawing order" $
+      flattenPicture (Circle 1 <> Rectangle 2 3 <> MemoPicture)
+        `shouldBe` [ Leaf (LeafCircle 1) Nothing []
+                   , Leaf (LeafRectangle 2 3) Nothing []
+                   , Leaf LeafMemo Nothing []
+                   ]
+    it "flattens the empty picture to no leaves" $
+      flattenPicture EmptyPicture `shouldBe` []
+    it "an outer color reaches the leaves that have none of their own" $
+      flattenPicture (Colored Red (Circle 1 <> Colored Blue (Circle 2)))
+        `shouldBe` [ Leaf (LeafCircle 1) (Just Red) []
+                   , Leaf (LeafCircle 2) (Just Blue) []
+                   ]
+    it "transforms gather on the leaves they wrap, outermost first" $
+      flattenPicture (Translated 3 4 (Rotated 90 (Circle 1)))
+        `shouldBe` [Leaf (LeafCircle 1) Nothing [MoveBy 3 4, TurnBy 90]]
+    it "a transform around an overlay reaches every leaf inside it" $
+      flattenPicture (Scaled 2 (Circle 1 <> Rectangle 2 3))
+        `shouldBe` [ Leaf (LeafCircle 1) Nothing [ScaleBy 2]
+                   , Leaf (LeafRectangle 2 3) Nothing [ScaleBy 2]
+                   ]
+
+  describe "the named colors" $ do
+    it "every color has a rendering hex" $ do
+      colorHex Red `shouldBe` "#E74C3C"
+      colorHex Blue `shouldBe` "#3498DB"
+      colorHex Teal `shouldBe` "#2AA198"
+    it "the default color is Memo's teal" $
+      defaultColor `shouldBe` Teal

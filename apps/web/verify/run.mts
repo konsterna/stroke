@@ -1134,7 +1134,7 @@ async function main(): Promise<void> {
     ),
   );
 
-  // The category strip (docs/SPEC.md, "Homage boundary"): each
+  // The category strip (docs/spec/homage.md): each
   // category is its colour as a filled circle with a glyph
   // inside and its name under it, and the selected category's
   // row is painted with that same colour. Two of Blockly's own
@@ -1209,7 +1209,7 @@ async function main(): Promise<void> {
     ),
   );
 
-  // The narrow layout (docs/SPEC.md, "Homage boundary"): the same
+  // The narrow layout (docs/spec/homage.md): the same
   // editor under a viewport at most 720px wide, driven through
   // the fake matchMedia installed above. The stage strip and the
   // sheet's look are the stylesheet's, which jsdom cannot judge;
