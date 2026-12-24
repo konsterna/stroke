@@ -14,8 +14,9 @@
 -- exactly the block types the editor defines - literals (number,
 -- text, boolean), the four arithmetic operations, comparisons,
 -- boolean logic and negation, @if@, @let@, references to bound
--- names, list literals, and functions (lambda blocks), matching
--- what the evaluator supports - and names any other block type
+-- names, list literals, and functions (lambda and application
+-- blocks), matching what the evaluator supports - and names any
+-- other block type
 -- in an 'UnsupportedBlock' error rather than ignoring it. A
 -- lambda block's parameter name is read with the same
 -- strictness as a var block's name ('referenceNameField'): a
@@ -135,6 +136,7 @@ parseBlock value = case value of
         Lambda
           <$> referenceNameField blockType block "PARAM"
           <*> inputExpr blockType block "BODY"
+      "stroke_apply" -> application blockType block
       "stroke_list" -> listLiteral blockType block
       unsupported -> Left (UnsupportedBlock unsupported)
   _ -> Left (MalformedWorkspace "a block is not a JSON object")
@@ -169,6 +171,17 @@ logic blockType block =
     <$> logicOpField blockType block "OP"
     <*> inputExpr blockType block "A"
     <*> inputExpr blockType block "B"
+
+-- | An application block: a function input, @FUN@, and the
+-- input it is called with, @ARG@. Which values may sit in @FUN@
+-- is the block's own connection check in the editor and the
+-- evaluator's refusal at run time; the parser only reads the
+-- program as written, like everywhere else in this module.
+application :: Text -> KeyMap.KeyMap Value -> Either BlocklyError Expr
+application blockType block =
+  Apply
+    <$> inputExpr blockType block "FUN"
+    <*> inputExpr blockType block "ARG"
 
 -- | A list block: however many item inputs it carries, read in
 -- item order. The block's saved state records the item count,
