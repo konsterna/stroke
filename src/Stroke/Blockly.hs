@@ -14,10 +14,12 @@
 -- exactly the block types the editor defines - literals (number,
 -- text, boolean), the four arithmetic operations, comparisons,
 -- boolean logic and negation, @if@, @let@, references to bound
--- names, list literals, a function mapped over a list, and
+-- names, list literals, a function mapped over a list, the items
+-- of a list a predicate keeps, a list folded to one value, and
 -- functions (lambda and application blocks), matching what the
--- evaluator supports - and names any other block type in an
--- 'UnsupportedBlock' error rather than ignoring it. A
+-- evaluator supports -
+-- and names any other block type in an 'UnsupportedBlock' error
+-- rather than ignoring it. A
 -- lambda block's parameter name is read with the same
 -- strictness as a var block's name ('referenceNameField'): a
 -- function whose input has no name could never use it.
@@ -139,6 +141,8 @@ parseBlock value = case value of
       "stroke_apply" -> application blockType block
       "stroke_list" -> listLiteral blockType block
       "stroke_map" -> mapping blockType block
+      "stroke_filter" -> filtering blockType block
+      "stroke_fold" -> folding blockType block
       unsupported -> Left (UnsupportedBlock unsupported)
   _ -> Left (MalformedWorkspace "a block is not a JSON object")
 
@@ -193,6 +197,32 @@ mapping :: Text -> KeyMap.KeyMap Value -> Either BlocklyError Expr
 mapping blockType block =
   MapExpr
     <$> inputExpr blockType block "FUN"
+    <*> inputExpr blockType block "LIST"
+
+-- | A filter block: a predicate input, @FUN@, and the list it
+-- filters, @LIST@. The predicate is a function like any other -
+-- the editor's connection check asks for one, and the evaluator
+-- refuses, by name, a predicate whose answers are not booleans;
+-- the parser only reads the program as written, as everywhere
+-- else in this module.
+filtering :: Text -> KeyMap.KeyMap Value -> Either BlocklyError Expr
+filtering blockType block =
+  FilterExpr
+    <$> inputExpr blockType block "FUN"
+    <*> inputExpr blockType block "LIST"
+
+-- | A fold block: a step input, @FUN@, the value it starts
+-- from, @START@, and the list it folds, @LIST@ - read in the
+-- order the core's 'FoldExpr' takes them (step, initial, list),
+-- which is not the order the block's label names them in. The
+-- step is a curried two-argument function, as the evaluator's
+-- left fold applies it; the parser only reads the program as
+-- written.
+folding :: Text -> KeyMap.KeyMap Value -> Either BlocklyError Expr
+folding blockType block =
+  FoldExpr
+    <$> inputExpr blockType block "FUN"
+    <*> inputExpr blockType block "START"
     <*> inputExpr blockType block "LIST"
 
 -- | A list block: however many item inputs it carries, read in

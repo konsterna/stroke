@@ -270,6 +270,14 @@ function logicBlock(
   return block;
 }
 
+// A text block: the text is typed into its field, between the
+// quotes the block's definition shows around it.
+function textBlock(workspace: WorkspaceSvg, text: string): BlockSvg {
+  const block = freshBlock(workspace, 'stroke_text');
+  block.setFieldValue(text, 'TEXT');
+  return block;
+}
+
 // A name-reference block: the name is typed into its text
 // field, the same field a let's name is typed into.
 function varBlock(workspace: WorkspaceSvg, name: string): BlockSvg {
@@ -315,6 +323,45 @@ function mapBlock(
   connect(block, 'FUN', fun);
   connect(block, 'LIST', list);
   return block;
+}
+
+// A filter block: the predicate in its FUN input, keeping the
+// items of the list in its LIST input for which it answers true.
+function filterBlock(
+  workspace: WorkspaceSvg,
+  fun: BlockSvg,
+  list: BlockSvg,
+): BlockSvg {
+  const block = freshBlock(workspace, 'stroke_filter');
+  connect(block, 'FUN', fun);
+  connect(block, 'LIST', list);
+  return block;
+}
+
+// A fold block: the step in its FUN input, folding the list in
+// its LIST input from the value in its START input. The step is
+// a curried two-argument function - the running answer first,
+// then the item - as the core's left fold applies it.
+function foldBlock(
+  workspace: WorkspaceSvg,
+  fun: BlockSvg,
+  list: BlockSvg,
+  start: BlockSvg,
+): BlockSvg {
+  const block = freshBlock(workspace, 'stroke_fold');
+  connect(block, 'FUN', fun);
+  connect(block, 'LIST', list);
+  connect(block, 'START', start);
+  return block;
+}
+
+// The fold step that adds: fun a → fun x → a + x, two nested
+// lambdas around an add block over the two names.
+function addStepBlock(workspace: WorkspaceSvg): BlockSvg {
+  const body = freshBlock(workspace, 'stroke_add');
+  connect(body, 'A', varBlock(workspace, 'a'));
+  connect(body, 'B', varBlock(workspace, 'x'));
+  return lambdaBlock(workspace, 'a', lambdaBlock(workspace, 'x', body));
 }
 
 // A list block holding the given numbers. A fresh list block
@@ -577,6 +624,72 @@ async function main(): Promise<void> {
   );
   outcomes.push(
     await expectConsole('map (fun x → x × 2) over the empty list', '= []'),
+  );
+
+  workspace.clear();
+  const filterPredicateBody = freshBlock(workspace, 'stroke_compare');
+  filterPredicateBody.setFieldValue('GT', 'OP');
+  connect(filterPredicateBody, 'A', varBlock(workspace, 'x'));
+  connect(filterPredicateBody, 'B', numberBlock(workspace, 1));
+  filterBlock(
+    workspace,
+    lambdaBlock(workspace, 'x', filterPredicateBody),
+    listBlock(workspace, [1, 2, 3]),
+  );
+  outcomes.push(
+    await expectConsole('filter (fun x → x > 1) over [1, 2, 3]', '= [2, 3]'),
+  );
+
+  workspace.clear();
+  const filterEmptyPredicateBody = freshBlock(workspace, 'stroke_compare');
+  filterEmptyPredicateBody.setFieldValue('GT', 'OP');
+  connect(filterEmptyPredicateBody, 'A', varBlock(workspace, 'x'));
+  connect(filterEmptyPredicateBody, 'B', numberBlock(workspace, 1));
+  filterBlock(
+    workspace,
+    lambdaBlock(workspace, 'x', filterEmptyPredicateBody),
+    listBlock(workspace, []),
+  );
+  outcomes.push(
+    await expectConsole('filter (fun x → x > 1) over the empty list', '= []'),
+  );
+
+  workspace.clear();
+  foldBlock(
+    workspace,
+    addStepBlock(workspace),
+    listBlock(workspace, [1, 2, 3]),
+    numberBlock(workspace, 0),
+  );
+  outcomes.push(
+    await expectConsole(
+      'fold (fun a → fun x → a + x) over [1, 2, 3] from 0',
+      '= 6',
+    ),
+  );
+
+  workspace.clear();
+  foldBlock(
+    workspace,
+    addStepBlock(workspace),
+    listBlock(workspace, []),
+    numberBlock(workspace, 5),
+  );
+  outcomes.push(
+    await expectConsole('fold (fun a → fun x → a + x) over [] from 5', '= 5'),
+  );
+
+  workspace.clear();
+  textBlock(workspace, 'hello');
+  outcomes.push(await expectConsole('a text block on its own', '= hello'));
+
+  workspace.clear();
+  const letTextBlock = freshBlock(workspace, 'stroke_let');
+  letTextBlock.setFieldValue('s', 'NAME');
+  connect(letTextBlock, 'VALUE', textBlock(workspace, 'memo'));
+  connect(letTextBlock, 'BODY', varBlock(workspace, 's'));
+  outcomes.push(
+    await expectConsole('let s = "memo" in s, the text under its name', '= memo'),
   );
 
   workspace.clear();

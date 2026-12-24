@@ -28,7 +28,17 @@
 // in listsBlocks below and registered by glue.ts like every
 // other category's. The map block's label is "map … over …":
 // the function first, then the list it is used over - the
-// order the core's MapExpr takes them in.
+// order the core's MapExpr takes them in. The filter block's
+// label mirrors map's exactly - "filter … over …" - because
+// its shape is the same, a function used over a list; that the
+// function is a predicate, asked about each item, is said by
+// its tooltip rather than by a different label grammar.
+// The fold block's label names all three of its parts in the
+// order a reader meets them - "fold … over … from …": the
+// step, the list it is used over, and the value it starts
+// from. (The core's FoldExpr takes them in a different order -
+// step, initial, list; the parser reads them in the core's
+// order, and the label is free to read in the learner's.)
 //
 // The block classes are reached through the Blockly global,
 // which is how the site loads Blockly (apps/web/types/
@@ -282,6 +292,33 @@ const listsBlocks: readonly JsonBlockDefinition[] = [
     tooltip:
       'Use a function on every item of a list: the list of its answers, in the same order.',
   },
+  {
+    type: 'stroke_filter',
+    message0: 'filter %1 over %2',
+    args0: [
+      {type: 'input_value', name: 'FUN', check: 'Function'},
+      {type: 'input_value', name: 'LIST', check: 'Array'},
+    ],
+    inputsInline: true,
+    output: 'Array',
+    colour: listsColour,
+    tooltip:
+      'Keep the items of a list a function answers true for: the kept items, in the same order.',
+  },
+  {
+    type: 'stroke_fold',
+    message0: 'fold %1 over %2 from %3',
+    args0: [
+      {type: 'input_value', name: 'FUN', check: 'Function'},
+      {type: 'input_value', name: 'LIST', check: 'Array'},
+      {type: 'input_value', name: 'START'},
+    ],
+    inputsInline: true,
+    output: null,
+    colour: listsColour,
+    tooltip:
+      'Fold a list into one value: start from a value, and use a function on the running answer and each item, in order.',
+  },
 ];
 
 const listsToolbox: ToolboxCategory = {
@@ -300,5 +337,11 @@ const listsToolbox: ToolboxCategory = {
       },
     },
     {kind: 'block', type: 'stroke_map'},
+    {kind: 'block', type: 'stroke_filter'},
+    {
+      kind: 'block',
+      type: 'stroke_fold',
+      inputs: {START: shadowNumber(0)},
+    },
   ],
 };
