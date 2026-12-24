@@ -19,7 +19,11 @@
 -- the Scratch homage of ADR 0006: the editor's toolbox - category
 -- strip and flyout as one unit, the way Scratch has it - on the
 -- left, workspace in the center, stage at the top right (4:3)
--- with the character strip below it.
+-- with the character strip below it. On a narrow screen the same
+-- pieces rearrange (docs/SPEC.md): the stage becomes a strip
+-- across the top and the palette a sheet over the workspace.
+-- The rearrangement is the stylesheet's and the glue's, not this
+-- view's - the view draws the same elements either way.
 module Main (main) where
 
 import Data.Ratio (denominator, numerator)
