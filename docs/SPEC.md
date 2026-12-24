@@ -93,11 +93,11 @@ centred on the origin - and composed with overlay: the picture
 monoid, whose operation draws the later picture on top of the
 earlier one and whose identity is the empty picture. Two
 pictures are equal when they are the same drawing: flattened
-to their leaves, in drawing order, with colours and transforms
-pushed down onto the shapes they wrap. A colour is one of
-eleven named palette colours, applied to a whole picture
-subtree (the colour nearest a shape paints it; a shape no
-colour reaches is drawn in Memo's teal, the default). The
+to their leaves, in drawing order, with colors and transforms
+pushed down onto the shapes they wrap. A color is one of
+eleven named palette colors, applied to a whole picture
+subtree (the color nearest a shape paints it; a shape no
+color reaches is drawn in Memo's teal, the default). The
 transforms are functions from picture to picture: move (right,
 up), turn (counter-clockwise, in degrees), scale (one uniform
 factor). Coordinates are the mathematics convention - origin
@@ -105,7 +105,7 @@ at the centre of the stage, y up - and the stage renders a
 picture value as SVG on a fixed logical canvas, x from -100
 to 100 and y from -75 to 75, flipping the y axis at the
 rendering boundary only. Memo himself is a picture: a leaf of
-the drawing, colourable and movable like any shape. Lines,
+the drawing, colorable and movable like any shape. Lines,
 polygons, and text pictures are later phases.
 
 ### 2. Monad layer
@@ -228,8 +228,8 @@ Full reasoning lives in the ADRs; this is the settled shape:
   - `stroke_memo` - Memo himself, as a picture (Pictures).
   - `stroke_overlay` - two pictures drawn one over the other,
     the second on top of the first (Pictures).
-  - `stroke_colour` - a picture painted in one of the eleven
-    named palette colours (Pictures).
+  - `stroke_color` - a picture painted in one of the eleven
+    named palette colors (Pictures).
   - `stroke_move` - a picture moved right and up by the two
     given numbers (Pictures).
   - `stroke_rotate` - a picture turned counter-clockwise by
@@ -264,7 +264,20 @@ own wears Scratch's container silhouette - a header row, the
 part on its own row inside, and a closing row - with an
 expression inside instead of statements, so the homage reads
 at a glance while no loop and no assignment exists anywhere in
-it (ADR 0015; so far the lambda, let, and call). The accent color inverts the
+it (ADR 0015). The reason is the growth axis. In Scratch the
+downward axis belongs to the statement stack; Stroke has no
+statements, and its only "one thing after another" is function
+composition, so the downward axis belongs to composition, and
+composed expressions stack downward in container rows instead
+of nesting sideways. The container is the default for anything
+beyond the basically trivial - so far the lambda, let, call,
+overlay, and the picture transforms (color, move, turn,
+scale) - while leaves and small operator pills (literals, name
+references, the picture leaves, arithmetic, comparison) stay
+compact. The yardstick is the composition length and depth a
+block is expected to carry, and the choice is made per block
+type at design time: a block's shape is fixed by its
+definition and never switches at runtime. The accent color inverts the
 Scratch Cat's orange to its complement, teal, which is Memo's
 color. Category colors echo Scratch's mapping at a shifted hue, and
 categories are semantic: Values, Pictures, Sound, Functions, Lists,

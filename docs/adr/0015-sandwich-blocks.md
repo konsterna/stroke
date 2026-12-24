@@ -1,9 +1,13 @@
 # ADR 0015: Container-shaped ("sandwich") blocks for expressions, starting with the lambda
 
-Status: accepted, 2026-12-24. Scope: `stroke_lambda` first,
-as a prototype; then, on the maintainer's approval of the
-deployed lambda, `stroke_let` and `stroke_apply`. Extending
-the shape to any further block is still a per-block decision.
+Status: accepted, 2026-12-24; amended 2026-12-25 (the
+amendment at the end states the general principle and the
+shape policy, and extends the shape under it). Scope:
+`stroke_lambda` first, as a prototype; then, on the
+maintainer's approval of the deployed lambda, `stroke_let`
+and `stroke_apply`; and, under the amendment's policy, the
+picture blocks `stroke_color`, `stroke_move`, `stroke_rotate`,
+`stroke_scale`, and `stroke_overlay`.
 
 ## Context
 
@@ -146,3 +150,80 @@ The rollout adds limits of its own, recorded as plainly:
   That is the intended exchange - downward is how Scratch
   programs grow, and how text code grows - and its size is
   recorded here rather than discovered later.
+
+## Amendment, 2026-12-25: the principle, and the shape policy
+
+The prototype and the rollout above were decided shape by
+shape. The maintainer has since stated the principle they
+were instances of, and it is recorded here as the rule that
+governs block shapes generally.
+
+**The principle.** In Scratch, what grows downward is the
+procedure: statements stack one under another, in the order
+they run. Stroke has no procedures - nothing in the language
+is a statement, and nothing runs in stack order. The one
+"one thing after another" Stroke does have is function
+composition: a value passed through a function, whose answer
+is passed through another. So the downward axis that in
+Scratch belongs to the statement stack is given in Stroke
+to composition. A composed expression stacks downward,
+container row under container row, instead of nesting
+sideways into one widening pill. The lambda, `let`, and
+`call` sandwiches above are instances; so are this
+amendment's extensions.
+
+**The policy.** The container shape is the default for
+anything beyond the basically trivial. Leaves and small
+operator pills stay compact: the literals, name references,
+the picture leaves (`stroke_circle`, `stroke_rectangle`,
+`stroke_blank`, `stroke_memo`), and the small operators
+(arithmetic, comparison, logic, `not`). The yardstick for
+the judgment is the composition length and depth the block
+is expected to carry: a block whose insides are expected to
+be whole composed expressions wears the container; a block
+whose insides are a number, a name, or one small operation
+stays a pill. And the choice is made once, per block type,
+at design time: a Blockly block's shape is fixed by its type
+definition, so there is no runtime shape-switching and none
+is wanted - a future block design applies the policy when
+the block is designed, not when a program happens to grow.
+
+**The extensions under the policy.** The four picture
+transforms - `stroke_color`, `stroke_move`, `stroke_rotate`,
+`stroke_scale` - are functions from picture to picture, so
+nesting them is composition itself, and each now wears the
+container: a header row carrying the verb and its own small
+inputs (the color dropdown; the degrees; the factor), the
+picture on its own row inside, and a closing row. The move
+is the one variation: its two numbers would not share a
+header row - with external inputs the renderer gives every
+input a row of its own, and a second number asked to share
+the header wraps under the first, comma and all, as the
+first sandwich build of it showed - so they take a labelled
+row each (`move right %1`, then `up %1`) above the picture.
+`stroke_overlay` wears it too: the first
+picture on its own row inside, a second row led by `over`
+carrying the second picture - the let's `in` row, one
+category over - and a closing row, so "A over B" reads
+downward. As with every sandwich before them, only the rows
+changed: types, fields, input names, and output checks are
+the pills', saved programs and the core parser are
+untouched, and all 71 harness checks pass unmodified.
+
+Measured in headless Chrome on the assembled site, in
+workspace units, the transform chain `move (turn (scale
+(circle)))` before and after:
+
+| Block | Pill (before) | Sandwich (after) |
+| --- | --- | --- |
+| the whole `move` | 642 × 72 | 385.3 × 216 |
+| the `turn` inside it | 424 × 64 | 327.6 × 112 |
+| the `scale` inside it | 262 × 56 | 177.6 × 104 |
+| the circle inside it | 114 × 48 | 114 × 48 |
+
+The width falls by two fifths, and each nesting level now
+costs rows instead of the full width of everything inside
+it; the circle, a leaf, is unchanged, as the policy says it
+should be. The height triples - the same exchange the limits
+section records, paid on purpose: composition is Stroke's
+downward growth, and this chain is three compositions deep.

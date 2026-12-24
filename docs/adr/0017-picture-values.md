@@ -28,34 +28,34 @@ inside that shape.
   the language yet), and text-as-picture belongs with the
   speech the SPEC assigns to Memo's tutorials. Two shapes and
   the empty picture already teach the whole algebra -
-  composition, colour, transforms - and a later phase adds
+  composition, color, transforms - and a later phase adds
   primitives without touching it.
 - **Composition is a monoid, stated as one.** `Overlay`
   (later on top of earlier) is `Picture`'s `Semigroup`
   operation and the empty picture its `Monoid` identity. Two
   pictures are equal when they are the same *drawing*:
-  `flattenPicture` pushes colours and transforms down onto
+  `flattenPicture` pushes colors and transforms down onto
   the leaves and lists them in drawing order, and the `Eq`
   instance compares flattenings. That is what makes the
   monoid laws true as QuickCheck states them - `(a <> b) <> c`
   and `a <> (b <> c)` are different trees but the same
   drawing. Program-level `=` on pictures uses the same
   equality.
-- **Colour is a named palette, not a number.** `Colour` is an
+- **Color is a named palette, not a number.** `Color` is an
   ADT of eleven names - red, orange, yellow, green, blue,
   purple, pink, brown, black, white, and Memo's teal - and the
-  colour block is a dropdown of exactly those names. A colour
-  applies to a picture subtree; a colour nearer the shape
-  wins. `colourHex` in the core gives each name its one
+  color block is a dropdown of exactly those names. A color
+  applies to a picture subtree; a color nearer the shape
+  wins. `colorHex` in the core gives each name its one
   canonical rendering (red #E74C3C, orange #E67E22, yellow
   #F1C40F, green #2ECC71, blue #3498DB, purple #9B59B6, pink
   #F472B6, brown #A0522D, black #222222, white #FFFFFF, teal
   #2AA198), so every renderer draws the same red. A shape no
-  colour reaches is drawn in the default colour, Memo's teal.
-  Free colour choice (RGB sliders, hex fields) is rejected
+  color reaches is drawn in the default color, Memo's teal.
+  Free color choice (RGB sliders, hex fields) is rejected
   for this phase: a named palette is sayable by an
   eight-year-old, keeps programs readable aloud, and keeps
-  the AST language-independent (ADR 0007) - a colour is a node
+  the AST language-independent (ADR 0007) - a color is a node
   kind, never a label.
 - **Transforms are picture-to-picture structure**:
   `Translated` (right, up), `Rotated` (counter-clockwise
@@ -69,7 +69,7 @@ inside that shape.
   at the boundary: a move up renders as `translate(dx -dy)`,
   a counter-clockwise turn as `rotate(-d)`. SVG paints in
   document order, which is the core's drawing order, so
-  overlay needs no z machinery; colours render as inherited
+  overlay needs no z machinery; colors render as inherited
   fills, the fill nearest the shape painting it, exactly the
   core's rule. A non-positive radius or side draws nothing -
   the core keeps such pictures as values (a computed size may
