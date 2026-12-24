@@ -1,6 +1,6 @@
 // Pictures: drawing with values. A picture is a value like a
 // number or a list - it is built from shapes, painted with a
-// colour, moved and turned and scaled by blocks that take a
+// color, moved and turned and scaled by blocks that take a
 // picture and give a picture back, and composed with overlay.
 // Nothing here draws anything: the stage draws the picture the
 // whole program evaluates to, and these blocks only say what
@@ -29,15 +29,39 @@
 // draw. The overlay's reading is drawing order - "… then … on
 // top": the first picture is drawn first, the second lands on
 // top of it, the same order the core's Overlay takes them in
-// and the order a Draw block's lines accumulate in later.
+// and the order a Draw block's lines accumulate in later. The
+// overlay wears the sandwich too (ADR 0015): the first
+// picture on its own row inside, a second row led by "over"
+// carrying the second picture - the let's "in" row, one
+// category over - and a closing row, so "A over B" reads
+// downward instead of stretching sideways.
+//
+// The four blocks that take a picture and give one back -
+// color, move, turn, scale - wear the sandwich (ADR 0015):
+// each is a function from picture to picture, so putting one
+// inside another is function composition. Stroke has no
+// procedures at all; composition is the only "one thing after
+// another" the language has, so the downward axis that in
+// Scratch belongs to the statement stack belongs in Stroke
+// to composition. The header row carries the verb
+// and its own small inputs (the color dropdown, the degrees,
+// the factor; the move's two numbers take a labelled row
+// each, for the reason the move block's own comment gives);
+// the picture sits on its own row inside the block; and an
+// empty closing row is the container's bottom arm. A
+// chain like move (turn (scale (circle))) stacks a row at a
+// time instead of stretching into one long pill. Only the
+// rows changed; each block's type, field, and input names are
+// the pill's, so saved programs and the core parser are
+// untouched.
 
-const picturesColour = 310;
+const picturesColor = 310;
 
-// The colour block's dropdown: each visible name paired with
+// The color block's dropdown: each visible name paired with
 // the value Blockly serializes for it, which is the name in
 // capitals - the string the core parser reads, matching
-// exactly the palette of the core's Colour type.
-const colourOptions: readonly (readonly [string, string])[] = [
+// exactly the palette of the core's Color type.
+const colorOptions: readonly (readonly [string, string])[] = [
   ['red', 'RED'],
   ['orange', 'ORANGE'],
   ['yellow', 'YELLOW'],
@@ -58,7 +82,7 @@ const picturesBlocks: readonly JsonBlockDefinition[] = [
     args0: [{type: 'input_value', name: 'RADIUS', check: 'Number'}],
     inputsInline: true,
     output: 'Picture',
-    colour: picturesColour,
+    colour: picturesColor,
     tooltip: 'A filled circle, as wide across as twice the number.',
   },
   {
@@ -70,7 +94,7 @@ const picturesBlocks: readonly JsonBlockDefinition[] = [
     ],
     inputsInline: true,
     output: 'Picture',
-    colour: picturesColour,
+    colour: picturesColor,
     tooltip: 'A filled rectangle: the first number wide, the second tall.',
   },
   {
@@ -78,7 +102,7 @@ const picturesBlocks: readonly JsonBlockDefinition[] = [
     message0: 'blank',
     args0: [],
     output: 'Picture',
-    colour: picturesColour,
+    colour: picturesColor,
     tooltip: 'The empty picture: nothing drawn. Overlaying it changes nothing.',
   },
   {
@@ -86,70 +110,88 @@ const picturesBlocks: readonly JsonBlockDefinition[] = [
     message0: 'Memo',
     args0: [],
     output: 'Picture',
-    colour: picturesColour,
-    tooltip: 'Memo himself, as a picture: colour him, move him, put him on top.',
+    colour: picturesColor,
+    tooltip: 'Memo himself, as a picture: color him, move him, put him on top.',
   },
   {
     type: 'stroke_overlay',
-    message0: '%1 over %2',
-    args0: [
-      {type: 'input_value', name: 'FIRST', check: 'Picture'},
-      {type: 'input_value', name: 'SECOND', check: 'Picture'},
-    ],
-    inputsInline: true,
+    message0: '%1',
+    args0: [{type: 'input_value', name: 'FIRST', check: 'Picture'}],
+    message1: 'over %1',
+    args1: [{type: 'input_value', name: 'SECOND', check: 'Picture'}],
+    // The closing row: no fields, no input - just a band of
+    // the block's own colour under the second picture, the
+    // bottom arm of the container (ADR 0015).
+    message2: '',
+    args2: [],
     output: 'Picture',
-    colour: picturesColour,
+    colour: picturesColor,
     tooltip:
       'Draw the first picture, then the second on top of it: one picture made of both.',
   },
   {
-    type: 'stroke_colour',
-    message0: 'colour %1 %2',
+    type: 'stroke_color',
+    message0: 'color %1',
     args0: [
-      {type: 'input_value', name: 'PIC', check: 'Picture'},
-      {type: 'field_dropdown', name: 'COLOUR', options: colourOptions},
+      {type: 'field_dropdown', name: 'COLOR', options: colorOptions},
     ],
-    inputsInline: true,
+    message1: '%1',
+    args1: [{type: 'input_value', name: 'PIC', check: 'Picture'}],
+    // The closing row: no fields, no input - just a band of
+    // the block's own colour under the picture, the bottom
+    // arm of the container (ADR 0015).
+    message2: '',
+    args2: [],
     output: 'Picture',
-    colour: picturesColour,
+    colour: picturesColor,
     tooltip:
-      'Paint a picture in a colour. A part that already has a colour of its own keeps it.',
+      'Paint a picture in a color. A part that already has a color of its own keeps it.',
   },
   {
     type: 'stroke_move',
-    message0: 'move %1 by %2, %3',
-    args0: [
-      {type: 'input_value', name: 'PIC', check: 'Picture'},
-      {type: 'input_value', name: 'DX', check: 'Number'},
-      {type: 'input_value', name: 'DY', check: 'Number'},
-    ],
-    inputsInline: true,
+    // The two numbers take a labelled row each, not a shared
+    // header: with external inputs the renderer gives every
+    // input its own row anyway, and a second number asked to
+    // share the header wraps under the first, comma and all
+    // (ADR 0015, amendment). "move right" leads, the way the
+    // let's "in" leads its row.
+    message0: 'move right %1',
+    args0: [{type: 'input_value', name: 'DX', check: 'Number'}],
+    message1: 'up %1',
+    args1: [{type: 'input_value', name: 'DY', check: 'Number'}],
+    message2: '%1',
+    args2: [{type: 'input_value', name: 'PIC', check: 'Picture'}],
+    // The closing row, as on the color block above.
+    message3: '',
+    args3: [],
     output: 'Picture',
-    colour: picturesColour,
+    colour: picturesColor,
     tooltip: 'Move a picture: right by the first number, up by the second.',
   },
   {
     type: 'stroke_rotate',
-    message0: 'turn %1 by %2°',
-    args0: [
-      {type: 'input_value', name: 'PIC', check: 'Picture'},
-      {type: 'input_value', name: 'DEGREES', check: 'Number'},
-    ],
-    inputsInline: true,
+    message0: 'turn by %1°',
+    args0: [{type: 'input_value', name: 'DEGREES', check: 'Number'}],
+    message1: '%1',
+    args1: [{type: 'input_value', name: 'PIC', check: 'Picture'}],
+    // The closing row, as on the color block above.
+    message2: '',
+    args2: [],
     output: 'Picture',
-    colour: picturesColour,
+    colour: picturesColor,
     tooltip: 'Turn a picture counter-clockwise, by a number of degrees.',
   },
   {
     type: 'stroke_scale',
-    message0: 'scale %1 by %2',
-    args0: [
-      {type: 'input_value', name: 'PIC', check: 'Picture'},
-      {type: 'input_value', name: 'FACTOR', check: 'Number'},
-    ],
-    inputsInline: true,
+    message0: 'scale by %1',
+    args0: [{type: 'input_value', name: 'FACTOR', check: 'Number'}],
+    message1: '%1',
+    args1: [{type: 'input_value', name: 'PIC', check: 'Picture'}],
+    // The closing row, as on the color block above.
+    message2: '',
+    args2: [],
     output: 'Picture',
-    colour: picturesColour,
+    colour: picturesColor,
     tooltip: 'Make a picture bigger or smaller: every size times the number.',
   },
 ];
@@ -178,7 +220,7 @@ const picturesToolbox: ToolboxCategory = {
     },
     {
       kind: 'block',
-      type: 'stroke_colour',
+      type: 'stroke_color',
       inputs: {PIC: shadowCircle(50)},
     },
     {

@@ -398,16 +398,16 @@ function overlayBlock(
   return block;
 }
 
-// A colour block: the colour chosen through its dropdown field,
+// A color block: the color chosen through its dropdown field,
 // whose value is the serialized palette name ('RED', 'BLUE',
 // ...), around the picture in its PIC input.
-function colourBlock(
+function colorBlock(
   workspace: WorkspaceSvg,
-  colour: string,
+  color: string,
   pic: BlockSvg,
 ): BlockSvg {
-  const block = freshBlock(workspace, 'stroke_colour');
-  block.setFieldValue(colour, 'COLOUR');
+  const block = freshBlock(workspace, 'stroke_color');
+  block.setFieldValue(color, 'COLOR');
   connect(block, 'PIC', pic);
   return block;
 }
@@ -978,7 +978,7 @@ async function main(): Promise<void> {
   // the stage draws the picture itself as SVG - centred
   // coordinates, y up, the core's drawing order preserved. A
   // headless DOM cannot judge the drawing's look, but it can
-  // judge the shapes, their order, their colours, and their
+  // judge the shapes, their order, their colors, and their
   // transforms, which is what the checks below read.
   //
   // The DOM checks wait for their condition (expectCondition),
@@ -991,7 +991,7 @@ async function main(): Promise<void> {
   outcomes.push(
     await expectCondition(
       'the stage draws the circle',
-      'one circle of radius 50, filled with the default colour, Memo\'s teal',
+      'one circle of radius 50, filled with the default color, Memo\'s teal',
       () =>
         stageShapes().length === 1 &&
         stageShapes()[0]?.tagName === 'circle' &&
@@ -1003,8 +1003,8 @@ async function main(): Promise<void> {
   workspace.clear();
   overlayBlock(
     workspace,
-    colourBlock(workspace, 'BLUE', rectangleBlock(workspace, 80, 50)),
-    moveBlock(workspace, colourBlock(workspace, 'RED', circleBlock(workspace, 50)), 20, 30),
+    colorBlock(workspace, 'BLUE', rectangleBlock(workspace, 80, 50)),
+    moveBlock(workspace, colorBlock(workspace, 'RED', circleBlock(workspace, 50)), 20, 30),
   );
   outcomes.push(
     await expectConsole(
@@ -1014,7 +1014,7 @@ async function main(): Promise<void> {
   );
   outcomes.push(
     await expectCondition(
-      'the composed drawing keeps its order, colours, and transform',
+      'the composed drawing keeps its order, colors, and transform',
       'the blue rectangle (80 by 50) is drawn first; the red circle ' +
         'lands on top of it, moved by translate(20 -30) - the y axis ' +
         'flipped at the boundary, as the renderer documents',
