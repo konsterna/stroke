@@ -85,6 +85,29 @@ operand is not evaluated when the left one already decides the
 answer, so an error on the side that cannot change the answer is
 never reported.
 
+### Pictures
+
+A picture is a value (ADR 0017). It is built from a filled
+circle, a filled rectangle, and the empty picture - each shape
+centred on the origin - and composed with overlay: the picture
+monoid, whose operation draws the later picture on top of the
+earlier one and whose identity is the empty picture. Two
+pictures are equal when they are the same drawing: flattened
+to their leaves, in drawing order, with colours and transforms
+pushed down onto the shapes they wrap. A colour is one of
+eleven named palette colours, applied to a whole picture
+subtree (the colour nearest a shape paints it; a shape no
+colour reaches is drawn in Memo's teal, the default). The
+transforms are functions from picture to picture: move (right,
+up), turn (counter-clockwise, in degrees), scale (one uniform
+factor). Coordinates are the mathematics convention - origin
+at the centre of the stage, y up - and the stage renders a
+picture value as SVG on a fixed logical canvas, x from -100
+to 100 and y from -75 to 75, flipping the y axis at the
+rendering boundary only. Memo himself is a picture: a leaf of
+the drawing, colourable and movable like any shape. Lines,
+polygons, and text pictures are later phases.
+
 ### 2. Monad layer
 
 Blocks stack only inside `do`, and stacking is sugar for `>>=`
@@ -196,6 +219,23 @@ Full reasoning lives in the ADRs; this is the settled shape:
   - `stroke_apply` - a call of a function with a value: the
     answer is the function's body, with the value standing
     where the parameter's name stood (Functions).
+  - `stroke_circle` - a filled circle of the given radius: a
+    picture (Pictures, the first block of its category).
+  - `stroke_rectangle` - a filled rectangle of the given
+    width and height: a picture (Pictures).
+  - `stroke_blank` - the empty picture: nothing drawn, the
+    identity of overlay (Pictures).
+  - `stroke_memo` - Memo himself, as a picture (Pictures).
+  - `stroke_overlay` - two pictures drawn one over the other,
+    the second on top of the first (Pictures).
+  - `stroke_colour` - a picture painted in one of the eleven
+    named palette colours (Pictures).
+  - `stroke_move` - a picture moved right and up by the two
+    given numbers (Pictures).
+  - `stroke_rotate` - a picture turned counter-clockwise by
+    the given number of degrees (Pictures).
+  - `stroke_scale` - a picture scaled by the given factor
+    (Pictures).
 - Fully static web: no backend, no accounts, no sharing server.
   Sharing is by exported project files, done by the user (ADR 0005).
 - The UI reads as a Scratch homage at a glance, with original assets
