@@ -28,7 +28,7 @@
 -- draws the same elements either way.
 module Main (main) where
 
-import Data.Ratio (denominator, numerator)
+import Data.Ratio ((%), denominator, numerator)
 import Data.Text (Text)
 import qualified Data.Text as Text
 import Data.Text.Encoding (encodeUtf8)
@@ -46,6 +46,7 @@ import Miso
   )
 import Miso.DSL (JSVal, fromJSVal)
 import Miso.FFI (syncCallback1)
+import Miso.Property (textProp)
 import qualified Miso.Html as H
 import Miso.Html.Property (alt_, class_, id_, src_)
 import Miso.Lens (this, (.=))
@@ -59,7 +60,9 @@ import Stroke.Web.Classes
   , consoleClass
   , consoleId
   , logoClass
+  , memoClass
   , panesClass
+  , pictureClass
   , rightColumnClass
   , stageClass
   , strokeAppId
@@ -68,15 +71,19 @@ import Stroke.Web.Classes
   )
 import Stroke.Eval (EvalError (..), eval)
 import Stroke.Name (Name (..))
+import Stroke.Picture (Picture (..), colourHex, defaultColour)
 import Stroke.Value (Value (..))
 
--- | What the stage console is showing, as data: a learner either
--- has no complete program yet, is looking at a value, or is
--- looking at the reason the program was refused. Three different
--- situations, three constructors - never a flag.
+-- | What the stage is showing, as data: a learner either has
+-- no complete program yet, is looking at a value in the
+-- console, is looking at a picture on the stage (the console
+-- names it, like any value), or is looking at the reason the
+-- program was refused. Four different situations, four
+-- constructors - never a flag.
 data Display
   = WaitingForProgram
   | ShowingValue Text
+  | ShowingPicture Picture
   | ShowingError Text
   deriving (Eq, Show)
 
@@ -136,7 +143,9 @@ runWorkspace workspaceJson =
     Left parseError -> ShowingError (describeBlocklyError parseError)
     Right expr -> case eval expr of
       Left evalError -> ShowingError (describeEvalError evalError)
-      Right value -> ShowingValue (formatValue value)
+      Right value -> case value of
+        VPicture picture -> ShowingPicture picture
+        _ -> ShowingValue (formatValue value)
 
 -- | A value, written the way a learner should read it: exact
 -- numbers stay exact (a third is @1\/3@, not 0.333...), text is
@@ -154,6 +163,7 @@ formatValue value = case value of
   VBool bool -> if bool then "true" else "false"
   VList elements ->
     "[" <> Text.intercalate ", " (map formatValue elements) <> "]"
+  VPicture _ -> "<picture>"
   VClosure {} -> "<function>"
 
 -- | A parse refusal, written for a learner: what was wrong, named
@@ -221,11 +231,13 @@ viewModel stamp model =
             [class_ (ms rightColumnClass)]
             [ H.div_
                 [class_ (ms stageClass)]
-                [ memoSvg
-                , H.div_
-                    [id_ (ms consoleId), class_ (ms consoleClass)]
-                    [text (ms (displayText (display model)))]
-                ]
+                ( stagePictureViews (display model)
+                    ++ [ memoSvg
+                       , H.div_
+                           [id_ (ms consoleId), class_ (ms consoleClass)]
+                           [text (ms (displayText (display model)))]
+                       ]
+                )
             , H.div_
                 [class_ (ms charactersClass)]
                 [text "Memo"]
@@ -233,12 +245,131 @@ viewModel stamp model =
         ]
     ]
 
--- | The console's text for each display state.
+-- | The console's text for each display state. A picture is
+-- named in the console like any other value - the console
+-- writes values as text, and a picture's text is its kind -
+-- while the stage itself carries the drawing.
 displayText :: Display -> Text
 displayText shown = case shown of
   WaitingForProgram -> "Build something in the workspace."
   ShowingValue value -> "= " <> value
+  ShowingPicture _ -> "= <picture>"
   ShowingError message -> message
+
+-- | The stage's drawing, when the program's value is a
+-- picture: one SVG above Memo, who stays on stage as the host
+-- whatever the program draws. Any other display has no drawing.
+stagePictureViews :: Display -> [View context props Model Action]
+stagePictureViews shown = case shown of
+  ShowingPicture picture -> [pictureSvg picture]
+  _ -> []
+
+-- | The stage's logical canvas (ADR 0017): @x@ from -100 to
+-- 100, @y@ from -75 to 75 - the stage's own 4:3 shape - with
+-- the origin at the centre. The core speaks these coordinates
+-- in the mathematics convention (@y@ up); the viewBox is in
+-- screen coordinates (@y@ down), so the flip happens in
+-- 'renderPicture', at this boundary, and nowhere else.
+pictureViewBox :: Text
+pictureViewBox = "-100 -75 200 150"
+
+-- | A picture value, drawn as SVG on the stage's canvas. The
+-- root group carries the default colour's fill, so a shape no
+-- 'Coloured' wrapper reaches is drawn in Memo's teal, the
+-- core's 'Stroke.Picture.defaultColour'.
+pictureSvg :: Picture -> View context props Model Action
+pictureSvg picture =
+  S.svg_
+    [SP.viewBox_ (ms pictureViewBox), class_ (ms pictureClass)]
+    [ S.g_
+        [SP.fill_ (ms (colourHex defaultColour))]
+        [renderPicture picture]
+    ]
+
+-- | One picture, drawn: a structural recursion over
+-- 'Stroke.Picture.Picture', one SVG shape per constructor.
+-- Overlay is a group holding the two drawings in order - SVG
+-- paints in document order, so the second drawing lands on top
+-- of the first, which is the core's drawing order exactly.
+--
+-- The y-axis flip lives here and only here: a core move of
+-- @dy@ up is a screen move of @-dy@, and a counter-clockwise
+-- turn of @d@ degrees is a screen rotation of @-d@. Colours
+-- are SVG fills on groups, which inherit the way the core's
+-- 'Coloured' does: the fill nearest the shape paints it.
+renderPicture :: Picture -> View context props Model Action
+renderPicture picture = case picture of
+  EmptyPicture -> S.g_ [] []
+  Circle radius
+    | radius <= 0 -> S.g_ [] []
+    | otherwise ->
+        S.circle_
+          [ SP.cx_ "0"
+          , SP.cy_ "0"
+          , SP.r_ (ms (svgNumber radius))
+          ]
+  -- A rectangle's width and height are stated with 'textProp'
+  -- directly: this Miso version's "Miso.Svg.Property" does not
+  -- export width_ or height_, and every attribute it does
+  -- export is a 'textProp' under the hood, so these two are
+  -- the same mechanism, named at the use site.
+  Rectangle width height
+    | width <= 0 || height <= 0 -> S.g_ [] []
+    | otherwise ->
+        S.rect_
+          [ SP.x_ (ms (svgNumber (negate width / 2)))
+          , SP.y_ (ms (svgNumber (negate height / 2)))
+          , textProp "width" (ms (svgNumber width))
+          , textProp "height" (ms (svgNumber height))
+          ]
+  MemoPicture ->
+    S.g_
+      [ SP.transform_
+          ( ms
+              ( "translate(-40 -30) scale("
+                  <> svgNumber (2 % 3)
+                  <> ")"
+              )
+          )
+      , class_ (ms memoClass)
+      ]
+      memoShapes
+  Coloured colour inner ->
+    S.g_ [SP.fill_ (ms (colourHex colour))] [renderPicture inner]
+  Translated dx dy inner ->
+    S.g_
+      [ SP.transform_
+          ( ms
+              ( "translate("
+                  <> svgNumber dx
+                  <> " "
+                  <> svgNumber (negate dy)
+                  <> ")"
+              )
+          )
+      ]
+      [renderPicture inner]
+  Rotated degrees inner ->
+    S.g_
+      [SP.transform_ (ms ("rotate(" <> svgNumber (negate degrees) <> ")"))]
+      [renderPicture inner]
+  Scaled factor inner ->
+    S.g_
+      [SP.transform_ (ms ("scale(" <> svgNumber factor <> ")"))]
+      [renderPicture inner]
+  Overlay below above ->
+    S.g_ [] [renderPicture below, renderPicture above]
+
+-- | A number for an SVG attribute: whole numbers stay whole
+-- ("50", not "50.0"), and anything else is the decimal the
+-- 'Double' conversion prints - an attribute is a drawing
+-- instruction, not a value, so the exactness the console
+-- promises does not apply here. The core's numbers stay exact;
+-- only their rendering on the stage is approximate.
+svgNumber :: Rational -> Text
+svgNumber number
+  | denominator number == 1 = Text.pack (show (numerator number))
+  | otherwise = Text.pack (show (fromRational number :: Double))
 
 -- | Memo, drawn as an original inline SVG: a round teal shell, a
 -- head, four feet. A placeholder with the right shape and colors
@@ -250,13 +381,23 @@ memoSvg :: View context props Model Action
 memoSvg =
   S.svg_
     [SP.viewBox_ "0 0 120 90"]
-    [ S.ellipse_ [SP.cx_ "60", SP.cy_ "58", SP.rx_ "34", SP.ry_ "24", SP.fill_ "#2AA198"]
-    , S.circle_ [SP.cx_ "60", SP.cy_ "52", SP.r_ "22", SP.fill_ "#3FBFB2"]
-    , S.circle_ [SP.cx_ "95", SP.cy_ "62", SP.r_ "10", SP.fill_ "#3FBFB2"]
-    , S.circle_ [SP.cx_ "92", SP.cy_ "59", SP.r_ "2", SP.fill_ "#10312E"]
-    , S.ellipse_ [SP.cx_ "34", SP.cy_ "80", SP.rx_ "8", SP.ry_ "5", SP.fill_ "#2AA198"]
-    , S.ellipse_ [SP.cx_ "86", SP.cy_ "80", SP.rx_ "8", SP.ry_ "5", SP.fill_ "#2AA198"]
-    ]
+    memoShapes
+
+-- | Memo's shapes, in his own 120-by-90 canvas: the one drawing
+-- of him, shared by the stage's host portrait ('memoSvg') and
+-- by the memo leaf of a learner's picture ('renderPicture'),
+-- where a group moves and scales these same shapes onto the
+-- stage's canvas - one Memo, two frames, no second drawing to
+-- drift from the first.
+memoShapes :: [View context props Model Action]
+memoShapes =
+  [ S.ellipse_ [SP.cx_ "60", SP.cy_ "58", SP.rx_ "34", SP.ry_ "24", SP.fill_ "#2AA198"]
+  , S.circle_ [SP.cx_ "60", SP.cy_ "52", SP.r_ "22", SP.fill_ "#3FBFB2"]
+  , S.circle_ [SP.cx_ "95", SP.cy_ "62", SP.r_ "10", SP.fill_ "#3FBFB2"]
+  , S.circle_ [SP.cx_ "92", SP.cy_ "59", SP.r_ "2", SP.fill_ "#10312E"]
+  , S.ellipse_ [SP.cx_ "34", SP.cy_ "80", SP.rx_ "8", SP.ry_ "5", SP.fill_ "#2AA198"]
+  , S.ellipse_ [SP.cx_ "86", SP.cy_ "80", SP.rx_ "8", SP.ry_ "5", SP.fill_ "#2AA198"]
+  ]
 
 -- | The build stamp the toolbar carries (ADR 0016): the
 -- release this page was built from, and the commit it was
