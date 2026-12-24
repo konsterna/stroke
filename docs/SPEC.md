@@ -184,6 +184,8 @@ Full reasoning lives in the ADRs; this is the settled shape:
   - `stroke_list` - a list of values, in order; the gear dialog
     adds and removes items (Lists, the first block of its
     category).
+  - `stroke_map` - a function used on every item of a list:
+    the list of its answers, in the same order (Lists).
   - `stroke_lambda` - a function of one input: the parameter
     name, and the body that is its answer (Functions, the first
     block of its category).

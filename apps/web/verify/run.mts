@@ -212,6 +212,19 @@ function applyBlock(
   return block;
 }
 
+// A map block: the function in its FUN input, used on every
+// item of the list in its LIST input.
+function mapBlock(
+  workspace: WorkspaceSvg,
+  fun: BlockSvg,
+  list: BlockSvg,
+): BlockSvg {
+  const block = freshBlock(workspace, 'stroke_map');
+  connect(block, 'FUN', fun);
+  connect(block, 'LIST', list);
+  return block;
+}
+
 // A list block holding the given numbers. A fresh list block
 // arrives with three item inputs - the state it is dragged out
 // of the toolbox in - so the three-item case needs no state
@@ -446,6 +459,32 @@ async function main(): Promise<void> {
       'let f = fun x → x × 2 in call f with 21, the function called under its name',
       '= 42',
     ),
+  );
+
+  workspace.clear();
+  const mapDoubleBlock = freshBlock(workspace, 'stroke_multiply');
+  connect(mapDoubleBlock, 'A', varBlock(workspace, 'x'));
+  connect(mapDoubleBlock, 'B', numberBlock(workspace, 2));
+  mapBlock(
+    workspace,
+    lambdaBlock(workspace, 'x', mapDoubleBlock),
+    listBlock(workspace, [1, 2, 3]),
+  );
+  outcomes.push(
+    await expectConsole('map (fun x → x × 2) over [1, 2, 3]', '= [2, 4, 6]'),
+  );
+
+  workspace.clear();
+  const mapEmptyDoubleBlock = freshBlock(workspace, 'stroke_multiply');
+  connect(mapEmptyDoubleBlock, 'A', varBlock(workspace, 'x'));
+  connect(mapEmptyDoubleBlock, 'B', numberBlock(workspace, 2));
+  mapBlock(
+    workspace,
+    lambdaBlock(workspace, 'x', mapEmptyDoubleBlock),
+    listBlock(workspace, []),
+  );
+  outcomes.push(
+    await expectConsole('map (fun x → x × 2) over the empty list', '= []'),
   );
 
   workspace.clear();
