@@ -7,7 +7,8 @@ shape policy, and extends the shape under it). Scope:
 maintainer's approval of the deployed lambda, `stroke_let`
 and `stroke_apply`; and, under the amendment's policy, the
 picture blocks `stroke_color`, `stroke_move`, `stroke_rotate`,
-`stroke_scale`, and `stroke_overlay`.
+`stroke_scale`, and `stroke_overlay`; and the list blocks
+`stroke_map`, `stroke_filter`, and `stroke_fold`.
 
 ## Context
 
@@ -227,3 +228,20 @@ it; the circle, a leaf, is unchanged, as the policy says it
 should be. The height triples - the same exchange the limits
 section records, paid on purpose: composition is Stroke's
 downward growth, and this chain is three compositions deep.
+
+The higher-order list blocks followed on the same day, under
+the same policy: `stroke_map` and `stroke_filter` each hold a
+whole function - a composed expression in the making - so
+each is now a header row (`map`, `filter`), the function on
+its own row inside, a row led by `over` carrying the list,
+and a closing row, mirroring the overlay's two-picture
+reading one category over. `stroke_fold` carries three
+parts, so it takes one row more: `fold`, the step inside, a
+row led by `over` carrying the list, a row led by `from`
+carrying the starting value, and the closing row - the first
+five-row block, which is why the definition type in `defs.ts`
+grew `message4`/`args4`, as it grew `message3`/`args3` for
+the `let` and `call` rollout. Types, input names (FUN, LIST,
+START), and output checks are the pills' throughout, so
+saved programs and the core parser are untouched, and the
+harness passes unmodified.
