@@ -1,0 +1,53 @@
+# Implemented blocks
+
+Part of the [Stroke design specification](../SPEC.md) - the
+catalogue from the implementation summary: the block subset
+implemented so far, identical in the editor, the core parser,
+and the evaluator; any other block type is refused by name.
+
+  - `stroke_number` - a number literal (Values).
+  - `stroke_text` - a text literal (Values).
+  - `stroke_bool` - a boolean literal, true or false (Values).
+  - `stroke_add`, `stroke_subtract`, `stroke_multiply`,
+    `stroke_divide` - the four arithmetic operations (Arithmetic).
+  - `stroke_compare` - a comparison of two values, one of
+    =, ≠, <, ≤, >, ≥ (Choice).
+  - `stroke_logic` - a combination of two booleans, one of
+    and, or; short-circuiting (Choice).
+  - `stroke_not` - a negation of a boolean (Choice).
+  - `stroke_if` - a choice between two values (Choice).
+  - `stroke_let` - an immutable binding (Binding).
+  - `stroke_var` - a reference to a name bound by a `let`
+    (Binding).
+  - `stroke_list` - a list of values, in order; the gear dialog
+    adds and removes items (Lists, the first block of its
+    category).
+  - `stroke_map` - a function used on every item of a list:
+    the list of its answers, in the same order (Lists).
+  - `stroke_filter` - the items of a list a predicate answers
+    true for, in the same order (Lists).
+  - `stroke_fold` - a list folded to one value by a step
+    function, from a starting value, from the left (Lists).
+  - `stroke_lambda` - a function of one input: the parameter
+    name, and the body that is its answer (Functions, the first
+    block of its category).
+  - `stroke_apply` - a call of a function with a value: the
+    answer is the function's body, with the value standing
+    where the parameter's name stood (Functions).
+  - `stroke_circle` - a filled circle of the given radius: a
+    picture (Pictures, the first block of its category).
+  - `stroke_rectangle` - a filled rectangle of the given
+    width and height: a picture (Pictures).
+  - `stroke_blank` - the empty picture: nothing drawn, the
+    identity of overlay (Pictures).
+  - `stroke_memo` - Memo himself, as a picture (Pictures).
+  - `stroke_overlay` - two pictures drawn one over the other,
+    the second on top of the first (Pictures).
+  - `stroke_color` - a picture painted in one of the eleven
+    named palette colors (Pictures).
+  - `stroke_move` - a picture moved right and up by the two
+    given numbers (Pictures).
+  - `stroke_rotate` - a picture turned counter-clockwise by
+    the given number of degrees (Pictures).
+  - `stroke_scale` - a picture scaled by the given factor
+    (Pictures).

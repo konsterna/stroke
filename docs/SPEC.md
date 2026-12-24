@@ -14,6 +14,19 @@ disagrees with this specification, this specification wins.
 
 Decided 2026-12-23 unless an ADR says otherwise.
 
+## Contents
+
+- [Thesis](#thesis)
+- [The antithesis, point by point](#the-antithesis-point-by-point)
+- [Program skeleton (forced shape)](#program-skeleton-forced-shape)
+- [Two layers](#two-layers), with [Pictures](spec/pictures.md)
+- [Guardrails - do not slide back into procedural](#guardrails---do-not-slide-back-into-procedural)
+- [Curriculum order](#curriculum-order)
+- [Implementation summary](#implementation-summary), with the
+  [implemented blocks](spec/blocks.md)
+- [Homage boundary](spec/homage.md)
+- [Open items](#open-items)
+
 ## Thesis
 
 Stroke is a block programming language for education, for ages 8-16,
@@ -87,26 +100,7 @@ never reported.
 
 ### Pictures
 
-A picture is a value (ADR 0017). It is built from a filled
-circle, a filled rectangle, and the empty picture - each shape
-centred on the origin - and composed with overlay: the picture
-monoid, whose operation draws the later picture on top of the
-earlier one and whose identity is the empty picture. Two
-pictures are equal when they are the same drawing: flattened
-to their leaves, in drawing order, with colors and transforms
-pushed down onto the shapes they wrap. A color is one of
-eleven named palette colors, applied to a whole picture
-subtree (the color nearest a shape paints it; a shape no
-color reaches is drawn in Memo's teal, the default). The
-transforms are functions from picture to picture: move (right,
-up), turn (counter-clockwise, in degrees), scale (one uniform
-factor). Coordinates are the mathematics convention - origin
-at the centre of the stage, y up - and the stage renders a
-picture value as SVG on a fixed logical canvas, x from -100
-to 100 and y from -75 to 75, flipping the y axis at the
-rendering boundary only. Memo himself is a picture: a leaf of
-the drawing, colorable and movable like any shape. Lines,
-polygons, and text pictures are later phases.
+Pictures are specified in [spec/pictures.md](spec/pictures.md).
 
 ### 2. Monad layer
 
@@ -190,52 +184,7 @@ Full reasoning lives in the ADRs; this is the settled shape:
 - The block subset implemented so far, identical in the editor,
   the core parser, and the evaluator; any other block type is
   refused by name:
-  - `stroke_number` - a number literal (Values).
-  - `stroke_text` - a text literal (Values).
-  - `stroke_bool` - a boolean literal, true or false (Values).
-  - `stroke_add`, `stroke_subtract`, `stroke_multiply`,
-    `stroke_divide` - the four arithmetic operations (Arithmetic).
-  - `stroke_compare` - a comparison of two values, one of
-    =, ≠, <, ≤, >, ≥ (Choice).
-  - `stroke_logic` - a combination of two booleans, one of
-    and, or; short-circuiting (Choice).
-  - `stroke_not` - a negation of a boolean (Choice).
-  - `stroke_if` - a choice between two values (Choice).
-  - `stroke_let` - an immutable binding (Binding).
-  - `stroke_var` - a reference to a name bound by a `let`
-    (Binding).
-  - `stroke_list` - a list of values, in order; the gear dialog
-    adds and removes items (Lists, the first block of its
-    category).
-  - `stroke_map` - a function used on every item of a list:
-    the list of its answers, in the same order (Lists).
-  - `stroke_filter` - the items of a list a predicate answers
-    true for, in the same order (Lists).
-  - `stroke_fold` - a list folded to one value by a step
-    function, from a starting value, from the left (Lists).
-  - `stroke_lambda` - a function of one input: the parameter
-    name, and the body that is its answer (Functions, the first
-    block of its category).
-  - `stroke_apply` - a call of a function with a value: the
-    answer is the function's body, with the value standing
-    where the parameter's name stood (Functions).
-  - `stroke_circle` - a filled circle of the given radius: a
-    picture (Pictures, the first block of its category).
-  - `stroke_rectangle` - a filled rectangle of the given
-    width and height: a picture (Pictures).
-  - `stroke_blank` - the empty picture: nothing drawn, the
-    identity of overlay (Pictures).
-  - `stroke_memo` - Memo himself, as a picture (Pictures).
-  - `stroke_overlay` - two pictures drawn one over the other,
-    the second on top of the first (Pictures).
-  - `stroke_color` - a picture painted in one of the eleven
-    named palette colors (Pictures).
-  - `stroke_move` - a picture moved right and up by the two
-    given numbers (Pictures).
-  - `stroke_rotate` - a picture turned counter-clockwise by
-    the given number of degrees (Pictures).
-  - `stroke_scale` - a picture scaled by the given factor
-    (Pictures).
+  The catalogue is in [spec/blocks.md](spec/blocks.md).
 - Fully static web: no backend, no accounts, no sharing server.
   Sharing is by exported project files, done by the user (ADR 0005).
 - The UI reads as a Scratch homage at a glance, with original assets
@@ -253,62 +202,7 @@ Full reasoning lives in the ADRs; this is the settled shape:
 
 ## Homage boundary
 
-The homage takes Scratch's conventions - three-pane layout
-(palette left, workspace center, stage top-right at 4:3, character
-list bottom-right), color-coded categories, block shape grammar
-(pill = value, hexagon = predicate, notched = stackable, with the
-roles inverted so pills are the main body), snap sounds, a mascot -
-and creates every asset originally. One shape bends the grammar
-on purpose: a block that contains a part worth reading on its
-own wears Scratch's container silhouette - a header row, the
-part on its own row inside, and a closing row - with an
-expression inside instead of statements, so the homage reads
-at a glance while no loop and no assignment exists anywhere in
-it (ADR 0015). The reason is the growth axis. In Scratch the
-downward axis belongs to the statement stack; Stroke has no
-statements, and its only "one thing after another" is function
-composition, so the downward axis belongs to composition, and
-composed expressions stack downward in container rows instead
-of nesting sideways. The container is the default for anything
-beyond the basically trivial - so far the lambda, let, call,
-overlay, and the picture transforms (color, move, turn,
-scale) - while leaves and small operator pills (literals, name
-references, the picture leaves, arithmetic, comparison) stay
-compact. The yardstick is the composition length and depth a
-block is expected to carry, and the choice is made per block
-type at design time: a block's shape is fixed by its
-definition and never switches at runtime. The accent color inverts the
-Scratch Cat's orange to its complement, teal, which is Memo's
-color. Category colors echo Scratch's mapping at a shifted hue, and
-categories are semantic: Values, Pictures, Sound, Functions, Lists,
-Choice, Effects. No Scratch name, logo, artwork, sprite, or sound
-is used. Every asset carries recorded provenance (ADR 0006).
-
-Above the panes sits a toolbar in the place Scratch's own bar
-sits (ADR 0016): at its left the logo - an original brush-ring
-mark, with the wordmark as live text - and at its right a build
-stamp naming the release and the commit the page was built
-from, so the build's freshness is visible at a glance. The
-bar's ground is the complement of Scratch's purple, #ADD65C;
-Scratch's purple itself is never used.
-
-The layout adapts to narrow screens (a viewport at most 720 px
-wide). The stage becomes a strip across the top, with the console
-beside Memo; the workspace fills the rest of the screen; and the
-palette stops standing open. A Blocks button opens it as a sheet
-over the workspace - category strip and flyout together - and the
-sheet closes when a block is dragged out of it, when the backdrop
-behind it is tapped, or when the button is pressed again. Widening
-the viewport past the breakpoint restores the standing palette.
-The switch never re-injects the editor, so the program in the
-workspace is untouched by it.
-
-The mascot is a turtle named Memo (ADR 0001). Poses are Picture
-values returned by functions, never costumes on a mutable sprite;
-speech is a text Picture. Memo's signature sound is the shell knock
-"tok", used both for block snap and for Memo's replies in tutorials:
-turtles are near-silent, so Memo does not have a cry. All sounds are
-synthesized originally with Web Audio.
+The homage boundary is specified in [spec/homage.md](spec/homage.md).
 
 ## Open items
 
