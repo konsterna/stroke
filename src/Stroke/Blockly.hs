@@ -14,10 +14,10 @@
 -- exactly the block types the editor defines - literals (number,
 -- text, boolean), the four arithmetic operations, comparisons,
 -- boolean logic and negation, @if@, @let@, references to bound
--- names, list literals, and functions (lambda and application
--- blocks), matching what the evaluator supports - and names any
--- other block type
--- in an 'UnsupportedBlock' error rather than ignoring it. A
+-- names, list literals, a function mapped over a list, and
+-- functions (lambda and application blocks), matching what the
+-- evaluator supports - and names any other block type in an
+-- 'UnsupportedBlock' error rather than ignoring it. A
 -- lambda block's parameter name is read with the same
 -- strictness as a var block's name ('referenceNameField'): a
 -- function whose input has no name could never use it.
@@ -138,6 +138,7 @@ parseBlock value = case value of
           <*> inputExpr blockType block "BODY"
       "stroke_apply" -> application blockType block
       "stroke_list" -> listLiteral blockType block
+      "stroke_map" -> mapping blockType block
       unsupported -> Left (UnsupportedBlock unsupported)
   _ -> Left (MalformedWorkspace "a block is not a JSON object")
 
@@ -182,6 +183,17 @@ application blockType block =
   Apply
     <$> inputExpr blockType block "FUN"
     <*> inputExpr blockType block "ARG"
+
+-- | A map block: a function input, @FUN@, and the list it is
+-- mapped over, @LIST@. As with the application block, which
+-- values may sit in @FUN@ is the editor's connection check and
+-- the evaluator's refusal, and what may sit in @LIST@ likewise;
+-- the parser only reads the program as written.
+mapping :: Text -> KeyMap.KeyMap Value -> Either BlocklyError Expr
+mapping blockType block =
+  MapExpr
+    <$> inputExpr blockType block "FUN"
+    <*> inputExpr blockType block "LIST"
 
 -- | A list block: however many item inputs it carries, read in
 -- item order. The block's saved state records the item count,

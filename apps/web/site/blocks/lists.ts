@@ -23,6 +23,13 @@
 // it would be refused by name, like any block outside the
 // language.
 //
+// The category's remaining blocks have fixed shapes, so they
+// are ordinary JSON definitions in the shared types, gathered
+// in listsBlocks below and registered by glue.ts like every
+// other category's. The map block's label is "map … over …":
+// the function first, then the list it is used over - the
+// order the core's MapExpr takes them in.
+//
 // The block classes are reached through the Blockly global,
 // which is how the site loads Blockly (apps/web/types/
 // stroke-globals.d.ts): a plain script has no module to import
@@ -261,6 +268,22 @@ Blockly.Blocks['stroke_list'] = strokeListBlock;
 Blockly.Blocks['stroke_list_container'] = strokeListContainerBlock;
 Blockly.Blocks['stroke_list_item'] = strokeListItemBlock;
 
+const listsBlocks: readonly JsonBlockDefinition[] = [
+  {
+    type: 'stroke_map',
+    message0: 'map %1 over %2',
+    args0: [
+      {type: 'input_value', name: 'FUN', check: 'Function'},
+      {type: 'input_value', name: 'LIST', check: 'Array'},
+    ],
+    inputsInline: true,
+    output: 'Array',
+    colour: listsColour,
+    tooltip:
+      'Use a function on every item of a list: the list of its answers, in the same order.',
+  },
+];
+
 const listsToolbox: ToolboxCategory = {
   kind: 'category',
   name: 'Lists',
@@ -276,5 +299,6 @@ const listsToolbox: ToolboxCategory = {
         ITEM2: shadowNumber(3),
       },
     },
+    {kind: 'block', type: 'stroke_map'},
   ],
 };
