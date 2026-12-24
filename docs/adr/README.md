@@ -21,3 +21,4 @@ in [../SPEC.md](../SPEC.md); ADRs record why it is that way.
 | [0012](0012-dependabot-hybrid.md) | Dependency automation is a hybrid: Dependabot for Actions and JS, cabal-audit for Haskell |
 | [0013](0013-deployment-cloudflare-pages.md) | Deployment is an Actions-built direct upload to Cloudflare Pages |
 | [0014](0014-clay-for-own-styles.md) | Stroke's own styles are written in Clay; Blockly overrides stay plain CSS |
+| [0015](0015-sandwich-blocks.md) | Container-shaped ("sandwich") blocks for expressions, starting with the lambda |

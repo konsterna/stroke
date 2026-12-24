@@ -214,7 +214,13 @@ The homage takes Scratch's conventions - three-pane layout
 list bottom-right), color-coded categories, block shape grammar
 (pill = value, hexagon = predicate, notched = stackable, with the
 roles inverted so pills are the main body), snap sounds, a mascot -
-and creates every asset originally. The accent color inverts the
+and creates every asset originally. One shape bends the grammar
+on purpose: a block that contains a part worth reading on its
+own wears Scratch's container silhouette - a header row, the
+part on its own row inside, and a closing row - with an
+expression inside instead of statements, so the homage reads
+at a glance while no loop and no assignment exists anywhere in
+it (ADR 0015; so far the lambda). The accent color inverts the
 Scratch Cat's orange to its complement, teal, which is Memo's
 color. Category colors echo Scratch's mapping at a shifted hue, and
 categories are semantic: Values, Pictures, Sound, Functions, Lists,
