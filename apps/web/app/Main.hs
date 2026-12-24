@@ -16,9 +16,10 @@
 -- The architecture is the one Stroke teaches (docs/SPEC.md,
 -- curriculum stage 4), because Miso is built on it: a starting
 -- model, an update function, a view function. The page layout is
--- the Scratch homage of ADR 0006: category palette on the left,
--- workspace in the center, stage at the top right (4:3) with the
--- character strip below it.
+-- the Scratch homage of ADR 0006: the editor's toolbox - category
+-- strip and flyout as one unit, the way Scratch has it - on the
+-- left, workspace in the center, stage at the top right (4:3)
+-- with the character strip below it.
 module Main (main) where
 
 import Data.Ratio (denominator, numerator)
@@ -163,22 +164,17 @@ describeEvalError err = case err of
   NotComparable _ -> "Functions cannot be compared."
 
 -- | The view function: the model, drawn as the three-pane homage
--- layout. The center pane is an empty element with a fixed id;
--- the JavaScript glue (ADR 0004) injects Blockly into it, because
--- the workspace is Blockly's surface, while everything around it
--- is this function's.
+-- layout. The workspace pane is an empty element with a fixed id;
+-- the JavaScript glue (ADR 0004) injects Blockly into it, toolbox
+-- included, because the workspace - palette and all - is Blockly's
+-- surface, while everything around it is this function's. There
+-- is deliberately no second, shell-drawn palette: one drawer,
+-- and it is the working one.
 viewModel :: Model -> View context props Model Action
 viewModel model =
   H.div_
     [id_ "stroke-app"]
-    [ H.aside_
-        [class_ "palette"]
-        [ H.h2_ [] [text "Blocks"]
-        , H.ul_
-            []
-            (map categoryItem categories)
-        ]
-    , H.main_
+    [ H.main_
         []
         [H.div_ [id_ "blockly-workspace"] []]
     , H.section_
@@ -195,17 +191,6 @@ viewModel model =
             [text "Memo"]
         ]
     ]
-
--- | The palette's categories, as placeholders: the names are the
--- semantic categories of docs/SPEC.md. Their blocks live in the
--- Blockly toolbox while the editor is the working surface.
-categories :: [Text]
-categories =
-  ["Values", "Pictures", "Sound", "Functions", "Lists", "Choice", "Effects"]
-
--- | One palette category row.
-categoryItem :: Text -> View context props Model Action
-categoryItem name = H.li_ [] [text (ms name)]
 
 -- | The console's text for each display state.
 displayText :: Display -> Text
