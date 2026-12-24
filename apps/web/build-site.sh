@@ -4,7 +4,12 @@
 # serve it). The pieces, each copied from its one source:
 #
 #   site/index.html, site/style.css
-#       The page and its layout, hand-written in this repository.
+#       The page, and the overrides for Blockly's own DOM.
+#   shell.css
+#       Stroke's own layout, generated from the Clay stylesheet
+#       in style/ (ADR 0014) by the stroke-css generator below;
+#       a build artefact, never edited by hand and never
+#       committed. index.html loads it before style.css.
 #   glue.js, blocks/
 #       The Blockly glue, compiled by tsc from site/glue.ts and
 #       the block-definition modules under site/blocks/
@@ -27,6 +32,7 @@
 set -eu
 
 cd "$(dirname "$0")"
+SITE_DIR=$(pwd)
 
 if [ -f "$HOME/.emsdk/emsdk_env.sh" ]; then
   # shellcheck disable=SC1091
@@ -56,6 +62,14 @@ OUT=out
 rm -rf "$OUT"
 mkdir -p "$OUT/blockly/msg" "$OUT/blocks"
 cp site/index.html site/style.css "$OUT/"
+
+# Render the Clay stylesheet (ADR 0014). The generator is a
+# native executable named by the root project, not this one:
+# this project is the JavaScript cross build and cannot run its
+# own tools. The root project is entered by directory because
+# cabal resolves a project file's package paths from the
+# working directory, not from the project file's home.
+(cd ../.. && cabal run -v0 exe:stroke-css -- "$SITE_DIR/$OUT/shell.css")
 cp .build/glue.js "$OUT/glue.js"
 cp .build/blocks/*.js "$OUT/blocks/"
 cp "$JSEXE_DIR/all.js" "$OUT/all.js"

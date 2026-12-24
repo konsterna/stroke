@@ -1,0 +1,36 @@
+module Main (main) where
+
+import qualified Data.Text as Text
+import Stroke.Web.Classes
+  ( charactersClass
+  , consoleClass
+  , rightColumnClass
+  , stageClass
+  )
+import Stroke.Web.Styles (shellCss)
+import System.Exit (exitFailure)
+import System.IO (hPutStrLn, stderr)
+
+-- | The stylesheet contract, as executable checks: Stroke's own
+-- classes are the shared constants, the narrow media query is
+-- present, and no Blockly-owned selector has crossed the boundary
+-- into Clay (ADR 0014).
+main :: IO ()
+main = do
+  let checks =
+        [ ("right column class is the shared constant", rightColumnClass == "right-column")
+        , ("stage class is the shared constant", stageClass == "stage")
+        , ("console class is the shared constant", consoleClass == "console")
+        , ("characters class is the shared constant", charactersClass == "characters")
+        , ("the wide shell is rendered", Text.isInfixOf "#stroke-app" shellCss)
+        , ("the right column selector uses the constant", Text.isInfixOf ("." <> rightColumnClass) shellCss)
+        , ("the narrow media query is rendered", Text.isInfixOf "@media" shellCss && Text.isInfixOf "(max-width: 720px)" shellCss)
+        , ("the Blocks button is styled", Text.isInfixOf "#blocks-button" shellCss)
+        , ("the palette backdrop is styled", Text.isInfixOf "#palette-backdrop" shellCss)
+        , ("no Blockly selector is generated", not (Text.isInfixOf ".blockly" shellCss))
+        ]
+  case filter (not . snd) checks of
+    [] -> putStrLn ("stroke-style-tests: " <> show (length checks) <> " checks passed")
+    failures -> do
+      mapM_ (hPutStrLn stderr . ("FAILED: " <>) . fst) failures
+      exitFailure

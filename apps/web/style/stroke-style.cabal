@@ -1,0 +1,54 @@
+cabal-version:      2.2
+name:               stroke-style
+version:            0.1.0.0
+synopsis:           Stroke's own stylesheet, written in Clay
+description:
+  The shell's own styles as a Haskell stylesheet (ADR 0014):
+  class names shared with the Miso view as constants, and a small
+  generator that renders the stylesheet during site assembly.
+  Styles that target Blockly's own DOM are deliberately not here;
+  they stay in plain CSS beside the editor they override.
+license:            MIT
+license-file:       ../../../LICENSE
+author:             Stroke contributors
+maintainer:         Stroke contributors
+category:           Web
+build-type:         Simple
+
+common warnings
+  ghc-options:      -Wall -Werror
+
+library
+  import:           warnings
+  exposed-modules:
+    Stroke.Web.Classes
+    Stroke.Web.Styles
+  hs-source-dirs:   src
+  default-language: GHC2021
+  default-extensions: OverloadedStrings
+  build-depends:
+    base >= 4.19 && < 5,
+    clay >= 0.16 && < 0.17,
+    text >= 2.0 && < 3
+
+executable stroke-css
+  import:           warnings
+  main-is:          Main.hs
+  hs-source-dirs:   app
+  default-language: GHC2021
+  build-depends:
+    base >= 4.19 && < 5,
+    stroke-style,
+    text >= 2.0 && < 3
+
+test-suite stroke-style-tests
+  import:           warnings
+  type:             exitcode-stdio-1.0
+  main-is:          Main.hs
+  hs-source-dirs:   test
+  default-language: GHC2021
+  default-extensions: OverloadedStrings
+  build-depends:
+    base >= 4.19 && < 5,
+    stroke-style,
+    text >= 2.0 && < 3

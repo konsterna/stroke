@@ -156,6 +156,9 @@ on 2026-12-23:
   executable, compiles the glue from its TypeScript source
   (below), and assembles a self-contained static directory in
   `apps/web/out/` (about 6.1 MB): `index.html`, `style.css`,
+  `shell.css` (Stroke's own layout, generated from the Clay
+  stylesheet in `apps/web/style` by the `stroke-css` generator
+  the script runs through the root cabal project, ADR 0014),
   `glue.js`, the compiled `all.js`, and Blockly's compressed core,
   English messages, and media copied from the pnpm install. Any
   static host can serve that directory (ADR 0005).

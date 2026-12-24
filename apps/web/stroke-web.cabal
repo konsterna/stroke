@@ -29,4 +29,5 @@ executable stroke-web
     base >= 4.19 && < 5,
     miso >= 1.15 && < 1.16,
     stroke-core,
+    stroke-style,
     text >= 2.0 && < 3

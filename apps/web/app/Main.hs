@@ -50,6 +50,15 @@ import Miso.Lens (this, (.=))
 import qualified Miso.Svg as S
 import qualified Miso.Svg.Property as SP
 import Stroke.Blockly (BlocklyError (..), parseWorkspaceJson)
+import Stroke.Web.Classes
+  ( blocklyWorkspaceId
+  , charactersClass
+  , consoleClass
+  , consoleId
+  , rightColumnClass
+  , stageClass
+  , strokeAppId
+  )
 import Stroke.Eval (EvalError (..), eval)
 import Stroke.Name (Name (..))
 import Stroke.Value (Value (..))
@@ -177,21 +186,21 @@ describeEvalError err = case err of
 viewModel :: Model -> View context props Model Action
 viewModel model =
   H.div_
-    [id_ "stroke-app"]
+    [id_ (ms strokeAppId)]
     [ H.main_
         []
-        [H.div_ [id_ "blockly-workspace"] []]
+        [H.div_ [id_ (ms blocklyWorkspaceId)] []]
     , H.section_
-        [class_ "right-column"]
+        [class_ (ms rightColumnClass)]
         [ H.div_
-            [class_ "stage"]
+            [class_ (ms stageClass)]
             [ memoSvg
             , H.div_
-                [id_ "console", class_ "console"]
+                [id_ (ms consoleId), class_ (ms consoleClass)]
                 [text (ms (displayText (display model)))]
             ]
         , H.div_
-            [class_ "characters"]
+            [class_ (ms charactersClass)]
             [text "Memo"]
         ]
     ]

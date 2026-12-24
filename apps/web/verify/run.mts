@@ -36,7 +36,8 @@ import type {BlockSvg, WorkspaceSvg} from 'blockly';
 // - the contract a browser honours when a window crosses the
 // breakpoint. The query text is the glue's own: the breakpoint
 // constant lives in site/glue.ts (NARROW_MAX_WIDTH_PX) and in
-// site/style.css's media query, and the three must move together.
+// the Clay stylesheet's media query (ADR 0014), and the three
+// must move together.
 // Any other query answers "does not match", as a wide viewport
 // answers most of them.
 const narrowMediaQuery = '(max-width: 720px)';
