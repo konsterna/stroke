@@ -713,6 +713,81 @@ async function main(): Promise<void> {
     ),
   );
 
+  // The category strip (docs/SPEC.md, "Homage boundary"): each
+  // category is its colour as a filled circle with a glyph
+  // inside and its name under it, and the selected category's
+  // row is painted with that same colour. Two of Blockly's own
+  // category rules work against this, and style.css answers
+  // both: its icon span is an expand-arrow slot - a 16px sprite
+  // box with visibility: hidden, shown only for collapsible
+  // categories - and its row height is fixed at 22px, one line
+  // of text, so a taller row's content overflows the background
+  // the selection paints. A headless DOM cannot judge pixels,
+  // but it can judge the cascade the browser will settle on:
+  // the icon computed visible and coloured, the row's height
+  // left to its content, and the selected row carrying the
+  // selection class with its own category's colour.
+  const categoryRows = Array.from(
+    document.querySelectorAll('.blocklyToolboxCategory'),
+  );
+  const rowIcon = (row: Element): Element | null =>
+    row.querySelector('.blocklyToolboxCategoryIcon');
+  const computed = (el: Element, property: string): string =>
+    window.getComputedStyle(el).getPropertyValue(property);
+  const isColoured = (el: Element): boolean => {
+    const colour = computed(el, 'background-color');
+    return colour !== 'transparent' && colour !== 'rgba(0, 0, 0, 0)';
+  };
+  outcomes.push(
+    checkNow(
+      'the toolbox lists the six categories',
+      categoryRows.length === 6,
+      'six category rows stand in the strip',
+    ),
+  );
+  outcomes.push(
+    checkNow(
+      'every category row shows its circle',
+      categoryRows.every((row) => {
+        const icon = rowIcon(row);
+        return (
+          icon !== null &&
+          icon.querySelector('svg') !== null &&
+          computed(icon, 'visibility') === 'visible' &&
+          isColoured(icon)
+        );
+      }),
+      'each row has an icon holding a glyph, computed visible, ' +
+        'filled with the category colour',
+    ),
+  );
+  outcomes.push(
+    checkNow(
+      'category rows size to their content',
+      categoryRows.every((row) => computed(row, 'height') === 'auto'),
+      "no row keeps Blockly's fixed 22px height; each row's box " +
+        'grows around its circle and label',
+    ),
+  );
+  const selectedRows = categoryRows.filter((row) =>
+    row.classList.contains('blocklyToolboxSelected'),
+  );
+  const selectedRow = selectedRows.length === 1 ? selectedRows[0] : undefined;
+  const selectedIcon =
+    selectedRow === undefined ? null : rowIcon(selectedRow);
+  outcomes.push(
+    checkNow(
+      'the selected row is painted with its category colour',
+      selectedRow !== undefined &&
+        selectedIcon !== null &&
+        isColoured(selectedRow) &&
+        computed(selectedRow, 'background-color') ===
+          computed(selectedIcon, 'background-color'),
+      'exactly one row carries the selection class, painted ' +
+        'with the same colour its circle wears',
+    ),
+  );
+
   // The narrow layout (docs/SPEC.md, "Homage boundary"): the same
   // editor under a viewport at most 720px wide, driven through
   // the fake matchMedia installed above. The stage strip and the

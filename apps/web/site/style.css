@@ -35,10 +35,19 @@ body {
    where each category is its colour as a filled circle with a
    glyph inside and its name as a small label under the circle.
    Blockly renders the strip (site/blocks/category.ts builds the
-   circles through a registered category class); these rules only
-   arrange and dress what it builds. The selectors carry the
-   toolbox class as well as the row class because Blockly injects
-   its own toolbox stylesheet when the editor starts. */
+   circles through a registered category class); these rules
+   arrange and dress what it builds, and answer two of Blockly's
+   own category rules that work against the design. Blockly
+   registers a category stylesheet of its own (injected when the
+   editor starts, before this file in the cascade, so the
+   toolbox-scoped selectors below win): it fixes each row at
+   height: 22px, one line of text, so a taller row's content
+   overflows the background the selection paints on the row; and
+   it keeps the icon span visibility: hidden behind a sprite
+   image, because the span is its expand-arrow slot, shown only
+   for collapsible categories. Stroke's categories are leaves
+   and the span is the circle, so the row height is handed back
+   to the content and the circle is made visible, sprite-free. */
 
 .blocklyToolbox {
   width: 5.5rem;
@@ -46,6 +55,8 @@ body {
 }
 
 .blocklyToolbox .blocklyToolboxCategory {
+  height: auto;
+  margin-bottom: 0;
   padding: 0.45rem 0.1rem;
   cursor: pointer;
 }
@@ -57,7 +68,9 @@ body {
   gap: 0.15rem;
 }
 
-.stroke-category-circle {
+.blocklyToolbox .stroke-category-circle {
+  visibility: visible;
+  background-image: none;
   width: 2.5rem;
   height: 2.5rem;
   border-radius: 50%;
@@ -66,7 +79,7 @@ body {
   flex: none;
 }
 
-.stroke-category-circle svg {
+.blocklyToolbox .stroke-category-circle svg {
   display: block;
 }
 
@@ -80,8 +93,10 @@ body {
 /* The selected category: Blockly paints the row with the
    category colour and adds this class to it. The circle answers
    with a white ring so it stays readable on its own colour, and
-   the label turns bold (Blockly's toolbox CSS already turns it
-   white on the painted row). */
+   the label turns bold and white on the painted row (Blockly's
+   own selected-label rule asks for white too, at the same
+   specificity as the label rule above, and this file is later
+   in the cascade - so the white is said here, where it wins). */
 .blocklyToolbox .blocklyToolboxSelected .stroke-category-circle {
   box-shadow:
     0 0 0 2px #ffffff,
@@ -90,6 +105,7 @@ body {
 
 .blocklyToolbox .blocklyToolboxSelected .blocklyToolboxCategoryLabel {
   font-weight: 700;
+  color: #ffffff;
 }
 
 #blockly-workspace {
