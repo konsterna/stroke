@@ -12,9 +12,9 @@
 -- (docs/SPEC.md, "Two layers").
 --
 -- Two pictures are equal when they are the same drawing: same
--- leaves, in the same drawing order, with the same colours and
+-- leaves, in the same drawing order, with the same colors and
 -- the same transforms. 'flattenPicture' computes that drawing -
--- a list of leaves with colours and transforms pushed down onto
+-- a list of leaves with colors and transforms pushed down onto
 -- the shapes they wrap - and the 'Eq' instance compares
 -- flattenings. This is what makes the monoid laws true as
 -- stated: @(a <> b) <> c@ and @a <> (b <> c)@ are different
@@ -29,9 +29,9 @@
 -- renderer's business, at the boundary (the web shell flips the
 -- @y@ axis when it draws); the core never speaks screen.
 module Stroke.Picture
-  ( Colour (..)
-  , colourHex
-  , defaultColour
+  ( Color (..)
+  , colorHex
+  , defaultColor
   , Picture (..)
   , LeafShape (..)
   , Transform (..)
@@ -41,13 +41,13 @@ module Stroke.Picture
 
 import Data.Text (Text)
 
--- | The named colours a picture can be painted in: a small
+-- | The named colors a picture can be painted in: a small
 -- palette a learner can hold in their head, named rather than
 -- numbered, so a program says "red" the way a learner would.
--- The palette is part of the language - the editor's colour
--- block offers exactly these names - and 'colourHex' gives each
+-- The palette is part of the language - the editor's color
+-- block offers exactly these names - and 'colorHex' gives each
 -- one its canonical rendering.
-data Colour
+data Color
   = Red
   | Orange
   | Yellow
@@ -61,17 +61,17 @@ data Colour
   | Teal
   deriving (Eq, Show)
 
--- | The colour a shape is drawn in when no 'Coloured' wrapper
--- names one: Memo's teal, the shell's own colour.
-defaultColour :: Colour
-defaultColour = Teal
+-- | The color a shape is drawn in when no 'Colored' wrapper
+-- names one: Memo's teal, the shell's own color.
+defaultColor :: Color
+defaultColor = Teal
 
--- | The canonical rendering of a named colour, as a CSS hex
+-- | The canonical rendering of a named color, as a CSS hex
 -- string: the one place the palette's shades are written, so
 -- every renderer draws the same red. Teal is Memo's shell
--- colour, the same teal the web shell draws him in.
-colourHex :: Colour -> Text
-colourHex colour = case colour of
+-- color, the same teal the web shell draws him in.
+colorHex :: Color -> Text
+colorHex color = case color of
   Red -> "#E74C3C"
   Orange -> "#E67E22"
   Yellow -> "#F1C40F"
@@ -100,12 +100,12 @@ data Picture
     -- centred on the origin.
     Rectangle Rational Rational
   | -- | Memo himself, as a picture: the mascot is a value, so
-    -- he can be coloured, moved, and overlaid like any shape.
+    -- he can be colored, moved, and overlaid like any shape.
     MemoPicture
-  | -- | A colour, applied to every shape inside the picture
-    -- that does not carry a colour of its own (a 'Coloured'
+  | -- | A color, applied to every shape inside the picture
+    -- that does not carry a color of its own (a 'Colored'
     -- closer to the shape wins).
-    Coloured Colour Picture
+    Colored Color Picture
   | -- | A picture moved: right by the first number, up by the
     -- second.
     Translated Rational Rational Picture
@@ -139,7 +139,7 @@ instance Monoid Picture where
 instance Eq Picture where
   left == right = flattenPicture left == flattenPicture right
 
--- | One drawn thing, after flattening: a shape, the colour it
+-- | One drawn thing, after flattening: a shape, the color it
 -- carries (if any named one reaches it), and the transforms
 -- that wrap it, outermost first.
 data LeafShape
@@ -160,32 +160,32 @@ data Transform
 -- | One leaf of a flattened picture.
 data Leaf = Leaf
   { leafShape :: LeafShape
-  , leafColour :: Maybe Colour
+  , leafColor :: Maybe Color
   , leafTransforms :: [Transform]
   }
   deriving (Eq, Show)
 
 -- | A picture as its drawing: the leaves in drawing order -
 -- the order a renderer paints them, first leaf at the bottom -
--- with each wrapper's colour and transforms pushed down onto
+-- with each wrapper's color and transforms pushed down onto
 -- the leaves they wrap. An overlay flattens to the appending
 -- of its two drawings, which is why overlay is associative as
 -- a drawing even though the trees differ.
 flattenPicture :: Picture -> [Leaf]
 flattenPicture = flattenWithin Nothing []
 
--- | Flatten under an inherited colour and the transforms
--- gathered so far. A 'Coloured' replaces the inherited colour
--- for everything inside it: the colour nearest the shape is
+-- | Flatten under an inherited color and the transforms
+-- gathered so far. A 'Colored' replaces the inherited color
+-- for everything inside it: the color nearest the shape is
 -- the one that paints it.
-flattenWithin :: Maybe Colour -> [Transform] -> Picture -> [Leaf]
+flattenWithin :: Maybe Color -> [Transform] -> Picture -> [Leaf]
 flattenWithin inherited transforms picture = case picture of
   EmptyPicture -> []
   Circle radius -> [Leaf (LeafCircle radius) inherited transforms]
   Rectangle width height ->
     [Leaf (LeafRectangle width height) inherited transforms]
   MemoPicture -> [Leaf LeafMemo inherited transforms]
-  Coloured colour inner -> flattenWithin (Just colour) transforms inner
+  Colored color inner -> flattenWithin (Just color) transforms inner
   Translated dx dy inner ->
     flattenWithin inherited (transforms ++ [MoveBy dx dy]) inner
   Rotated degrees inner ->

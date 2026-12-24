@@ -17,7 +17,7 @@
 -- names, list literals, a function mapped over a list, the items
 -- of a list a predicate keeps, a list folded to one value,
 -- functions (lambda and application blocks), and the picture
--- blocks (shapes, the empty picture, Memo, overlay, colour, and
+-- blocks (shapes, the empty picture, Memo, overlay, color, and
 -- the three transforms), matching what the evaluator supports -
 -- and names any other block type in an 'UnsupportedBlock' error
 -- rather than ignoring it. A
@@ -43,7 +43,7 @@ import qualified Data.Text as Text
 import qualified Data.Vector as Vector
 import Stroke.Ast (ArithOp (..), CompareOp (..), Expr (..), LogicOp (..))
 import Stroke.Name (Name (..))
-import Stroke.Picture (Colour (..))
+import Stroke.Picture (Color (..))
 
 -- | Everything that can go wrong while reading a workspace, as
 -- data: one constructor per refusal, each carrying exactly what a
@@ -156,9 +156,9 @@ parseBlock value = case value of
         OverlayExpr
           <$> inputExpr blockType block "FIRST"
           <*> inputExpr blockType block "SECOND"
-      "stroke_colour" ->
-        ColourExpr
-          <$> colourField blockType block "COLOUR"
+      "stroke_color" ->
+        ColorExpr
+          <$> colorField blockType block "COLOR"
           <*> inputExpr blockType block "PIC"
       "stroke_move" ->
         MoveExpr
@@ -387,15 +387,15 @@ logicOpField blockType block fieldName = do
     String "OR" -> Right Or
     _ -> Left (InvalidField blockType fieldName)
 
--- | The colour of a colour block's dropdown field, read the
+-- | The color of a color block's dropdown field, read the
 -- same way as the other dropdowns: the definition pairs each
 -- palette name with the same name in capitals (@"RED"@ for red,
 -- @"TEAL"@ for teal), and the parser accepts exactly the
--- palette of 'Stroke.Picture.Colour' - a name outside it, or a
+-- palette of 'Stroke.Picture.Color' - a name outside it, or a
 -- field that is not a string at all, is an invalid field, never
 -- a guess.
-colourField :: Text -> KeyMap.KeyMap Value -> Text -> Either BlocklyError Colour
-colourField blockType block fieldName = do
+colorField :: Text -> KeyMap.KeyMap Value -> Text -> Either BlocklyError Color
+colorField blockType block fieldName = do
   field <- fieldValue blockType block fieldName
   case field of
     String "RED" -> Right Red
