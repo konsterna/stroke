@@ -222,6 +222,10 @@ spec = do
       parseWorkspaceJson
         "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_text\",\"fields\":{\"TEXT\":\"hello\"}}]}}"
         `shouldBe` Right (TextLit "hello")
+    it "parses a text block holding no text as the empty text, not a refusal" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_text\",\"fields\":{\"TEXT\":\"\"}}]}}"
+        `shouldBe` Right (TextLit "")
     it "parses a boolean block set to true" $
       parseWorkspaceJson
         "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_bool\",\"fields\":{\"BOOL\":\"TRUE\"}}]}}"
@@ -379,6 +383,34 @@ spec = do
       parseWorkspaceJson
         "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_map\",\"inputs\":{\"FUN\":{\"block\":{\"type\":\"stroke_lambda\",\"fields\":{\"PARAM\":\"x\"},\"inputs\":{\"BODY\":{\"block\":{\"type\":\"stroke_var\",\"fields\":{\"NAME\":\"x\"}}}}}}}}]}}"
         `shouldBe` Left (MissingInput "stroke_map" "LIST")
+    it "parses a filter block into a filtering of a list" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_filter\",\"inputs\":{\"FUN\":{\"block\":{\"type\":\"stroke_lambda\",\"fields\":{\"PARAM\":\"x\"},\"inputs\":{\"BODY\":{\"block\":{\"type\":\"stroke_compare\",\"fields\":{\"OP\":\"GT\"},\"inputs\":{\"A\":{\"block\":{\"type\":\"stroke_var\",\"fields\":{\"NAME\":\"x\"}}},\"B\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":1}}}}}}}}},\"LIST\":{\"block\":{\"type\":\"stroke_list\",\"extraState\":{\"itemCount\":3},\"inputs\":{\"ITEM0\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":1}}},\"ITEM1\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":2}}},\"ITEM2\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":3}}}}}}}}]}}"
+        `shouldBe` Right (FilterExpr (Lambda (Name "x") (Compare GreaterThan (Var (Name "x")) (num 1))) (ListLit [num 1, num 2, num 3]))
+    it "reports a missing predicate of a filter block by name" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_filter\",\"inputs\":{\"LIST\":{\"block\":{\"type\":\"stroke_list\",\"extraState\":{\"itemCount\":0}}}}}]}}"
+        `shouldBe` Left (MissingInput "stroke_filter" "FUN")
+    it "reports a missing list of a filter block by name" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_filter\",\"inputs\":{\"FUN\":{\"block\":{\"type\":\"stroke_lambda\",\"fields\":{\"PARAM\":\"x\"},\"inputs\":{\"BODY\":{\"block\":{\"type\":\"stroke_var\",\"fields\":{\"NAME\":\"x\"}}}}}}}}]}}"
+        `shouldBe` Left (MissingInput "stroke_filter" "LIST")
+    it "parses a fold block into a folding of a list" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_fold\",\"inputs\":{\"FUN\":{\"block\":{\"type\":\"stroke_lambda\",\"fields\":{\"PARAM\":\"a\"},\"inputs\":{\"BODY\":{\"block\":{\"type\":\"stroke_lambda\",\"fields\":{\"PARAM\":\"x\"},\"inputs\":{\"BODY\":{\"block\":{\"type\":\"stroke_add\",\"inputs\":{\"A\":{\"block\":{\"type\":\"stroke_var\",\"fields\":{\"NAME\":\"a\"}}},\"B\":{\"block\":{\"type\":\"stroke_var\",\"fields\":{\"NAME\":\"x\"}}}}}}}}}}}},\"START\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":0}}},\"LIST\":{\"block\":{\"type\":\"stroke_list\",\"extraState\":{\"itemCount\":3},\"inputs\":{\"ITEM0\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":1}}},\"ITEM1\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":2}}},\"ITEM2\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":3}}}}}}}}]}}"
+        `shouldBe` Right (FoldExpr (Lambda (Name "a") (Lambda (Name "x") (Arith Add (Var (Name "a")) (Var (Name "x"))))) (num 0) (ListLit [num 1, num 2, num 3]))
+    it "reports a missing step of a fold block by name" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_fold\",\"inputs\":{\"START\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":0}}},\"LIST\":{\"block\":{\"type\":\"stroke_list\",\"extraState\":{\"itemCount\":0}}}}}]}}"
+        `shouldBe` Left (MissingInput "stroke_fold" "FUN")
+    it "reports a missing starting value of a fold block by name" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_fold\",\"inputs\":{\"FUN\":{\"block\":{\"type\":\"stroke_lambda\",\"fields\":{\"PARAM\":\"a\"},\"inputs\":{\"BODY\":{\"block\":{\"type\":\"stroke_var\",\"fields\":{\"NAME\":\"a\"}}}}}},\"LIST\":{\"block\":{\"type\":\"stroke_list\",\"extraState\":{\"itemCount\":0}}}}}]}}"
+        `shouldBe` Left (MissingInput "stroke_fold" "START")
+    it "reports a missing list of a fold block by name" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_fold\",\"inputs\":{\"FUN\":{\"block\":{\"type\":\"stroke_lambda\",\"fields\":{\"PARAM\":\"a\"},\"inputs\":{\"BODY\":{\"block\":{\"type\":\"stroke_var\",\"fields\":{\"NAME\":\"a\"}}}}}},\"START\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":0}}}}}]}}"
+        `shouldBe` Left (MissingInput "stroke_fold" "LIST")
     it "parses a list block into a list of its items, in item order" $
       parseWorkspaceJson
         "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_list\",\"extraState\":{\"itemCount\":3},\"inputs\":{\"ITEM0\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":1}}},\"ITEM1\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":2}}},\"ITEM2\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":3}}}}}]}}"

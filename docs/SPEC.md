@@ -186,6 +186,10 @@ Full reasoning lives in the ADRs; this is the settled shape:
     category).
   - `stroke_map` - a function used on every item of a list:
     the list of its answers, in the same order (Lists).
+  - `stroke_filter` - the items of a list a predicate answers
+    true for, in the same order (Lists).
+  - `stroke_fold` - a list folded to one value by a step
+    function, from a starting value, from the left (Lists).
   - `stroke_lambda` - a function of one input: the parameter
     name, and the body that is its answer (Functions, the first
     block of its category).
