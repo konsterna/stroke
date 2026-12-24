@@ -221,6 +221,17 @@ categories are semantic: Values, Pictures, Sound, Functions, Lists,
 Choice, Effects. No Scratch name, logo, artwork, sprite, or sound
 is used. Every asset carries recorded provenance (ADR 0006).
 
+The layout adapts to narrow screens (a viewport at most 720 px
+wide). The stage becomes a strip across the top, with the console
+beside Memo; the workspace fills the rest of the screen; and the
+palette stops standing open. A Blocks button opens it as a sheet
+over the workspace - category strip and flyout together - and the
+sheet closes when a block is dragged out of it, when the backdrop
+behind it is tapped, or when the button is pressed again. Widening
+the viewport past the breakpoint restores the standing palette.
+The switch never re-injects the editor, so the program in the
+workspace is untouched by it.
+
 The mascot is a turtle named Memo (ADR 0001). Poses are Picture
 values returned by functions, never costumes on a mutable sprite;
 speech is a text Picture. Memo's signature sound is the shell knock
