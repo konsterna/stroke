@@ -91,7 +91,7 @@ const picturesBlocks: readonly JsonBlockDefinition[] = [
   },
   {
     type: 'stroke_overlay',
-    message0: '%1 then %2 on top',
+    message0: '%1 over %2',
     args0: [
       {type: 'input_value', name: 'FIRST', check: 'Picture'},
       {type: 'input_value', name: 'SECOND', check: 'Picture'},
