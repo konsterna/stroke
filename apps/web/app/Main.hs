@@ -71,7 +71,7 @@ import Stroke.Web.Classes
   )
 import Stroke.Eval (EvalError (..), eval)
 import Stroke.Name (Name (..))
-import Stroke.Picture (Picture (..), colourHex, defaultColour)
+import Stroke.Picture (Picture (..), colorHex, defaultColor)
 import Stroke.Value (Value (..))
 
 -- | What the stage is showing, as data: a learner either has
@@ -274,15 +274,15 @@ pictureViewBox :: Text
 pictureViewBox = "-100 -75 200 150"
 
 -- | A picture value, drawn as SVG on the stage's canvas. The
--- root group carries the default colour's fill, so a shape no
--- 'Coloured' wrapper reaches is drawn in Memo's teal, the
--- core's 'Stroke.Picture.defaultColour'.
+-- root group carries the default color's fill, so a shape no
+-- 'Colored' wrapper reaches is drawn in Memo's teal, the
+-- core's 'Stroke.Picture.defaultColor'.
 pictureSvg :: Picture -> View context props Model Action
 pictureSvg picture =
   S.svg_
     [SP.viewBox_ (ms pictureViewBox), class_ (ms pictureClass)]
     [ S.g_
-        [SP.fill_ (ms (colourHex defaultColour))]
+        [SP.fill_ (ms (colorHex defaultColor))]
         [renderPicture picture]
     ]
 
@@ -294,9 +294,9 @@ pictureSvg picture =
 --
 -- The y-axis flip lives here and only here: a core move of
 -- @dy@ up is a screen move of @-dy@, and a counter-clockwise
--- turn of @d@ degrees is a screen rotation of @-d@. Colours
+-- turn of @d@ degrees is a screen rotation of @-d@. Colors
 -- are SVG fills on groups, which inherit the way the core's
--- 'Coloured' does: the fill nearest the shape paints it.
+-- 'Colored' does: the fill nearest the shape paints it.
 renderPicture :: Picture -> View context props Model Action
 renderPicture picture = case picture of
   EmptyPicture -> S.g_ [] []
@@ -334,8 +334,8 @@ renderPicture picture = case picture of
       , class_ (ms memoClass)
       ]
       memoShapes
-  Coloured colour inner ->
-    S.g_ [SP.fill_ (ms (colourHex colour))] [renderPicture inner]
+  Colored color inner ->
+    S.g_ [SP.fill_ (ms (colorHex color))] [renderPicture inner]
   Translated dx dy inner ->
     S.g_
       [ SP.transform_

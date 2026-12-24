@@ -14,13 +14,13 @@ import Stroke.Blockly (BlocklyError (..), parseWorkspaceJson)
 import Stroke.Eval (EvalError (..), eval, evalIn)
 import Stroke.Name (Name (..))
 import Stroke.Picture
-  ( Colour (..)
+  ( Color (..)
   , Leaf (..)
   , LeafShape (..)
   , Picture (..)
   , Transform (..)
-  , colourHex
-  , defaultColour
+  , colorHex
+  , defaultColor
   , flattenPicture
   )
 import Stroke.Value (Value (..), ValueKind (..), emptyEnv, extendEnv)
@@ -82,8 +82,8 @@ genRational = do
 genSmallRational :: QC.Gen Rational
 genSmallRational = QC.elements [fromInteger n / 2 | n <- [-6 .. 10]]
 
-genColour :: QC.Gen Colour
-genColour =
+genColor :: QC.Gen Color
+genColor =
   QC.elements
     [Red, Orange, Yellow, Green, Blue, Purple, Pink, Brown, Black, White, Teal]
 
@@ -98,7 +98,7 @@ genLeafPicture =
     ]
 
 -- | Pictures of bounded depth: leaves, overlays of smaller
--- pictures, and one wrapper (a colour or a transform) around a
+-- pictures, and one wrapper (a color or a transform) around a
 -- smaller picture.
 genPicture :: QC.Gen Picture
 genPicture = QC.sized go
@@ -110,7 +110,7 @@ genPicture = QC.sized go
            in QC.oneof
                 [ genLeafPicture
                 , Overlay <$> smaller <*> smaller
-                , Coloured <$> genColour <*> smaller
+                , Colored <$> genColor <*> smaller
                 , Translated <$> genSmallRational <*> genSmallRational <*> smaller
                 , Rotated <$> genSmallRational <*> smaller
                 , Scaled <$> genSmallRational <*> smaller
@@ -270,9 +270,9 @@ spec = do
     it "overlays two pictures, the second on top of the first" $
       eval (OverlayExpr (CircleExpr (num 50)) (RectangleExpr (num 80) (num 50)))
         `shouldBe` Right (VPicture (Overlay (Circle 50) (Rectangle 80 50)))
-    it "colours a picture" $
-      eval (ColourExpr Red (CircleExpr (num 50)))
-        `shouldBe` Right (VPicture (Coloured Red (Circle 50)))
+    it "colors a picture" $
+      eval (ColorExpr Red (CircleExpr (num 50)))
+        `shouldBe` Right (VPicture (Colored Red (Circle 50)))
     it "moves a picture by the two numbers it is given" $
       eval (MoveExpr (CircleExpr (num 50)) (num 20) (num 30))
         `shouldBe` Right (VPicture (Translated 20 30 (Circle 50)))
@@ -291,8 +291,8 @@ spec = do
     it "rejects overlaying onto a number" $
       eval (OverlayExpr (CircleExpr (num 50)) (num 1))
         `shouldBe` Left (TypeMismatch KindPicture KindNumber)
-    it "rejects colouring a number" $
-      eval (ColourExpr Blue (num 3))
+    it "rejects coloring a number" $
+      eval (ColorExpr Blue (num 3))
         `shouldBe` Left (TypeMismatch KindPicture KindNumber)
     it "rejects moving a picture by a text" $
       eval (MoveExpr (CircleExpr (num 50)) (TextLit "left") (num 0))
@@ -324,8 +324,8 @@ spec = do
                    ]
     it "flattens the empty picture to no leaves" $
       flattenPicture EmptyPicture `shouldBe` []
-    it "an outer colour reaches the leaves that have none of their own" $
-      flattenPicture (Coloured Red (Circle 1 <> Coloured Blue (Circle 2)))
+    it "an outer color reaches the leaves that have none of their own" $
+      flattenPicture (Colored Red (Circle 1 <> Colored Blue (Circle 2)))
         `shouldBe` [ Leaf (LeafCircle 1) (Just Red) []
                    , Leaf (LeafCircle 2) (Just Blue) []
                    ]
@@ -338,13 +338,13 @@ spec = do
                    , Leaf (LeafRectangle 2 3) Nothing [ScaleBy 2]
                    ]
 
-  describe "the named colours" $ do
-    it "every colour has a rendering hex" $ do
-      colourHex Red `shouldBe` "#E74C3C"
-      colourHex Blue `shouldBe` "#3498DB"
-      colourHex Teal `shouldBe` "#2AA198"
-    it "the default colour is Memo's teal" $
-      defaultColour `shouldBe` Teal
+  describe "the named colors" $ do
+    it "every color has a rendering hex" $ do
+      colorHex Red `shouldBe` "#E74C3C"
+      colorHex Blue `shouldBe` "#3498DB"
+      colorHex Teal `shouldBe` "#2AA198"
+    it "the default color is Memo's teal" $
+      defaultColor `shouldBe` Teal
 
   describe "Blockly workspace parsing" $ do
     -- The JSON in these examples is the shape Blockly's own
@@ -604,20 +604,20 @@ spec = do
       parseWorkspaceJson
         "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_overlay\",\"inputs\":{\"FIRST\":{\"block\":{\"type\":\"stroke_blank\"}}}}]}}"
         `shouldBe` Left (MissingInput "stroke_overlay" "SECOND")
-    it "parses a colour block for a colour of the palette" $ do
+    it "parses a color block for a color of the palette" $ do
       parseWorkspaceJson
-        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_colour\",\"fields\":{\"COLOUR\":\"RED\"},\"inputs\":{\"PIC\":{\"block\":{\"type\":\"stroke_circle\",\"inputs\":{\"RADIUS\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":50}}}}}}}}]}}"
-        `shouldBe` Right (ColourExpr Red (CircleExpr (num 50)))
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_color\",\"fields\":{\"COLOR\":\"RED\"},\"inputs\":{\"PIC\":{\"block\":{\"type\":\"stroke_circle\",\"inputs\":{\"RADIUS\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":50}}}}}}}}]}}"
+        `shouldBe` Right (ColorExpr Red (CircleExpr (num 50)))
       parseWorkspaceJson
-        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_colour\",\"fields\":{\"COLOUR\":\"TEAL\"},\"inputs\":{\"PIC\":{\"block\":{\"type\":\"stroke_blank\"}}}}]}}"
-        `shouldBe` Right (ColourExpr Teal BlankExpr)
-    it "reports a colour outside the palette as an invalid field" $ do
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_color\",\"fields\":{\"COLOR\":\"TEAL\"},\"inputs\":{\"PIC\":{\"block\":{\"type\":\"stroke_blank\"}}}}]}}"
+        `shouldBe` Right (ColorExpr Teal BlankExpr)
+    it "reports a color outside the palette as an invalid field" $ do
       parseWorkspaceJson
-        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_colour\",\"fields\":{\"COLOUR\":\"BEIGE\"},\"inputs\":{\"PIC\":{\"block\":{\"type\":\"stroke_blank\"}}}}]}}"
-        `shouldBe` Left (InvalidField "stroke_colour" "COLOUR")
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_color\",\"fields\":{\"COLOR\":\"BEIGE\"},\"inputs\":{\"PIC\":{\"block\":{\"type\":\"stroke_blank\"}}}}]}}"
+        `shouldBe` Left (InvalidField "stroke_color" "COLOR")
       parseWorkspaceJson
-        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_colour\",\"fields\":{\"COLOUR\":3},\"inputs\":{\"PIC\":{\"block\":{\"type\":\"stroke_blank\"}}}}]}}"
-        `shouldBe` Left (InvalidField "stroke_colour" "COLOUR")
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_color\",\"fields\":{\"COLOR\":3},\"inputs\":{\"PIC\":{\"block\":{\"type\":\"stroke_blank\"}}}}]}}"
+        `shouldBe` Left (InvalidField "stroke_color" "COLOR")
     it "parses a move block into a translation" $
       parseWorkspaceJson
         "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_move\",\"inputs\":{\"PIC\":{\"block\":{\"type\":\"stroke_circle\",\"inputs\":{\"RADIUS\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":50}}}}}},\"DX\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":20}}},\"DY\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":30}}}}}]}}"

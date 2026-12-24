@@ -128,9 +128,9 @@ evalIn env expr = case expr of
     belowValue <- evalPicture env below
     aboveValue <- evalPicture env above
     Right (VPicture (Overlay belowValue aboveValue))
-  ColourExpr colour picture -> do
+  ColorExpr color picture -> do
     pictureValue <- evalPicture env picture
-    Right (VPicture (Coloured colour pictureValue))
+    Right (VPicture (Colored color pictureValue))
   MoveExpr picture dx dy -> do
     pictureValue <- evalPicture env picture
     dxValue <- evalNumber env dx

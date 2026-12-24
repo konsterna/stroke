@@ -23,7 +23,7 @@ module Stroke.Ast
 
 import Data.Text (Text)
 import Stroke.Name (Name)
-import Stroke.Picture (Colour)
+import Stroke.Picture (Color)
 
 -- | Binary arithmetic operators. Division is by zero-checked at
 -- evaluation time; see 'Stroke.Eval.EvalError'.
@@ -114,17 +114,17 @@ data Expr
     -- from.
     BlankExpr
   | -- | Memo, as a picture: the mascot is a value like any
-    -- shape, so he can be coloured, moved, and overlaid.
+    -- shape, so he can be colored, moved, and overlaid.
     MemoExpr
   | -- | @OverlayExpr below above@: two pictures drawn one over
     -- the other, the second on top of the first. Overlay is the
     -- picture monoid's operation (see 'Stroke.Picture.Picture').
     OverlayExpr Expr Expr
-  | -- | A picture painted in a named colour. The colour is a
+  | -- | A picture painted in a named color. The color is a
     -- palette value carried by the node itself, not an
     -- expression: the palette is a fixed part of the language,
     -- like the arithmetic operators.
-    ColourExpr Colour Expr
+    ColorExpr Color Expr
   | -- | @MoveExpr picture dx dy@: a picture moved right by
     -- @dx@ and up by @dy@ (the mathematics convention; the
     -- renderer flips the screen axis at the boundary).
