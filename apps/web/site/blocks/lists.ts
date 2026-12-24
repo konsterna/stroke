@@ -27,19 +27,27 @@
 // The category's remaining blocks have fixed shapes, so they
 // are ordinary JSON definitions in the shared types, gathered
 // in listsBlocks below and registered by glue.ts like every
-// other category's. The map block's label is "map … over …":
-// the function first, then the list it is used over - the
-// order the core's MapExpr takes them in. The filter block's
-// label mirrors map's exactly - "filter … over …" - because
-// its shape is the same, a function used over a list; that the
-// function is a predicate, asked about each item, is said by
-// its tooltip rather than by a different label grammar.
-// The fold block's label names all three of its parts in the
-// order a reader meets them - "fold … over … from …": the
-// step, the list it is used over, and the value it starts
-// from. (The core's FoldExpr takes them in a different order -
-// step, initial, list; the parser reads them in the core's
-// order, and the label is free to read in the learner's.)
+// other category's. All three wear the container (ADR 0015):
+// each one holds a whole composed expression - a function -
+// and composition is what grows downward in Stroke. The map
+// block reads downward in the order the core's MapExpr takes
+// its parts: a header row, "map"; the function on its own row
+// inside; a row led by "over" carrying the list it is used
+// over; and a closing row. The filter block mirrors map's
+// shape exactly, because its shape is the same, a function
+// used over a list; that the function is a predicate, asked
+// about each item, is said by its tooltip rather than by a
+// different label grammar. The fold block names all three of
+// its parts in the order a reader meets them going down -
+// "fold", the step, "over" the list, "from" the value it
+// starts from - and so needs a fifth row, its closing one,
+// which is why the definition type in defs.ts carries a
+// message4. (The core's FoldExpr takes its parts in a
+// different order - step, initial, list; the parser reads
+// them in the core's order, and the block is free to read in
+// the learner's.) Only the rows changed: each block's type,
+// input names, and output check are the pill's, so saved
+// programs and the core parser are untouched.
 //
 // The block classes are reached through the Blockly global,
 // which is how the site loads Blockly (apps/web/types/
@@ -282,12 +290,17 @@ Blockly.Blocks['stroke_list_item'] = strokeListItemBlock;
 const listsBlocks: readonly JsonBlockDefinition[] = [
   {
     type: 'stroke_map',
-    message0: 'map %1 over %2',
-    args0: [
-      {type: 'input_value', name: 'FUN', check: 'Function'},
-      {type: 'input_value', name: 'LIST', check: 'Array'},
-    ],
-    inputsInline: true,
+    message0: 'map',
+    args0: [],
+    message1: '%1',
+    args1: [{type: 'input_value', name: 'FUN', check: 'Function'}],
+    message2: 'over %1',
+    args2: [{type: 'input_value', name: 'LIST', check: 'Array'}],
+    // The closing row: no fields, no input - just a band of
+    // the block's own colour under the list, the bottom arm
+    // of the container (ADR 0015).
+    message3: '',
+    args3: [],
     output: 'Array',
     colour: listsColour,
     tooltip:
@@ -295,12 +308,15 @@ const listsBlocks: readonly JsonBlockDefinition[] = [
   },
   {
     type: 'stroke_filter',
-    message0: 'filter %1 over %2',
-    args0: [
-      {type: 'input_value', name: 'FUN', check: 'Function'},
-      {type: 'input_value', name: 'LIST', check: 'Array'},
-    ],
-    inputsInline: true,
+    message0: 'filter',
+    args0: [],
+    message1: '%1',
+    args1: [{type: 'input_value', name: 'FUN', check: 'Function'}],
+    message2: 'over %1',
+    args2: [{type: 'input_value', name: 'LIST', check: 'Array'}],
+    // The closing row, as on the map block above.
+    message3: '',
+    args3: [],
     output: 'Array',
     colour: listsColour,
     tooltip:
@@ -308,13 +324,18 @@ const listsBlocks: readonly JsonBlockDefinition[] = [
   },
   {
     type: 'stroke_fold',
-    message0: 'fold %1 over %2 from %3',
-    args0: [
-      {type: 'input_value', name: 'FUN', check: 'Function'},
-      {type: 'input_value', name: 'LIST', check: 'Array'},
-      {type: 'input_value', name: 'START'},
-    ],
-    inputsInline: true,
+    message0: 'fold',
+    args0: [],
+    message1: '%1',
+    args1: [{type: 'input_value', name: 'FUN', check: 'Function'}],
+    message2: 'over %1',
+    args2: [{type: 'input_value', name: 'LIST', check: 'Array'}],
+    message3: 'from %1',
+    args3: [{type: 'input_value', name: 'START'}],
+    // The closing row, as on the map block above - the
+    // fifth row, which is what message4 is for.
+    message4: '',
+    args4: [],
     output: null,
     colour: listsColour,
     tooltip:
