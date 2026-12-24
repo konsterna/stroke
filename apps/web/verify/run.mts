@@ -23,7 +23,7 @@
 //   node verify/run.mts        (or: pnpm verify)
 
 import {JSDOM, VirtualConsole} from 'jsdom';
-import {readFileSync} from 'node:fs';
+import {readFileSync, writeFileSync} from 'node:fs';
 import {dirname, join} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import type {BlockSvg, WorkspaceSvg} from 'blockly';
@@ -90,6 +90,18 @@ function setNarrowViewport(narrow: boolean): void {
 const siteDir = join(dirname(fileURLToPath(import.meta.url)), '..', 'out');
 const pageUrl = pathToFileURL(join(siteDir, 'index.html')).href;
 const html = readFileSync(join(siteDir, 'index.html'), 'utf8');
+
+// The build stamp (ADR 0016): build-site.sh generates
+// build-info.js into out/ from the VERSION file and the git
+// checkout, and the shell reads it before it starts. The harness
+// replaces it with a known stamp, so the toolbar check below can
+// assert the exact string the shell renders from it - the same
+// contract a deployed build honours, with a hash no real build
+// would have.
+writeFileSync(
+  join(siteDir, 'build-info.js'),
+  'window.strokeBuildInfo = {version: "0.2.0", hash: "cafe123"};\n',
+);
 
 const virtualConsole = new VirtualConsole();
 const pageErrors: string[] = [];
@@ -490,6 +502,40 @@ async function main(): Promise<void> {
   console.log('Shell and editor are up.');
 
   const outcomes: boolean[] = [];
+
+  // The toolbar (ADR 0016): a bar across the top of the shell
+  // carrying the logo - the brush ring as an image, the wordmark
+  // as live text beside it - and, at its right end, the build
+  // stamp the shell read from the build-info.js this harness
+  // supplied above. A headless DOM cannot judge the bar's look,
+  // but it can judge that the pieces stand where the view puts
+  // them and that the stamp is the supplied one, character for
+  // character.
+  const toolbar = document.querySelector('.toolbar');
+  outcomes.push(
+    checkNow(
+      'the toolbar stands across the top of the shell',
+      toolbar !== null && toolbar.parentElement?.id === 'stroke-app',
+      'a .toolbar is the shell root\'s bar, above the panes',
+    ),
+  );
+  const logoImage = document.querySelector<HTMLImageElement>('img.logo');
+  outcomes.push(
+    checkNow(
+      'the toolbar carries the logo',
+      logoImage !== null && logoImage.getAttribute('src') === 'logo.svg',
+      'an img.logo in the toolbar loads logo.svg, the brush ring',
+    ),
+  );
+  outcomes.push(
+    checkNow(
+      'the build stamp renders the supplied build-info',
+      document.querySelector('.build-stamp')?.textContent ===
+        'Pre-release v0.2.0 cafe123',
+      'the stamp reads "Pre-release v0.2.0 cafe123", the version ' +
+        'and hash build-info.js supplied',
+    ),
+  );
 
   outcomes.push(
     await expectConsole(

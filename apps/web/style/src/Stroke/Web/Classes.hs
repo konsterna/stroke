@@ -21,6 +21,11 @@ module Stroke.Web.Classes
   , consoleId
   , blocksButtonId
   , paletteBackdropId
+  , toolbarClass
+  , panesClass
+  , logoClass
+  , wordmarkClass
+  , buildStampClass
   , rightColumnClass
   , stageClass
   , consoleClass
@@ -50,6 +55,33 @@ blocksButtonId = "blocks-button"
 -- narrow layout.
 paletteBackdropId :: Text
 paletteBackdropId = "palette-backdrop"
+
+-- | The class of the toolbar across the top of the shell
+-- (ADR 0016): the logo at its left, the build stamp at its
+-- right.
+toolbarClass :: Text
+toolbarClass = "toolbar"
+
+-- | The class of the row below the toolbar that holds the
+-- panes: the workspace and the stage column side by side (in
+-- the narrow layout, stacked).
+panesClass :: Text
+panesClass = "panes"
+
+-- | The class of the logo image in the toolbar: the brush ring
+-- (ADR 0016).
+logoClass :: Text
+logoClass = "logo"
+
+-- | The class of the wordmark beside the logo: the word
+-- "Stroke" as live text, so it stays crisp at any size.
+wordmarkClass :: Text
+wordmarkClass = "wordmark"
+
+-- | The class of the build stamp at the toolbar's right end:
+-- the release and the build it came from (ADR 0016).
+buildStampClass :: Text
+buildStampClass = "build-stamp"
 
 -- | The class of the stage-and-characters column.
 rightColumnClass :: Text

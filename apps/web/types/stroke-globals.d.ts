@@ -22,6 +22,14 @@ declare global {
   const Blockly: typeof import('blockly');
 
   interface Window {
+    // Set by build-info.js, the generated script index.html
+    // loads before the shell (ADR 0016): the version from the
+    // VERSION file and the short hash of the checkout the site
+    // was built in. The Haskell shell reads it when it starts
+    // and words the toolbar's build stamp from it; the glue
+    // never touches it. Absent when the generated script never
+    // ran, which is why it is optional.
+    strokeBuildInfo?: {version: string; hash: string};
     // Installed by the Haskell shell when it starts; absent until
     // then, which is why the glue polls for it instead of assuming.
     strokeOnWorkspaceChanged?: (workspaceJson: string) => void;

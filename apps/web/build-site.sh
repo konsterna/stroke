@@ -3,8 +3,14 @@
 # the whole product is a static directory; any static host can
 # serve it). The pieces, each copied from its one source:
 #
-#   site/index.html, site/style.css
-#       The page, and the overrides for Blockly's own DOM.
+#   site/index.html, site/style.css, site/logo.svg
+#       The page, the overrides for Blockly's own DOM, and the
+#       logo (ADR 0016): the toolbar's ring and the favicon.
+#   build-info.js
+#       The build stamp (ADR 0016): the version from the VERSION
+#       file at the repository root and the short hash of the
+#       git checkout this build runs in (dev outside one),
+#       generated below; the shell reads it for the toolbar.
 #   shell.css
 #       Stroke's own layout, generated from the Clay stylesheet
 #       in style/ (ADR 0014) by the stroke-css generator below;
@@ -61,7 +67,20 @@ pnpm exec tsc -p site/tsconfig.json
 OUT=out
 rm -rf "$OUT"
 mkdir -p "$OUT/blockly/msg" "$OUT/blocks"
-cp site/index.html site/style.css "$OUT/"
+cp site/index.html site/style.css site/logo.svg "$OUT/"
+
+# The build stamp (ADR 0016). The VERSION file at the repository
+# root is the version's one source; the hash is the checkout's
+# HEAD, so a deployed page names the exact build it serves (the
+# deploy workflow runs this script in a checkout). Outside a
+# checkout the hash is dev: the stamp never invents a commit.
+VERSION_VALUE=$(tr -d '[:space:]' < ../../VERSION)
+BUILD_HASH=$(git -C ../.. rev-parse --short HEAD 2>/dev/null || true)
+if [ -z "$BUILD_HASH" ]; then
+  BUILD_HASH=dev
+fi
+printf 'window.strokeBuildInfo = {version: "%s", hash: "%s"};\n' \
+  "$VERSION_VALUE" "$BUILD_HASH" > "$OUT/build-info.js"
 
 # Render the Clay stylesheet (ADR 0014). The generator is a
 # native executable named by the root project, not this one:
