@@ -20,6 +20,20 @@
 // a let's: inside the body, a var block with that name means
 // the input.
 //
+// The lambda's shape is the sandwich (ADR 0015): a header row
+// ("fun x →"), the body on its own row inside the block, and
+// an empty closing row, so the block reads as one of Scratch's
+// C-shaped containers - the loop blocks' silhouette - holding
+// an expression instead of statements. Stroke is the
+// antithesis of procedural Scratch, and the homage is the
+// point: the layout reads as Scratch at a glance, yet there is
+// no loop and no assignment anywhere in it. The shape is also
+// the width answer for an expression language: a nested body
+// grows the block downward, a row at a time, instead of
+// stretching it sideways. Only the rows changed; the block's
+// type, field, and input names are the pill's, so saved
+// programs and the core parser are untouched.
+//
 // The apply block's label is "call … with …": calling is the
 // plain word for using a function, and "with" names the value
 // it is used on. Its output carries no check - the answer's
@@ -31,14 +45,18 @@
 const functionsBlocks: readonly JsonBlockDefinition[] = [
   {
     type: 'stroke_lambda',
-    message0: 'fun %1 → %2',
-    args0: [
-      {type: 'field_input', name: 'PARAM', text: 'x'},
-      {type: 'input_value', name: 'BODY'},
-    ],
+    message0: 'fun %1 →',
+    args0: [{type: 'field_input', name: 'PARAM', text: 'x'}],
+    message1: '%1',
+    args1: [{type: 'input_value', name: 'BODY'}],
+    // The closing row: no fields, no input - just a band of
+    // the block's own colour under the body, the bottom arm
+    // of the container (ADR 0015).
+    message2: '',
+    args2: [],
     output: 'Function',
     colour: 175,
-    tooltip: 'A function: a value that takes an input. The input gets the first name, and the second part - with that name meaning the input - is the answer.',
+    tooltip: 'A function: a value that takes an input. The input gets the name, and the part inside - with that name meaning the input - is the answer.',
   },
   {
     type: 'stroke_apply',
