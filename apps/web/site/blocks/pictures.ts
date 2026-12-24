@@ -88,27 +88,40 @@ const paletteColors: readonly PaletteColor[] = [
   {name: 'teal', value: 'TEAL', hex: '#2AA198'},
 ];
 
-// A color's swatch: a small circle of the color itself, drawn
-// as an inline SVG image. The dropdown shows it in the open
-// menu and on the closed field, so a learner picks a color by
-// its color; the name rides along as the image's alt text.
-// The thin grey ring keeps the pale colors - white above
-// all - visible against the menu's light ground.
+// A color's label: the color's swatch and its name side by
+// side, drawn as one inline SVG image. A Blockly dropdown
+// option is a string or an image, never both, so the name is
+// baked into the graphic beside the circle; the dropdown
+// shows it in the open menu and on the closed field, and a
+// learner picks a color by its color and reads its name too.
+// The name also rides along as the image's alt text. The
+// thin grey ring keeps the pale colors - white above all -
+// visible against the menu's light ground.
+//
+// Every label is 16 tall. The circle takes the left 16
+// units and the name follows it, set at 11 and allowed 7
+// units a letter, with a little air at the end - so each
+// label is exactly as wide as its name needs and no wider.
 function colorSwatch(color: PaletteColor): FieldDropdownImage {
+  const height = 16;
+  const width = 22 + color.name.length * 7;
   const svg =
-    '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16">' +
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">` +
     `<circle cx="8" cy="8" r="6.5" fill="${color.hex}"` +
-    ' stroke="#888888" stroke-width="1"/></svg>';
+    ' stroke="#888888" stroke-width="1"/>' +
+    `<text x="20" y="12" font-family="sans-serif" font-size="11"` +
+    ` fill="#333333">${color.name}</text></svg>`;
   return {
     src: `data:image/svg+xml,${encodeURIComponent(svg)}`,
     alt: color.name,
-    width: 16,
-    height: 16,
+    width,
+    height,
   };
 }
 
 // The color block's dropdown: each color offered as its
-// swatch, paired with the value Blockly serializes for it.
+// swatch-and-name label, paired with the value Blockly
+// serializes for it.
 const colorOptions: readonly (readonly [FieldDropdownImage, string])[] =
   paletteColors.map(
     (color): readonly [FieldDropdownImage, string] => [
