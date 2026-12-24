@@ -367,6 +367,106 @@ function foldBlock(
   return block;
 }
 
+// A circle block: the radius in its RADIUS input.
+function circleBlock(workspace: WorkspaceSvg, radius: number): BlockSvg {
+  const block = freshBlock(workspace, 'stroke_circle');
+  connect(block, 'RADIUS', numberBlock(workspace, radius));
+  return block;
+}
+
+// A rectangle block: the width and height in their inputs.
+function rectangleBlock(
+  workspace: WorkspaceSvg,
+  width: number,
+  height: number,
+): BlockSvg {
+  const block = freshBlock(workspace, 'stroke_rectangle');
+  connect(block, 'WIDTH', numberBlock(workspace, width));
+  connect(block, 'HEIGHT', numberBlock(workspace, height));
+  return block;
+}
+
+// An overlay block: the first picture below, the second on top.
+function overlayBlock(
+  workspace: WorkspaceSvg,
+  first: BlockSvg,
+  second: BlockSvg,
+): BlockSvg {
+  const block = freshBlock(workspace, 'stroke_overlay');
+  connect(block, 'FIRST', first);
+  connect(block, 'SECOND', second);
+  return block;
+}
+
+// A colour block: the colour chosen through its dropdown field,
+// whose value is the serialized palette name ('RED', 'BLUE',
+// ...), around the picture in its PIC input.
+function colourBlock(
+  workspace: WorkspaceSvg,
+  colour: string,
+  pic: BlockSvg,
+): BlockSvg {
+  const block = freshBlock(workspace, 'stroke_colour');
+  block.setFieldValue(colour, 'COLOUR');
+  connect(block, 'PIC', pic);
+  return block;
+}
+
+// A move block: the picture in its PIC input, moved by the
+// numbers in DX and DY.
+function moveBlock(
+  workspace: WorkspaceSvg,
+  pic: BlockSvg,
+  dx: number,
+  dy: number,
+): BlockSvg {
+  const block = freshBlock(workspace, 'stroke_move');
+  connect(block, 'PIC', pic);
+  connect(block, 'DX', numberBlock(workspace, dx));
+  connect(block, 'DY', numberBlock(workspace, dy));
+  return block;
+}
+
+// A rotate block: the picture in its PIC input, turned by the
+// degrees in DEGREES.
+function rotateBlock(
+  workspace: WorkspaceSvg,
+  pic: BlockSvg,
+  degrees: number,
+): BlockSvg {
+  const block = freshBlock(workspace, 'stroke_rotate');
+  connect(block, 'PIC', pic);
+  connect(block, 'DEGREES', numberBlock(workspace, degrees));
+  return block;
+}
+
+// A scale block: the picture in its PIC input, scaled by the
+// factor in FACTOR.
+function scaleBlock(
+  workspace: WorkspaceSvg,
+  pic: BlockSvg,
+  factor: number,
+): BlockSvg {
+  const block = freshBlock(workspace, 'stroke_scale');
+  connect(block, 'PIC', pic);
+  connect(block, 'FACTOR', numberBlock(workspace, factor));
+  return block;
+}
+
+// The picture the stage is showing, if the program's value is
+// one: the shell renders it as an SVG with the picture class in
+// the stage. Its shapes are the leaves of the drawing, in
+// drawing order.
+const stagePicture = (): Element | null =>
+  document.querySelector('.stage svg.picture');
+
+const stageShapes = (): Element[] => {
+  const svg = stagePicture();
+  return svg === null
+    ? []
+    : Array.from(svg.querySelectorAll('circle, rect'));
+};
+
 // The fold step that adds: fun a → fun x → a + x, two nested
 // lambdas around an add block over the two names.
 function addStepBlock(workspace: WorkspaceSvg): BlockSvg {
@@ -873,6 +973,167 @@ async function main(): Promise<void> {
     ),
   );
 
+  // Pictures (ADR 0017): a program whose value is a picture
+  // shows "= <picture>" in the console, as every value does, and
+  // the stage draws the picture itself as SVG - centred
+  // coordinates, y up, the core's drawing order preserved. A
+  // headless DOM cannot judge the drawing's look, but it can
+  // judge the shapes, their order, their colours, and their
+  // transforms, which is what the checks below read.
+  //
+  // The DOM checks wait for their condition (expectCondition),
+  // not for the console: every picture program shows the same
+  // console text, so the console cannot say which program the
+  // stage is showing yet - only the drawing itself can.
+  workspace.clear();
+  circleBlock(workspace, 50);
+  outcomes.push(await expectConsole('a circle block on its own', '= <picture>'));
+  outcomes.push(
+    await expectCondition(
+      'the stage draws the circle',
+      'one circle of radius 50, filled with the default colour, Memo\'s teal',
+      () =>
+        stageShapes().length === 1 &&
+        stageShapes()[0]?.tagName === 'circle' &&
+        stageShapes()[0]?.getAttribute('r') === '50' &&
+        stageShapes()[0]?.parentElement?.getAttribute('fill') === '#2AA198',
+    ),
+  );
+
+  workspace.clear();
+  overlayBlock(
+    workspace,
+    colourBlock(workspace, 'BLUE', rectangleBlock(workspace, 80, 50)),
+    moveBlock(workspace, colourBlock(workspace, 'RED', circleBlock(workspace, 50)), 20, 30),
+  );
+  outcomes.push(
+    await expectConsole(
+      'a red circle moved onto a blue rectangle',
+      '= <picture>',
+    ),
+  );
+  outcomes.push(
+    await expectCondition(
+      'the composed drawing keeps its order, colours, and transform',
+      'the blue rectangle (80 by 50) is drawn first; the red circle ' +
+        'lands on top of it, moved by translate(20 -30) - the y axis ' +
+        'flipped at the boundary, as the renderer documents',
+      () => {
+        const shapes = stageShapes();
+        const rect = shapes.find((el) => el.tagName === 'rect');
+        const circle = shapes.find((el) => el.tagName === 'circle');
+        return (
+          shapes.length === 2 &&
+          shapes[0] === rect &&
+          shapes[1] === circle &&
+          rect?.getAttribute('width') === '80' &&
+          rect?.getAttribute('height') === '50' &&
+          rect?.parentElement?.getAttribute('fill') === '#3498DB' &&
+          circle?.parentElement?.getAttribute('fill') === '#E74C3C' &&
+          circle?.closest('g[transform]')?.getAttribute('transform') ===
+            'translate(20 -30)'
+        );
+      },
+    ),
+  );
+
+  workspace.clear();
+  rotateBlock(workspace, rectangleBlock(workspace, 80, 50), 45);
+  outcomes.push(await expectConsole('a rectangle turned by 45 degrees', '= <picture>'));
+  outcomes.push(
+    await expectCondition(
+      'a counter-clockwise turn reaches the stage as rotate(-45)',
+      'the core speaks counter-clockwise; the screen renderer negates',
+      () =>
+        stageShapes()[0]
+          ?.closest('g[transform]')
+          ?.getAttribute('transform') === 'rotate(-45)',
+    ),
+  );
+
+  workspace.clear();
+  scaleBlock(workspace, circleBlock(workspace, 50), 2);
+  outcomes.push(await expectConsole('a circle scaled by 2', '= <picture>'));
+  outcomes.push(
+    await expectCondition(
+      'a scaling reaches the stage as scale(2)',
+      'the factor is the transform, unchanged',
+      () =>
+        stageShapes()[0]
+          ?.closest('g[transform]')
+          ?.getAttribute('transform') === 'scale(2)',
+    ),
+  );
+
+  workspace.clear();
+  freshBlock(workspace, 'stroke_blank');
+  outcomes.push(await expectConsole('a blank block on its own', '= <picture>'));
+  outcomes.push(
+    await expectCondition(
+      'the blank picture draws nothing',
+      'the stage holds a picture svg with no shapes in it',
+      () => stagePicture() !== null && stageShapes().length === 0,
+    ),
+  );
+
+  workspace.clear();
+  freshBlock(workspace, 'stroke_memo');
+  outcomes.push(await expectConsole('a memo block on its own', '= <picture>'));
+  outcomes.push(
+    await expectCondition(
+      'Memo himself is a drawable picture',
+      'the memo leaf draws the shell artwork: a group holding his ' +
+        'light-teal shell circle',
+      () =>
+        stagePicture()?.querySelector('g.memo circle[fill="#3FBFB2"]') != null,
+    ),
+  );
+
+  workspace.clear();
+  binaryBlock(workspace, 'stroke_add', 1, 2);
+  outcomes.push(await expectConsole('a number program again', '= 3'));
+  outcomes.push(
+    await expectCondition(
+      'a non-picture value draws no picture',
+      'the stage holds no picture svg for a number; the console alone reports it',
+      () => stagePicture() === null,
+    ),
+  );
+
+  // A picture socket only accepts pictures in the editor, so a
+  // number overlaid on a circle is exercised through the
+  // callback, with a hand-written workspace the core must still
+  // refuse by name.
+  callback(
+    JSON.stringify({
+      blocks: {
+        languageVersion: 0,
+        blocks: [
+          {
+            type: 'stroke_overlay',
+            inputs: {
+              FIRST: {block: {type: 'stroke_number', fields: {NUM: 5}}},
+              SECOND: {
+                block: {
+                  type: 'stroke_circle',
+                  inputs: {
+                    RADIUS: {block: {type: 'stroke_number', fields: {NUM: 50}}},
+                  },
+                },
+              },
+            },
+          },
+        ],
+      },
+    }),
+  );
+  outcomes.push(
+    await expectConsole(
+      'a number overlaid on a circle (a named refusal)',
+      'Expected a KindPicture but found a KindNumber.',
+    ),
+  );
+
   // The category strip (docs/SPEC.md, "Homage boundary"): each
   // category is its colour as a filled circle with a glyph
   // inside and its name under it, and the selected category's
@@ -900,9 +1161,9 @@ async function main(): Promise<void> {
   };
   outcomes.push(
     checkNow(
-      'the toolbox lists the six categories',
-      categoryRows.length === 6,
-      'six category rows stand in the strip',
+      'the toolbox lists the seven categories',
+      categoryRows.length === 7,
+      'seven category rows stand in the strip',
     ),
   );
   outcomes.push(
