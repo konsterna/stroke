@@ -77,7 +77,8 @@ interface JsonBlockDefinition {
 // ----------------------------------------------------------------
 // Toolbox entries.
 //
-// The toolbox carries the semantic categories of docs/SPEC.md:
+// The toolbox carries the semantic categories of
+// docs/spec/homage.md:
 // each category module in this directory
 // contributes one ToolboxCategory, and glue.ts assembles them in
 // palette order. The arithmetic blocks arrive with shadow number

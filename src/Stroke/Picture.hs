@@ -9,7 +9,7 @@
 -- the test suite states the three monoid laws as QuickCheck
 -- properties. The same monoid returns in the monad layer, where
 -- a @do@ block's lines accumulate by this very @(<>)@
--- (docs/SPEC.md, "Two layers").
+-- (docs/spec/pictures.md).
 --
 -- Two pictures are equal when they are the same drawing: same
 -- leaves, in the same drawing order, with the same colors and

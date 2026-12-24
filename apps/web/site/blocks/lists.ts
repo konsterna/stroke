@@ -5,8 +5,9 @@
 //
 // The colour is 345, a red: Scratch's lists are red, and the
 // homage echoes Scratch's mapping at a shifted hue rather than
-// copying it (docs/SPEC.md). It is also a hue no other category
-// uses - Values is 230, Arithmetic 120, Choice 40, Binding 270.
+// copying it (docs/spec/homage.md). It is also a hue no other
+// category uses - Values is 230, Arithmetic 120, Choice 40,
+// Binding 270.
 //
 // The list block is the first block whose shape is not fixed:
 // its gear dialog (Blockly's mutator) adds and removes item

@@ -7,8 +7,9 @@
 // in palette order. The types are in defs.ts, loaded before
 // this file.
 //
-// The colour is 175, a teal - Memo's family (docs/SPEC.md: the
-// accent is teal, and Memo is a teal turtle). It sits between
+// The colour is 175, a teal - Memo's family
+// (docs/spec/homage.md: the accent is teal, and Memo is a teal
+// turtle). It sits between
 // Arithmetic's green (120) and Values' blue (230), far enough
 // from both to tell apart at a glance, and no other category
 // uses it.

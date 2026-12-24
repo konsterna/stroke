@@ -22,8 +22,8 @@
 -- the way Scratch has it - on the left, workspace in the
 -- center, stage at the top right (4:3) with the character strip
 -- below it. On a narrow screen the same pieces rearrange
--- (docs/SPEC.md): the stage becomes a strip across the top and
--- the palette a sheet over the workspace. The rearrangement is
+-- (docs/spec/homage.md): the stage becomes a strip across
+-- the top and the palette a sheet over the workspace. The rearrangement is
 -- the stylesheet's and the glue's, not this view's - the view
 -- draws the same elements either way.
 module Main (main) where
@@ -376,7 +376,7 @@ svgNumber number
 -- (ADR 0006: the accent inverts the Scratch Cat's orange to teal);
 -- the real artwork is a later phase. Memo here is a picture drawn
 -- by a function of no arguments - a value, not a sprite with
--- state, exactly as docs/SPEC.md requires of the mascot.
+-- state, exactly as docs/spec/homage.md requires of the mascot.
 memoSvg :: View context props Model Action
 memoSvg =
   S.svg_
