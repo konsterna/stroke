@@ -187,6 +187,9 @@ Full reasoning lives in the ADRs; this is the settled shape:
   - `stroke_lambda` - a function of one input: the parameter
     name, and the body that is its answer (Functions, the first
     block of its category).
+  - `stroke_apply` - a call of a function with a value: the
+    answer is the function's body, with the value standing
+    where the parameter's name stood (Functions).
 - Fully static web: no backend, no accounts, no sharing server.
   Sharing is by exported project files, done by the user (ADR 0005).
 - The UI reads as a Scratch homage at a glance, with original assets

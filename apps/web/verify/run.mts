@@ -199,6 +199,19 @@ function lambdaBlock(
   return block;
 }
 
+// An apply block: the function in its FUN input, called with
+// the value in its ARG input.
+function applyBlock(
+  workspace: WorkspaceSvg,
+  fun: BlockSvg,
+  arg: BlockSvg,
+): BlockSvg {
+  const block = freshBlock(workspace, 'stroke_apply');
+  connect(block, 'FUN', fun);
+  connect(block, 'ARG', arg);
+  return block;
+}
+
 // A list block holding the given numbers. A fresh list block
 // arrives with three item inputs - the state it is dragged out
 // of the toolbox in - so the three-item case needs no state
@@ -404,6 +417,38 @@ async function main(): Promise<void> {
   );
 
   workspace.clear();
+  const applyAddBlock = freshBlock(workspace, 'stroke_add');
+  connect(applyAddBlock, 'A', varBlock(workspace, 'x'));
+  connect(applyAddBlock, 'B', numberBlock(workspace, 1));
+  applyBlock(
+    workspace,
+    lambdaBlock(workspace, 'x', applyAddBlock),
+    numberBlock(workspace, 41),
+  );
+  outcomes.push(
+    await expectConsole('(fun x → x + 1) called with 41', '= 42'),
+  );
+
+  workspace.clear();
+  const letApplyBlock = freshBlock(workspace, 'stroke_let');
+  letApplyBlock.setFieldValue('f', 'NAME');
+  const doubleBlock = freshBlock(workspace, 'stroke_multiply');
+  connect(doubleBlock, 'A', varBlock(workspace, 'x'));
+  connect(doubleBlock, 'B', numberBlock(workspace, 2));
+  connect(letApplyBlock, 'VALUE', lambdaBlock(workspace, 'x', doubleBlock));
+  connect(
+    letApplyBlock,
+    'BODY',
+    applyBlock(workspace, varBlock(workspace, 'f'), numberBlock(workspace, 21)),
+  );
+  outcomes.push(
+    await expectConsole(
+      'let f = fun x → x × 2 in call f with 21, the function called under its name',
+      '= 42',
+    ),
+  );
+
+  workspace.clear();
   const ifTrueBlock = freshBlock(workspace, 'stroke_if');
   connect(ifTrueBlock, 'COND', boolBlock(workspace, 'TRUE'));
   connect(ifTrueBlock, 'THEN', numberBlock(workspace, 1));
@@ -500,6 +545,34 @@ async function main(): Promise<void> {
   if (callback === undefined) {
     throw new Error('The shell did not install window.strokeOnWorkspaceChanged.');
   }
+  // The apply block's function input only accepts a function,
+  // so the editor itself keeps a number out of it; the refusal
+  // for calling a number is exercised through the callback too,
+  // with a hand-written workspace the core must still refuse by
+  // name if one ever arrives.
+  callback(
+    JSON.stringify({
+      blocks: {
+        languageVersion: 0,
+        blocks: [
+          {
+            type: 'stroke_apply',
+            inputs: {
+              FUN: {block: {type: 'stroke_number', fields: {NUM: 5}}},
+              ARG: {block: {type: 'stroke_number', fields: {NUM: 41}}},
+            },
+          },
+        ],
+      },
+    }),
+  );
+  outcomes.push(
+    await expectConsole(
+      'a number called as a function (a named refusal)',
+      'Expected a KindFunction but found a KindNumber.',
+    ),
+  );
+
   callback(
     JSON.stringify({blocks: {languageVersion: 0, blocks: [{type: 'stroke_teleport'}]}}),
   );
