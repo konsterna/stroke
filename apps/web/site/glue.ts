@@ -94,6 +94,21 @@ function initEditor(): boolean {
   });
   workspace = injected;
 
+  // The palette stays open, Scratch-style: the flyout does not
+  // auto-close, so choosing a category swaps what the flyout
+  // shows and dragging a block out leaves it standing. The first
+  // category starts selected, so the palette is open from the
+  // start rather than waiting for a first click. autoClose is
+  // the flyout's own public switch for exactly this.
+  const flyout = injected.getFlyout();
+  if (flyout !== null) {
+    flyout.autoClose = false;
+  }
+  const injectedToolbox = injected.getToolbox();
+  if (injectedToolbox !== null) {
+    injectedToolbox.selectItemByPosition(0);
+  }
+
   // The verification harness (apps/web/verify) and curious readers
   // can reach the workspace here; it is Blockly's surface, and the
   // canonical program remains the JSON the core parses.

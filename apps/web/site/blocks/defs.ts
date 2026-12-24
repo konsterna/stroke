@@ -75,8 +75,8 @@ interface JsonBlockDefinition {
 // ----------------------------------------------------------------
 // Toolbox entries.
 //
-// The toolbox is the same semantic categories the shell's palette
-// names (docs/SPEC.md): each category module in this directory
+// The toolbox carries the semantic categories of docs/SPEC.md:
+// each category module in this directory
 // contributes one ToolboxCategory, and glue.ts assembles them in
 // palette order. The arithmetic blocks arrive with shadow number
 // blocks and the logic block with shadow boolean blocks already

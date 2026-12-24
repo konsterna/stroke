@@ -1,8 +1,10 @@
-/* The shell's layout: the three-pane homage of ADR 0006 - palette
-   on the left, workspace in the center, stage at the top right
-   (4:3) with the character strip below it. Original CSS, written
-   for this project; the resemblance to Scratch is the layout and
-   the bright category colours, never copied assets. */
+/* The shell's layout: the three-pane homage of ADR 0006 - the
+   editor's toolbox on the left (rendered by Blockly inside the
+   workspace pane: category strip and flyout as one unit),
+   workspace in the center, stage at the top right (4:3) with the
+   character strip below it. Original CSS, written for this
+   project; the resemblance to Scratch is the layout and the
+   bright category colours, never copied assets. */
 
 * {
   box-sizing: border-box;
@@ -20,34 +22,70 @@ body {
   height: 100vh;
 }
 
-.palette {
-  width: 11rem;
-  padding: 0.75rem;
-  background: #4c97ff;
-  color: #ffffff;
-}
-
-.palette h2 {
-  font-size: 1rem;
-  margin: 0 0 0.5rem;
-}
-
-.palette ul {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.palette li {
-  padding: 0.35rem 0.5rem;
-  border-radius: 0.5rem;
-  background: rgba(255, 255, 255, 0.18);
-  margin-bottom: 0.35rem;
-}
-
 #stroke-app main {
   flex: 1;
   position: relative;
+}
+
+/* The category strip, Scratch-style (ADR 0006): a narrow column
+   where each category is its colour as a filled circle with a
+   glyph inside and its name as a small label under the circle.
+   Blockly renders the strip (site/blocks/category.ts builds the
+   circles through a registered category class); these rules only
+   arrange and dress what it builds. The selectors carry the
+   toolbox class as well as the row class because Blockly injects
+   its own toolbox stylesheet when the editor starts. */
+
+.blocklyToolboxDiv {
+  width: 5.5rem;
+  padding: 0.35rem 0;
+}
+
+.blocklyToolboxDiv .blocklyToolboxCategory {
+  padding: 0.45rem 0.1rem;
+  cursor: pointer;
+}
+
+.blocklyToolboxDiv .blocklyTreeRowContentContainer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.15rem;
+}
+
+.stroke-category-circle {
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 50%;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+
+.stroke-category-circle svg {
+  display: block;
+}
+
+.blocklyToolboxDiv .blocklyToolboxCategoryLabel {
+  font-size: 0.7rem;
+  line-height: 1.1;
+  color: #575e75;
+  text-align: center;
+}
+
+/* The selected category: Blockly paints the row with the
+   category colour and adds this class to it. The circle answers
+   with a white ring so it stays readable on its own colour, and
+   the label turns bold (Blockly's toolbox CSS already turns it
+   white on the painted row). */
+.blocklyToolboxDiv .blocklyToolboxSelected .stroke-category-circle {
+  box-shadow:
+    0 0 0 2px #ffffff,
+    0 0 0 4.5px rgba(16, 49, 46, 0.35);
+}
+
+.blocklyToolboxDiv .blocklyToolboxSelected .blocklyToolboxCategoryLabel {
+  font-weight: 700;
 }
 
 #blockly-workspace {
