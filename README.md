@@ -1,3 +1,5 @@
+[![Stroke - Learn functional programming by playing, and learn by reading the code.](docs/og.png)](https://stroke-6nw.pages.dev/)
+
 # Stroke
 
 **Learn functional programming by playing, and learn by reading
