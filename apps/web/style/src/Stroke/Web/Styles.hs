@@ -9,8 +9,8 @@
 -- stylesheet cannot disagree about a class name.
 --
 -- The boundary, drawn deliberately: this module owns the styles
--- of the shell Stroke itself renders - the layout, the stage, the
--- console, the character strip, and the narrow layout's furniture
+-- of the shell Stroke itself renders - the layout, the toolbar,
+-- the stage, the console, the character strip, and the narrow layout's furniture
 -- (the Blocks button and the backdrop, which the glue creates but
 -- this shell dresses). Styles that target Blockly's own DOM (the
 -- @.blockly...@ selectors) are NOT here: they override a foreign
@@ -44,6 +44,7 @@ import Clay
   , height
   , html
   , margin
+  , monospace
   , nil
   , pct
   , position
@@ -75,12 +76,17 @@ import qualified Data.Text.Lazy as LazyText
 import Stroke.Web.Classes
   ( blocklyWorkspaceId
   , blocksButtonId
+  , buildStampClass
   , charactersClass
   , consoleClass
+  , logoClass
+  , panesClass
   , paletteBackdropId
   , rightColumnClass
   , stageClass
   , strokeAppId
+  , toolbarClass
+  , wordmarkClass
   )
 
 -- | The rendered stylesheet, as text: what the generator writes
@@ -104,6 +110,16 @@ consoleTextColour = rgb 217 245 241
 
 memoTeal :: Clay.Color
 memoTeal = rgb 42 161 152
+
+-- | The toolbar's ground (ADR 0016): the complement of
+-- Scratch's purple. Scratch's bar is #855CD6, whose hue is
+-- 260 degrees; the hue opposite, at the same saturation and
+-- lightness, is #ADD65C, a yellow-green. The homage inverts
+-- the colour the way the accent inverts the Cat's orange:
+-- the bar is recognisably the same place in the layout, in
+-- the opposite colour. Scratch's own purple is never used.
+toolbarGround :: Clay.Color
+toolbarGround = rgb 173 214 92
 
 shadowColour :: Clay.Color
 shadowColour = rgba 16 49 46 0.35
@@ -130,7 +146,50 @@ shellStylesheet = do
 
   byOwnId strokeAppId ? do
     display Display.flex
+    flexDirection Flex.column
     height (vh 100)
+
+  -- The toolbar (ADR 0016): a slim bar across the top, the
+  -- logo at its left and the build stamp at its right, on the
+  -- complementary ground. It is the shell's furniture in both
+  -- layouts; the narrow rules below only shrink the stamp.
+  byOwnClass toolbarClass ? do
+    display Display.flex
+    Flex.alignItems Clay.center
+    Flex.flex 0 0 auto
+    Geometry.padding (Size.rem 0.35) (Size.rem 0.75) (Size.rem 0.35) (Size.rem 0.75)
+    backgroundColor toolbarGround
+    color deepTeal
+
+  byOwnClass logoClass ? do
+    display Display.block
+    height (Size.rem 1.75)
+    width auto
+    Geometry.marginRight (Size.rem 0.6)
+
+  -- The wordmark is live text, not artwork, so it stays crisp
+  -- at any size; the stack asks for a rounded face first (the
+  -- homage's rounded letterforms, ADR 0006) and falls back to
+  -- the shell's own stack where no rounded face is installed.
+  -- No font is bundled yet.
+  byOwnClass wordmarkClass ? do
+    fontFamily
+      ["Nunito", "Baloo 2", "Arial Rounded MT Bold", "Helvetica Neue", "Helvetica", "Arial"]
+      [sansSerif]
+    fontSize (Size.rem 1.3)
+    fontWeight Font.bold
+
+  byOwnClass buildStampClass ? do
+    Geometry.marginLeft auto
+    fontFamily [] [monospace]
+    fontSize (Size.rem 0.8)
+
+  -- The panes: the workspace and the stage column in a row
+  -- below the toolbar, taking whatever height the bar leaves.
+  byOwnClass panesClass ? do
+    display Display.flex
+    Flex.flex 1 1 (pct 0)
+    Geometry.minHeight nil
 
   (byOwnId strokeAppId `Selector.deep` Elements.main_) ? do
     Flex.flex 1 1 (pct 0)
@@ -207,6 +266,14 @@ narrowStyles :: Css
 narrowStyles =
   query Media.all [Media.maxWidth (px 720)] $ do
     byOwnId strokeAppId ? flexDirection Flex.column
+
+    -- The panes stack in the narrow layout (the stage strip
+    -- across the top is the right column, ordered first); the
+    -- toolbar above them does not move, only its stamp
+    -- shrinks, staying legible.
+    byOwnClass panesClass ? flexDirection Flex.column
+
+    byOwnClass buildStampClass ? fontSize (Size.rem 0.7)
 
     (byOwnId strokeAppId `Selector.deep` Elements.main_) ?
       Geometry.minHeight nil

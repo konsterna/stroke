@@ -2,10 +2,13 @@ module Main (main) where
 
 import qualified Data.Text as Text
 import Stroke.Web.Classes
-  ( charactersClass
+  ( buildStampClass
+  , charactersClass
   , consoleClass
+  , panesClass
   , rightColumnClass
   , stageClass
+  , toolbarClass
   )
 import Stroke.Web.Styles (shellCss)
 import System.Exit (exitFailure)
@@ -25,6 +28,12 @@ main = do
         , ("the wide shell is rendered", Text.isInfixOf "#stroke-app" shellCss)
         , ("the right column selector uses the constant", Text.isInfixOf ("." <> rightColumnClass) shellCss)
         , ("the narrow media query is rendered", Text.isInfixOf "@media" shellCss && Text.isInfixOf "(max-width: 720px)" shellCss)
+        , ("toolbar class is the shared constant", toolbarClass == "toolbar")
+        , ("panes class is the shared constant", panesClass == "panes")
+        , ("build stamp class is the shared constant", buildStampClass == "build-stamp")
+        , ("the toolbar is styled", Text.isInfixOf ("." <> toolbarClass) shellCss)
+        , ("the panes row is styled", Text.isInfixOf ("." <> panesClass) shellCss)
+        , ("the toolbar wears the complementary ground", Text.isInfixOf "#add65c" shellCss)
         , ("the Blocks button is styled", Text.isInfixOf "#blocks-button" shellCss)
         , ("the palette backdrop is styled", Text.isInfixOf "#palette-backdrop" shellCss)
         , ("no Blockly selector is generated", not (Text.isInfixOf ".blockly" shellCss))

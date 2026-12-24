@@ -16,14 +16,16 @@
 -- The architecture is the one Stroke teaches (docs/SPEC.md,
 -- curriculum stage 4), because Miso is built on it: a starting
 -- model, an update function, a view function. The page layout is
--- the Scratch homage of ADR 0006: the editor's toolbox - category
--- strip and flyout as one unit, the way Scratch has it - on the
--- left, workspace in the center, stage at the top right (4:3)
--- with the character strip below it. On a narrow screen the same
--- pieces rearrange (docs/SPEC.md): the stage becomes a strip
--- across the top and the palette a sheet over the workspace.
--- The rearrangement is the stylesheet's and the glue's, not this
--- view's - the view draws the same elements either way.
+-- the Scratch homage of ADR 0006: a toolbar across the top
+-- (ADR 0016) carrying the logo and the build stamp; below it,
+-- the editor's toolbox - category strip and flyout as one unit,
+-- the way Scratch has it - on the left, workspace in the
+-- center, stage at the top right (4:3) with the character strip
+-- below it. On a narrow screen the same pieces rearrange
+-- (docs/SPEC.md): the stage becomes a strip across the top and
+-- the palette a sheet over the workspace. The rearrangement is
+-- the stylesheet's and the glue's, not this view's - the view
+-- draws the same elements either way.
 module Main (main) where
 
 import Data.Ratio (denominator, numerator)
@@ -45,19 +47,24 @@ import Miso
 import Miso.DSL (JSVal, fromJSVal)
 import Miso.FFI (syncCallback1)
 import qualified Miso.Html as H
-import Miso.Html.Property (class_, id_)
+import Miso.Html.Property (alt_, class_, id_, src_)
 import Miso.Lens (this, (.=))
 import qualified Miso.Svg as S
 import qualified Miso.Svg.Property as SP
 import Stroke.Blockly (BlocklyError (..), parseWorkspaceJson)
 import Stroke.Web.Classes
   ( blocklyWorkspaceId
+  , buildStampClass
   , charactersClass
   , consoleClass
   , consoleId
+  , logoClass
+  , panesClass
   , rightColumnClass
   , stageClass
   , strokeAppId
+  , toolbarClass
+  , wordmarkClass
   )
 import Stroke.Eval (EvalError (..), eval)
 import Stroke.Name (Name (..))
@@ -88,15 +95,22 @@ data Action
   deriving (Eq, Show)
 
 -- | The entry point. Starting the app is the one effectful act;
--- everything below it is a function of the model.
+-- everything below it is a function of the model. The build
+-- stamp is read first, from the page's build-info (ADR 0016),
+-- so the toolbar can carry it from the first render.
 main :: IO ()
-main = startApp defaultEvents app
+main = do
+  stamp <- readBuildStamp
+  startApp defaultEvents (app stamp)
 
 -- | The shell as a Miso component: initial model, update, view,
--- and the subscription that connects the editor.
-app :: App Model Action
-app =
-  (component initialModel updateModel viewModel)
+-- and the subscription that connects the editor. The build
+-- stamp is the view's, not the model's: it never changes while
+-- the page lives, so it is not state - it is a fact about the
+-- page, handed to the view once.
+app :: Text -> App Model Action
+app stamp =
+  (component initialModel updateModel (viewModel stamp))
     { subs = [workspaceSubscription]
     }
 
@@ -176,32 +190,46 @@ describeEvalError err = case err of
   DivisionByZero -> "Division by zero has no answer."
   NotComparable _ -> "Functions cannot be compared."
 
--- | The view function: the model, drawn as the three-pane homage
--- layout. The workspace pane is an empty element with a fixed id;
--- the JavaScript glue (ADR 0004) injects Blockly into it, toolbox
--- included, because the workspace - palette and all - is Blockly's
--- surface, while everything around it is this function's. There
--- is deliberately no second, shell-drawn palette: one drawer,
+-- | The view function: the model, drawn as the toolbar over the
+-- three-pane homage layout. The workspace pane is an empty
+-- element with a fixed id; the JavaScript glue (ADR 0004)
+-- injects Blockly into it, toolbox included, because the
+-- workspace - palette and all - is Blockly's surface, while
+-- everything around it is this function's. There is
+-- deliberately no second, shell-drawn palette: one drawer,
 -- and it is the working one.
-viewModel :: Model -> View context props Model Action
-viewModel model =
+viewModel :: Text -> Model -> View context props Model Action
+viewModel stamp model =
   H.div_
     [id_ (ms strokeAppId)]
-    [ H.main_
-        []
-        [H.div_ [id_ (ms blocklyWorkspaceId)] []]
-    , H.section_
-        [class_ (ms rightColumnClass)]
-        [ H.div_
-            [class_ (ms stageClass)]
-            [ memoSvg
-            , H.div_
-                [id_ (ms consoleId), class_ (ms consoleClass)]
-                [text (ms (displayText (display model)))]
+    [ H.header_
+        [class_ (ms toolbarClass)]
+        [ H.img_
+            [ class_ (ms logoClass)
+            , src_ "logo.svg"
+            , alt_ "Stroke"
             ]
-        , H.div_
-            [class_ (ms charactersClass)]
-            [text "Memo"]
+        , H.span_ [class_ (ms wordmarkClass)] [text "Stroke"]
+        , H.span_ [class_ (ms buildStampClass)] [text (ms stamp)]
+        ]
+    , H.div_
+        [class_ (ms panesClass)]
+        [ H.main_
+            []
+            [H.div_ [id_ (ms blocklyWorkspaceId)] []]
+        , H.section_
+            [class_ (ms rightColumnClass)]
+            [ H.div_
+                [class_ (ms stageClass)]
+                [ memoSvg
+                , H.div_
+                    [id_ (ms consoleId), class_ (ms consoleClass)]
+                    [text (ms (displayText (display model)))]
+                ]
+            , H.div_
+                [class_ (ms charactersClass)]
+                [text "Memo"]
+            ]
         ]
     ]
 
@@ -229,6 +257,42 @@ memoSvg =
     , S.ellipse_ [SP.cx_ "34", SP.cy_ "80", SP.rx_ "8", SP.ry_ "5", SP.fill_ "#2AA198"]
     , S.ellipse_ [SP.cx_ "86", SP.cy_ "80", SP.rx_ "8", SP.ry_ "5", SP.fill_ "#2AA198"]
     ]
+
+-- | The build stamp the toolbar carries (ADR 0016): the
+-- release this page was built from, and the commit it was
+-- built at, so a reader can tell at a glance whether the page
+-- in front of them is the current build. build-site.sh
+-- generates a build-info script from the VERSION file and the
+-- git checkout, and index.html loads it before this shell;
+-- this function reads the two facts it left on the window and
+-- words the stamp. A page with no build-info - a partial
+-- assembly, a stray copy of the shell on its own - falls back
+-- to 'fallbackBuildStamp' rather than claiming a build it
+-- cannot name.
+readBuildStamp :: IO Text
+readBuildStamp = do
+  decoded <- fromJSVal =<< buildInfoValue
+  pure $ case decoded of
+    Just summary -> case Text.words summary of
+      [version, build] -> "Pre-release v" <> version <> " " <> build
+      _ -> fallbackBuildStamp
+    Nothing -> fallbackBuildStamp
+
+-- | The stamp for a page whose build-info never arrived. The
+-- version written here mirrors the VERSION file - the source
+-- of truth - at the time of ADR 0016; the build is honestly
+-- unnamed, so it says @dev@.
+fallbackBuildStamp :: Text
+fallbackBuildStamp = "Pre-release v0.2.0 dev"
+
+-- | The build-info the page carries, as one text: the version
+-- and the build, space-separated, or the empty text when the
+-- build-info script never ran. The import string is a
+-- JavaScript function expression, as with
+-- 'installWorkspaceCallback' below.
+foreign import javascript unsafe
+  "(() => { const info = window.strokeBuildInfo; return info ? info.version + ' ' + info.hash : ''; })"
+  buildInfoValue :: IO JSVal
 
 -- | The subscription that connects the editor: it hands the glue
 -- a JavaScript callback, @window.strokeOnWorkspaceChanged@, and
