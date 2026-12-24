@@ -184,9 +184,14 @@ Full reasoning lives in the ADRs; this is the settled shape:
   - `stroke_list` - a list of values, in order; the gear dialog
     adds and removes items (Lists, the first block of its
     category).
+  - `stroke_map` - a function used on every item of a list:
+    the list of its answers, in the same order (Lists).
   - `stroke_lambda` - a function of one input: the parameter
     name, and the body that is its answer (Functions, the first
     block of its category).
+  - `stroke_apply` - a call of a function with a value: the
+    answer is the function's body, with the value standing
+    where the parameter's name stood (Functions).
 - Fully static web: no backend, no accounts, no sharing server.
   Sharing is by exported project files, done by the user (ADR 0005).
 - The UI reads as a Scratch homage at a glance, with original assets
@@ -215,6 +220,17 @@ color. Category colors echo Scratch's mapping at a shifted hue, and
 categories are semantic: Values, Pictures, Sound, Functions, Lists,
 Choice, Effects. No Scratch name, logo, artwork, sprite, or sound
 is used. Every asset carries recorded provenance (ADR 0006).
+
+The layout adapts to narrow screens (a viewport at most 720 px
+wide). The stage becomes a strip across the top, with the console
+beside Memo; the workspace fills the rest of the screen; and the
+palette stops standing open. A Blocks button opens it as a sheet
+over the workspace - category strip and flyout together - and the
+sheet closes when a block is dragged out of it, when the backdrop
+behind it is tapped, or when the button is pressed again. Widening
+the viewport past the breakpoint restores the standing palette.
+The switch never re-injects the editor, so the program in the
+workspace is untouched by it.
 
 The mascot is a turtle named Memo (ADR 0001). Poses are Picture
 values returned by functions, never costumes on a mutable sprite;

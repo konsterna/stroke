@@ -355,6 +355,30 @@ spec = do
       parseWorkspaceJson
         "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_lambda\",\"fields\":{\"PARAM\":\"x\"}}]}}"
         `shouldBe` Left (MissingInput "stroke_lambda" "BODY")
+    it "parses an apply block into an application" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_apply\",\"inputs\":{\"FUN\":{\"block\":{\"type\":\"stroke_lambda\",\"fields\":{\"PARAM\":\"x\"},\"inputs\":{\"BODY\":{\"block\":{\"type\":\"stroke_var\",\"fields\":{\"NAME\":\"x\"}}}}}},\"ARG\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":41}}}}}]}}"
+        `shouldBe` Right (Apply (Lambda (Name "x") (Var (Name "x"))) (num 41))
+    it "reports a missing function of an apply block by name" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_apply\",\"inputs\":{\"ARG\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":41}}}}}]}}"
+        `shouldBe` Left (MissingInput "stroke_apply" "FUN")
+    it "reports a missing argument of an apply block by name" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_apply\",\"inputs\":{\"FUN\":{\"block\":{\"type\":\"stroke_lambda\",\"fields\":{\"PARAM\":\"x\"},\"inputs\":{\"BODY\":{\"block\":{\"type\":\"stroke_var\",\"fields\":{\"NAME\":\"x\"}}}}}}}}]}}"
+        `shouldBe` Left (MissingInput "stroke_apply" "ARG")
+    it "parses a map block into a mapping over a list" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_map\",\"inputs\":{\"FUN\":{\"block\":{\"type\":\"stroke_lambda\",\"fields\":{\"PARAM\":\"x\"},\"inputs\":{\"BODY\":{\"block\":{\"type\":\"stroke_var\",\"fields\":{\"NAME\":\"x\"}}}}}},\"LIST\":{\"block\":{\"type\":\"stroke_list\",\"extraState\":{\"itemCount\":2},\"inputs\":{\"ITEM0\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":1}}},\"ITEM1\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":2}}}}}}}}]}}"
+        `shouldBe` Right (MapExpr (Lambda (Name "x") (Var (Name "x"))) (ListLit [num 1, num 2]))
+    it "reports a missing function of a map block by name" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_map\",\"inputs\":{\"LIST\":{\"block\":{\"type\":\"stroke_list\",\"extraState\":{\"itemCount\":0}}}}}]}}"
+        `shouldBe` Left (MissingInput "stroke_map" "FUN")
+    it "reports a missing list of a map block by name" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_map\",\"inputs\":{\"FUN\":{\"block\":{\"type\":\"stroke_lambda\",\"fields\":{\"PARAM\":\"x\"},\"inputs\":{\"BODY\":{\"block\":{\"type\":\"stroke_var\",\"fields\":{\"NAME\":\"x\"}}}}}}}}]}}"
+        `shouldBe` Left (MissingInput "stroke_map" "LIST")
     it "parses a list block into a list of its items, in item order" $
       parseWorkspaceJson
         "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_list\",\"extraState\":{\"itemCount\":3},\"inputs\":{\"ITEM0\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":1}}},\"ITEM1\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":2}}},\"ITEM2\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":3}}}}}]}}"

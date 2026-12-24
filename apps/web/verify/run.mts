@@ -28,6 +28,64 @@ import {dirname, join} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import type {BlockSvg, WorkspaceSvg} from 'blockly';
 
+// A controllable stand-in for window.matchMedia, installed in
+// beforeParse below. jsdom's own matchMedia always answers "does
+// not match", which would leave the glue's narrow-layout switch
+// untestable; this fake starts at the wide answer and lets the
+// checks flip it, firing the change listeners the glue registered
+// - the contract a browser honours when a window crosses the
+// breakpoint. The query text is the glue's own: the breakpoint
+// constant lives in site/glue.ts (NARROW_MAX_WIDTH_PX) and in
+// site/style.css's media query, and the three must move together.
+// Any other query answers "does not match", as a wide viewport
+// answers most of them.
+const narrowMediaQuery = '(max-width: 720px)';
+type MediaChangeListener = (event: {matches: boolean; media: string}) => void;
+const mediaChangeListeners = new Set<MediaChangeListener>();
+let viewportIsNarrow = false;
+
+function fakeMatchMedia(query: string): {
+  matches: boolean;
+  media: string;
+  onchange: null;
+  addEventListener: (type: string, listener: MediaChangeListener) => void;
+  removeEventListener: (type: string, listener: MediaChangeListener) => void;
+  addListener: (listener: MediaChangeListener) => void;
+  removeListener: (listener: MediaChangeListener) => void;
+  dispatchEvent: () => boolean;
+} {
+  return {
+    get matches() {
+      return query === narrowMediaQuery ? viewportIsNarrow : false;
+    },
+    media: query,
+    onchange: null,
+    addEventListener: (_type, listener) => {
+      mediaChangeListeners.add(listener);
+    },
+    removeEventListener: (_type, listener) => {
+      mediaChangeListeners.delete(listener);
+    },
+    addListener: (listener) => {
+      mediaChangeListeners.add(listener);
+    },
+    removeListener: (listener) => {
+      mediaChangeListeners.delete(listener);
+    },
+    dispatchEvent: () => false,
+  };
+}
+
+// Flip the fake viewport across the breakpoint, notifying the
+// listeners the page registered, as a browser would on a resize
+// or a rotation.
+function setNarrowViewport(narrow: boolean): void {
+  viewportIsNarrow = narrow;
+  for (const listener of mediaChangeListeners) {
+    listener({matches: narrow, media: narrowMediaQuery});
+  }
+}
+
 const siteDir = join(dirname(fileURLToPath(import.meta.url)), '..', 'out');
 const pageUrl = pathToFileURL(join(siteDir, 'index.html')).href;
 const html = readFileSync(join(siteDir, 'index.html'), 'utf8');
@@ -73,6 +131,12 @@ const dom = new JSDOM(html, {
     Object.assign(window.Element.prototype, {
       scrollIntoView: () => undefined,
     });
+    // The fake matchMedia above, for the same reason as the SVG
+    // stubs: it replaces a browser API jsdom answers too weakly
+    // with one the harness controls. Object.assign for the same
+    // reason as above - the fake's listener shape is the harness's
+    // own, narrower than the DOM type's.
+    Object.assign(window, {matchMedia: fakeMatchMedia});
   },
 });
 
@@ -118,6 +182,33 @@ async function expectConsole(step: string, expected: string): Promise<boolean> {
     );
     return false;
   }
+}
+
+// A DOM condition that should come to hold (the layout checks
+// below): like expectConsole, but for the state of the page
+// rather than the console's text. The timeout is shorter than
+// expectConsole's default wait because these predicates read
+// state the glue sets synchronously in response to an event the
+// check itself just fired; if it is coming, it is already here.
+async function expectCondition(
+  step: string,
+  description: string,
+  predicate: () => boolean,
+): Promise<boolean> {
+  try {
+    await waitFor(step, predicate, 5000);
+    console.log(`PASS ${step}: ${description}`);
+    return true;
+  } catch {
+    console.log(`FAIL ${step}: ${description} (the condition never held)`);
+    return false;
+  }
+}
+
+// An immediate assertion, for state a click has already settled.
+function checkNow(step: string, ok: boolean, detail: string): boolean {
+  console.log(`${ok ? 'PASS' : 'FAIL'} ${step}: ${detail}`);
+  return ok;
 }
 
 // Build with real blocks in the injected, rendered workspace -
@@ -196,6 +287,32 @@ function lambdaBlock(
   const block = freshBlock(workspace, 'stroke_lambda');
   block.setFieldValue(param, 'PARAM');
   connect(block, 'BODY', body);
+  return block;
+}
+
+// An apply block: the function in its FUN input, called with
+// the value in its ARG input.
+function applyBlock(
+  workspace: WorkspaceSvg,
+  fun: BlockSvg,
+  arg: BlockSvg,
+): BlockSvg {
+  const block = freshBlock(workspace, 'stroke_apply');
+  connect(block, 'FUN', fun);
+  connect(block, 'ARG', arg);
+  return block;
+}
+
+// A map block: the function in its FUN input, used on every
+// item of the list in its LIST input.
+function mapBlock(
+  workspace: WorkspaceSvg,
+  fun: BlockSvg,
+  list: BlockSvg,
+): BlockSvg {
+  const block = freshBlock(workspace, 'stroke_map');
+  connect(block, 'FUN', fun);
+  connect(block, 'LIST', list);
   return block;
 }
 
@@ -404,6 +521,64 @@ async function main(): Promise<void> {
   );
 
   workspace.clear();
+  const applyAddBlock = freshBlock(workspace, 'stroke_add');
+  connect(applyAddBlock, 'A', varBlock(workspace, 'x'));
+  connect(applyAddBlock, 'B', numberBlock(workspace, 1));
+  applyBlock(
+    workspace,
+    lambdaBlock(workspace, 'x', applyAddBlock),
+    numberBlock(workspace, 41),
+  );
+  outcomes.push(
+    await expectConsole('(fun x → x + 1) called with 41', '= 42'),
+  );
+
+  workspace.clear();
+  const letApplyBlock = freshBlock(workspace, 'stroke_let');
+  letApplyBlock.setFieldValue('f', 'NAME');
+  const doubleBlock = freshBlock(workspace, 'stroke_multiply');
+  connect(doubleBlock, 'A', varBlock(workspace, 'x'));
+  connect(doubleBlock, 'B', numberBlock(workspace, 2));
+  connect(letApplyBlock, 'VALUE', lambdaBlock(workspace, 'x', doubleBlock));
+  connect(
+    letApplyBlock,
+    'BODY',
+    applyBlock(workspace, varBlock(workspace, 'f'), numberBlock(workspace, 21)),
+  );
+  outcomes.push(
+    await expectConsole(
+      'let f = fun x → x × 2 in call f with 21, the function called under its name',
+      '= 42',
+    ),
+  );
+
+  workspace.clear();
+  const mapDoubleBlock = freshBlock(workspace, 'stroke_multiply');
+  connect(mapDoubleBlock, 'A', varBlock(workspace, 'x'));
+  connect(mapDoubleBlock, 'B', numberBlock(workspace, 2));
+  mapBlock(
+    workspace,
+    lambdaBlock(workspace, 'x', mapDoubleBlock),
+    listBlock(workspace, [1, 2, 3]),
+  );
+  outcomes.push(
+    await expectConsole('map (fun x → x × 2) over [1, 2, 3]', '= [2, 4, 6]'),
+  );
+
+  workspace.clear();
+  const mapEmptyDoubleBlock = freshBlock(workspace, 'stroke_multiply');
+  connect(mapEmptyDoubleBlock, 'A', varBlock(workspace, 'x'));
+  connect(mapEmptyDoubleBlock, 'B', numberBlock(workspace, 2));
+  mapBlock(
+    workspace,
+    lambdaBlock(workspace, 'x', mapEmptyDoubleBlock),
+    listBlock(workspace, []),
+  );
+  outcomes.push(
+    await expectConsole('map (fun x → x × 2) over the empty list', '= []'),
+  );
+
+  workspace.clear();
   const ifTrueBlock = freshBlock(workspace, 'stroke_if');
   connect(ifTrueBlock, 'COND', boolBlock(workspace, 'TRUE'));
   connect(ifTrueBlock, 'THEN', numberBlock(workspace, 1));
@@ -500,6 +675,34 @@ async function main(): Promise<void> {
   if (callback === undefined) {
     throw new Error('The shell did not install window.strokeOnWorkspaceChanged.');
   }
+  // The apply block's function input only accepts a function,
+  // so the editor itself keeps a number out of it; the refusal
+  // for calling a number is exercised through the callback too,
+  // with a hand-written workspace the core must still refuse by
+  // name if one ever arrives.
+  callback(
+    JSON.stringify({
+      blocks: {
+        languageVersion: 0,
+        blocks: [
+          {
+            type: 'stroke_apply',
+            inputs: {
+              FUN: {block: {type: 'stroke_number', fields: {NUM: 5}}},
+              ARG: {block: {type: 'stroke_number', fields: {NUM: 41}}},
+            },
+          },
+        ],
+      },
+    }),
+  );
+  outcomes.push(
+    await expectConsole(
+      'a number called as a function (a named refusal)',
+      'Expected a KindFunction but found a KindNumber.',
+    ),
+  );
+
   callback(
     JSON.stringify({blocks: {languageVersion: 0, blocks: [{type: 'stroke_teleport'}]}}),
   );
@@ -507,6 +710,148 @@ async function main(): Promise<void> {
     await expectConsole(
       'unsupported block reported by name',
       'The block "stroke_teleport" is not part of Stroke yet.',
+    ),
+  );
+
+  // The narrow layout (docs/SPEC.md, "Homage boundary"): the same
+  // editor under a viewport at most 720px wide, driven through
+  // the fake matchMedia installed above. The stage strip and the
+  // sheet's look are the stylesheet's, which jsdom cannot judge;
+  // what it can judge is the behaviour the glue switches: the
+  // standing palette hides, the Blocks button the glue adds opens
+  // the palette as a sheet, the backdrop and a dragged-out block
+  // close it, and the program survives every switch because the
+  // workspace is never re-injected.
+  const blocksButton = (): HTMLElement | null =>
+    document.querySelector<HTMLElement>('#blocks-button');
+  const paletteBackdrop = (): HTMLElement | null =>
+    document.querySelector<HTMLElement>('#palette-backdrop');
+  const toolboxIsShown = (): boolean => {
+    const div = document.querySelector<HTMLElement>('.blocklyToolbox');
+    return div !== null && div.style.display !== 'none';
+  };
+  const flyoutIsShown = (): boolean =>
+    workspace.getFlyout()?.isVisible() === true;
+
+  outcomes.push(
+    checkNow(
+      'the glue adds the narrow layout furniture',
+      blocksButton() !== null && paletteBackdrop() !== null,
+      'a #blocks-button and a #palette-backdrop exist beside the workspace',
+    ),
+  );
+
+  // A program whose survival the switches below are checked
+  // against.
+  workspace.clear();
+  binaryBlock(workspace, 'stroke_add', 1, 2);
+  outcomes.push(await expectConsole('a program before the switches', '= 3'));
+
+  setNarrowViewport(true);
+  outcomes.push(
+    await expectCondition(
+      'a narrow viewport hides the standing palette',
+      'the toolbox and its flyout are hidden',
+      () => !toolboxIsShown() && !flyoutIsShown(),
+    ),
+  );
+  outcomes.push(
+    await expectConsole(
+      'the program survives entering the narrow layout',
+      '= 3',
+    ),
+  );
+  outcomes.push(
+    checkNow(
+      'the backdrop starts hidden with the sheet closed',
+      paletteBackdrop()?.hidden === true,
+      'the backdrop is hidden while the sheet is closed',
+    ),
+  );
+
+  blocksButton()?.click();
+  outcomes.push(
+    await expectCondition(
+      'the Blocks button opens the palette as a sheet',
+      'the toolbox and its flyout are shown over the workspace',
+      () => toolboxIsShown() && flyoutIsShown(),
+    ),
+  );
+  outcomes.push(
+    checkNow(
+      'the open sheet shows its backdrop and renames the button',
+      paletteBackdrop()?.hidden === false &&
+        blocksButton()?.textContent === 'Close' &&
+        blocksButton()?.getAttribute('aria-expanded') === 'true',
+      'the backdrop is shown, the button reads Close, aria-expanded is true',
+    ),
+  );
+
+  paletteBackdrop()?.click();
+  outcomes.push(
+    await expectCondition(
+      'tapping the backdrop closes the sheet',
+      'the toolbox and its flyout are hidden again',
+      () => !toolboxIsShown() && !flyoutIsShown(),
+    ),
+  );
+  outcomes.push(
+    checkNow(
+      'the closed sheet restores the button',
+      blocksButton()?.textContent === 'Blocks' &&
+        blocksButton()?.getAttribute('aria-expanded') === 'false',
+      'the button reads Blocks, aria-expanded is false',
+    ),
+  );
+
+  // A block dragged out of the sheet: assembled by API, as every
+  // program here is, and assembling it fires the same
+  // block-create event a drag out of the flyout fires - which is
+  // the signal the glue closes the sheet on. The workspace is
+  // cleared first so the new program stands alone; clearing
+  // fires deletions, not creations, so the sheet stays open for
+  // the drag itself.
+  blocksButton()?.click();
+  outcomes.push(
+    await expectCondition(
+      'the sheet reopens for the drag',
+      'the toolbox and its flyout are shown again',
+      () => toolboxIsShown() && flyoutIsShown(),
+    ),
+  );
+  workspace.clear();
+  binaryBlock(workspace, 'stroke_add', 4, 5);
+  outcomes.push(
+    await expectCondition(
+      'a block dragged out of the sheet closes it',
+      'the toolbox and its flyout are hidden after the block lands',
+      () => !toolboxIsShown() && !flyoutIsShown(),
+    ),
+  );
+  outcomes.push(
+    await expectConsole('the dragged-out program evaluates', '= 9'),
+  );
+
+  setNarrowViewport(false);
+  outcomes.push(
+    await expectCondition(
+      'widening restores the standing palette',
+      'the toolbox and its flyout are shown, palette standing',
+      () => toolboxIsShown() && flyoutIsShown(),
+    ),
+  );
+  outcomes.push(
+    await expectConsole(
+      'the program survives the switch back to wide',
+      '= 9',
+    ),
+  );
+  outcomes.push(
+    checkNow(
+      'the switches never re-injected the editor',
+      window.strokeWorkspace === workspace &&
+        workspace.getAllBlocks(false).length === 3,
+      'the workspace is the same object, still holding the program',
     ),
   );
 
