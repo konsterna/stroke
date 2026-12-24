@@ -11,6 +11,7 @@
 //
 // The glyphs, one per category, each a white mark on the colour:
 //   Values     "123" - a value is something you can name and count
+//   Pictures   a sun over hills - a drawing, the classic picture mark
 //   Arithmetic a plus sign, the first operation a learner meets
 //   Choice     a fork - one path in, two paths out
 //   Binding    an equals sign - a name standing for a value
@@ -44,6 +45,13 @@ function categoryGlyphSvg(name: string): string {
   switch (name) {
     case 'Values':
       return text('123', 8, 15);
+    case 'Pictures':
+      return (
+        open +
+        '<circle cx="8.6" cy="8.6" r="3" fill="#ffffff"/>' +
+        '<path d="M3.5 20.5 L9.5 13.5 L13.5 17.5 L16.5 14.5 L20.5 20.5 Z" fill="#ffffff"/>' +
+        close
+      );
     case 'Arithmetic':
       return text('+', 17, 17.5);
     case 'Choice':

@@ -38,6 +38,7 @@ import type { IToolbox, WorkspaceSvg } from 'blockly';
 // once, here, and never mutated. Its elements stay readonly.
 const blockDefinitions: JsonBlockDefinition[] = [
   ...valuesBlocks,
+  ...picturesBlocks,
   ...arithmeticBlocks,
   ...choiceBlocks,
   ...bindingBlocks,
@@ -51,6 +52,7 @@ const toolbox = {
   kind: 'categoryToolbox',
   contents: [
     valuesToolbox,
+    picturesToolbox,
     arithmeticToolbox,
     choiceToolbox,
     bindingToolbox,

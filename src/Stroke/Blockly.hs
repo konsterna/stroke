@@ -15,9 +15,10 @@
 -- text, boolean), the four arithmetic operations, comparisons,
 -- boolean logic and negation, @if@, @let@, references to bound
 -- names, list literals, a function mapped over a list, the items
--- of a list a predicate keeps, a list folded to one value, and
--- functions (lambda and application blocks), matching what the
--- evaluator supports -
+-- of a list a predicate keeps, a list folded to one value,
+-- functions (lambda and application blocks), and the picture
+-- blocks (shapes, the empty picture, Memo, overlay, colour, and
+-- the three transforms), matching what the evaluator supports -
 -- and names any other block type in an 'UnsupportedBlock' error
 -- rather than ignoring it. A
 -- lambda block's parameter name is read with the same
@@ -42,6 +43,7 @@ import qualified Data.Text as Text
 import qualified Data.Vector as Vector
 import Stroke.Ast (ArithOp (..), CompareOp (..), Expr (..), LogicOp (..))
 import Stroke.Name (Name (..))
+import Stroke.Picture (Colour (..))
 
 -- | Everything that can go wrong while reading a workspace, as
 -- data: one constructor per refusal, each carrying exactly what a
@@ -143,6 +145,34 @@ parseBlock value = case value of
       "stroke_map" -> mapping blockType block
       "stroke_filter" -> filtering blockType block
       "stroke_fold" -> folding blockType block
+      "stroke_circle" -> CircleExpr <$> inputExpr blockType block "RADIUS"
+      "stroke_rectangle" ->
+        RectangleExpr
+          <$> inputExpr blockType block "WIDTH"
+          <*> inputExpr blockType block "HEIGHT"
+      "stroke_blank" -> Right BlankExpr
+      "stroke_memo" -> Right MemoExpr
+      "stroke_overlay" ->
+        OverlayExpr
+          <$> inputExpr blockType block "FIRST"
+          <*> inputExpr blockType block "SECOND"
+      "stroke_colour" ->
+        ColourExpr
+          <$> colourField blockType block "COLOUR"
+          <*> inputExpr blockType block "PIC"
+      "stroke_move" ->
+        MoveExpr
+          <$> inputExpr blockType block "PIC"
+          <*> inputExpr blockType block "DX"
+          <*> inputExpr blockType block "DY"
+      "stroke_rotate" ->
+        RotateExpr
+          <$> inputExpr blockType block "PIC"
+          <*> inputExpr blockType block "DEGREES"
+      "stroke_scale" ->
+        ScaleExpr
+          <$> inputExpr blockType block "PIC"
+          <*> inputExpr blockType block "FACTOR"
       unsupported -> Left (UnsupportedBlock unsupported)
   _ -> Left (MalformedWorkspace "a block is not a JSON object")
 
@@ -355,6 +385,30 @@ logicOpField blockType block fieldName = do
   case field of
     String "AND" -> Right And
     String "OR" -> Right Or
+    _ -> Left (InvalidField blockType fieldName)
+
+-- | The colour of a colour block's dropdown field, read the
+-- same way as the other dropdowns: the definition pairs each
+-- palette name with the same name in capitals (@"RED"@ for red,
+-- @"TEAL"@ for teal), and the parser accepts exactly the
+-- palette of 'Stroke.Picture.Colour' - a name outside it, or a
+-- field that is not a string at all, is an invalid field, never
+-- a guess.
+colourField :: Text -> KeyMap.KeyMap Value -> Text -> Either BlocklyError Colour
+colourField blockType block fieldName = do
+  field <- fieldValue blockType block fieldName
+  case field of
+    String "RED" -> Right Red
+    String "ORANGE" -> Right Orange
+    String "YELLOW" -> Right Yellow
+    String "GREEN" -> Right Green
+    String "BLUE" -> Right Blue
+    String "PURPLE" -> Right Purple
+    String "PINK" -> Right Pink
+    String "BROWN" -> Right Brown
+    String "BLACK" -> Right Black
+    String "WHITE" -> Right White
+    String "TEAL" -> Right Teal
     _ -> Left (InvalidField blockType fieldName)
 
 -- | The binding name of a @let@ block: a text field that may not

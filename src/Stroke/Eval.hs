@@ -19,6 +19,7 @@ module Stroke.Eval
 
 import Stroke.Ast (ArithOp (..), CompareOp (..), Expr (..), LogicOp (..))
 import Stroke.Name (Name)
+import Stroke.Picture (Picture (..))
 import Stroke.Value
   ( Env
   , Value (..)
@@ -114,6 +115,35 @@ evalIn env expr = case expr of
     initialValue <- evalIn env initial
     elements <- evalList env list
     foldFromLeft stepValue initialValue elements
+  CircleExpr radius -> do
+    radiusValue <- evalNumber env radius
+    Right (VPicture (Circle radiusValue))
+  RectangleExpr width height -> do
+    widthValue <- evalNumber env width
+    heightValue <- evalNumber env height
+    Right (VPicture (Rectangle widthValue heightValue))
+  BlankExpr -> Right (VPicture EmptyPicture)
+  MemoExpr -> Right (VPicture MemoPicture)
+  OverlayExpr below above -> do
+    belowValue <- evalPicture env below
+    aboveValue <- evalPicture env above
+    Right (VPicture (Overlay belowValue aboveValue))
+  ColourExpr colour picture -> do
+    pictureValue <- evalPicture env picture
+    Right (VPicture (Coloured colour pictureValue))
+  MoveExpr picture dx dy -> do
+    pictureValue <- evalPicture env picture
+    dxValue <- evalNumber env dx
+    dyValue <- evalNumber env dy
+    Right (VPicture (Translated dxValue dyValue pictureValue))
+  RotateExpr picture degrees -> do
+    pictureValue <- evalPicture env picture
+    degreesValue <- evalNumber env degrees
+    Right (VPicture (Rotated degreesValue pictureValue))
+  ScaleExpr picture factor -> do
+    pictureValue <- evalPicture env picture
+    factorValue <- evalNumber env factor
+    Right (VPicture (Scaled factorValue pictureValue))
 
 -- | Evaluate an expression that must produce a boolean.
 evalBool :: Env -> Expr -> Either EvalError Bool
@@ -130,6 +160,14 @@ evalNumber env expr = do
   case value of
     VNumber n -> Right n
     other -> Left (TypeMismatch KindNumber (kindOf other))
+
+-- | Evaluate an expression that must produce a picture.
+evalPicture :: Env -> Expr -> Either EvalError Picture
+evalPicture env expr = do
+  value <- evalIn env expr
+  case value of
+    VPicture picture -> Right picture
+    other -> Left (TypeMismatch KindPicture (kindOf other))
 
 -- | Evaluate an expression that must produce a list, and return
 -- its elements.

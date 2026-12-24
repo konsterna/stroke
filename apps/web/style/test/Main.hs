@@ -5,7 +5,9 @@ import Stroke.Web.Classes
   ( buildStampClass
   , charactersClass
   , consoleClass
+  , memoClass
   , panesClass
+  , pictureClass
   , rightColumnClass
   , stageClass
   , toolbarClass
@@ -36,6 +38,9 @@ main = do
         , ("the toolbar wears the complementary ground", Text.isInfixOf "#add65c" shellCss)
         , ("the Blocks button is styled", Text.isInfixOf "#blocks-button" shellCss)
         , ("the palette backdrop is styled", Text.isInfixOf "#palette-backdrop" shellCss)
+        , ("picture class is the shared constant", pictureClass == "picture")
+        , ("memo class is the shared constant", memoClass == "memo")
+        , ("the picture canvas is styled", Text.isInfixOf ("." <> pictureClass) shellCss)
         , ("no Blockly selector is generated", not (Text.isInfixOf ".blockly" shellCss))
         ]
   case filter (not . snd) checks of

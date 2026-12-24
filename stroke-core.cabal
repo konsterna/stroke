@@ -24,6 +24,7 @@ library
     Stroke.Blockly
     Stroke.Eval
     Stroke.Name
+    Stroke.Picture
     Stroke.Value
   hs-source-dirs:   src
   default-language: GHC2021

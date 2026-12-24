@@ -82,6 +82,7 @@ import Stroke.Web.Classes
   , logoClass
   , panesClass
   , paletteBackdropId
+  , pictureClass
   , rightColumnClass
   , stageClass
   , strokeAppId
@@ -223,6 +224,21 @@ shellStylesheet = do
     width (px 120)
     height (px 90)
 
+  -- The picture canvas (ADR 0017): the SVG that draws the
+  -- program's picture value takes the stage space the portrait
+  -- and the console leave - the whole width, and whatever
+  -- height remains - where Memo's own portrait keeps the fixed
+  -- size the rule above gives every other stage SVG. The more
+  -- specific selector (the picture class on the element) is
+  -- what separates the two rules.
+  ( byOwnClass stageClass
+      `Selector.deep` (Elements.svg Selector.# byClass pictureClass)
+    )
+    ? do
+      Flex.flex 1 1 (pct 0)
+      width (pct 100)
+      Geometry.minHeight nil
+
   byOwnClass consoleClass ? do
     Flex.alignSelf Flex.stretch
     Geometry.marginTop auto
@@ -291,6 +307,18 @@ narrowStyles =
       width (px 60)
       height (px 45)
       Flex.flex 0 0 auto
+
+    -- In the strip the picture canvas shares the row with
+    -- Memo's portrait and the console: a flexible width at the
+    -- portrait's height.
+    ( byOwnClass stageClass
+        `Selector.deep` (Elements.svg Selector.# byClass pictureClass)
+      )
+      ? do
+        Flex.flex 1 1 (pct 0)
+        width auto
+        height (px 45)
+        Geometry.minWidth nil
 
     byOwnClass consoleClass ? do
       Geometry.marginTop nil

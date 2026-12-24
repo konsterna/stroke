@@ -28,6 +28,8 @@ module Stroke.Web.Classes
   , buildStampClass
   , rightColumnClass
   , stageClass
+  , pictureClass
+  , memoClass
   , consoleClass
   , charactersClass
   ) where
@@ -90,6 +92,18 @@ rightColumnClass = "right-column"
 -- | The class of the stage box.
 stageClass :: Text
 stageClass = "stage"
+
+-- | The class of the SVG that draws a picture value on the
+-- stage (ADR 0017): the stylesheet sizes it as the stage's
+-- canvas, apart from Memo's fixed portrait beside it.
+pictureClass :: Text
+pictureClass = "picture"
+
+-- | The class of the group that draws Memo inside a picture:
+-- his leaf of the drawing. A hook for readers and checks, not
+-- a styled class - the drawing is the artwork's own colours.
+memoClass :: Text
+memoClass = "memo"
 
 -- | The class of the console inside the stage.
 consoleClass :: Text

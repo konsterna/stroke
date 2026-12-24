@@ -110,6 +110,43 @@ function shadowBool(value: boolean): ShadowBool {
   return {shadow: {type: 'stroke_bool', fields: {BOOL: value ? 'TRUE' : 'FALSE'}}};
 }
 
+// A shadow circle block: a picture block pre-placed in a
+// picture input, holding a shadow number as its radius - so a
+// picture block dragged out of the toolbox already contains a
+// complete picture, the way an arithmetic block already
+// contains numbers.
+interface ShadowCircle {
+  readonly shadow: {
+    readonly type: 'stroke_circle';
+    readonly inputs: {readonly RADIUS: ShadowNumber};
+  };
+}
+
+function shadowCircle(radius: number): ShadowCircle {
+  return {shadow: {type: 'stroke_circle', inputs: {RADIUS: shadowNumber(radius)}}};
+}
+
+// A shadow rectangle block, the circle's sibling: width and
+// height held by shadow numbers.
+interface ShadowRectangle {
+  readonly shadow: {
+    readonly type: 'stroke_rectangle';
+    readonly inputs: {
+      readonly WIDTH: ShadowNumber;
+      readonly HEIGHT: ShadowNumber;
+    };
+  };
+}
+
+function shadowRectangle(width: number, height: number): ShadowRectangle {
+  return {
+    shadow: {
+      type: 'stroke_rectangle',
+      inputs: {WIDTH: shadowNumber(width), HEIGHT: shadowNumber(height)},
+    },
+  };
+}
+
 interface ToolboxBlockEntry {
   readonly kind: 'block';
   readonly type: string;
@@ -120,7 +157,13 @@ interface ToolboxBlockEntry {
   readonly extraState?: {readonly itemCount: number};
   // Shadow blocks pre-placed in the block's inputs, keyed by
   // input name; absent when the block arrives with empty inputs.
-  readonly inputs?: {readonly [inputName: string]: ShadowNumber | ShadowBool};
+  readonly inputs?: {
+    readonly [inputName: string]:
+      | ShadowNumber
+      | ShadowBool
+      | ShadowCircle
+      | ShadowRectangle;
+  };
 }
 
 interface ToolboxCategory {
