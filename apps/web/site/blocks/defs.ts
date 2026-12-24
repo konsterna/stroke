@@ -62,6 +62,8 @@ interface JsonBlockDefinition {
   readonly args1?: readonly BlockArgument[];
   readonly message2?: string;
   readonly args2?: readonly BlockArgument[];
+  readonly message3?: string;
+  readonly args3?: readonly BlockArgument[];
   // Whether value inputs render on one line; the arithmetic
   // blocks set it, the rest leave it absent.
   readonly inputsInline?: boolean;

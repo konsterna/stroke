@@ -220,7 +220,7 @@ own wears Scratch's container silhouette - a header row, the
 part on its own row inside, and a closing row - with an
 expression inside instead of statements, so the homage reads
 at a glance while no loop and no assignment exists anywhere in
-it (ADR 0015; so far the lambda). The accent color inverts the
+it (ADR 0015; so far the lambda, let, and call). The accent color inverts the
 Scratch Cat's orange to its complement, teal, which is Memo's
 color. Category colors echo Scratch's mapping at a shifted hue, and
 categories are semantic: Values, Pictures, Sound, Functions, Lists,

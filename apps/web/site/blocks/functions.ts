@@ -34,13 +34,22 @@
 // type, field, and input names are the pill's, so saved
 // programs and the core parser are untouched.
 //
-// The apply block's label is "call … with …": calling is the
-// plain word for using a function, and "with" names the value
-// it is used on. Its output carries no check - the answer's
-// kind is the function's body's kind, which only the function
-// knows. Its function input accepts only a function; anything
-// else the editor lets through anyway is the evaluator's
-// refusal to name, not the editor's.
+// The apply block wears the sandwich too (ADR 0015), split so
+// the reading "call <function> with <value>" survives the
+// rows: a header row carrying just "call"; the function on
+// its own row inside the block - it can be a whole lambda,
+// itself a container, and a container inside a one-line pill
+// was the widest shape the editor made; the argument row,
+// led by "with", with the value beside it; and an empty
+// closing row. Calling is the plain word for using a
+// function, and "with" names the value it is used on. The
+// output carries no check - the answer's kind is the
+// function's body's kind, which only the function knows. The
+// function input accepts only a function; anything else the
+// editor lets through anyway is the evaluator's refusal to
+// name, not the editor's. Only the rows changed; the block's
+// type and input names are the pill's, so saved programs and
+// the core parser are untouched.
 
 const functionsBlocks: readonly JsonBlockDefinition[] = [
   {
@@ -60,12 +69,17 @@ const functionsBlocks: readonly JsonBlockDefinition[] = [
   },
   {
     type: 'stroke_apply',
-    message0: 'call %1 with %2',
-    args0: [
-      {type: 'input_value', name: 'FUN', check: 'Function'},
-      {type: 'input_value', name: 'ARG'},
-    ],
-    inputsInline: true,
+    message0: 'call',
+    args0: [],
+    message1: '%1',
+    args1: [{type: 'input_value', name: 'FUN', check: 'Function'}],
+    message2: 'with %1',
+    args2: [{type: 'input_value', name: 'ARG'}],
+    // The closing row: no fields, no input - just a band of
+    // the block's own colour under the argument, the bottom
+    // arm of the container (ADR 0015).
+    message3: '',
+    args3: [],
     output: null,
     colour: 175,
     tooltip: 'Call a function with a value: the answer is what the function gives for that value.',

@@ -1,8 +1,9 @@
 # ADR 0015: Container-shaped ("sandwich") blocks for expressions, starting with the lambda
 
-Status: accepted, 2026-12-24. Scope: a prototype on
-`stroke_lambda`; extending the shape to further blocks is a
-later decision, taken per block.
+Status: accepted, 2026-12-24. Scope: `stroke_lambda` first,
+as a prototype; then, on the maintainer's approval of the
+deployed lambda, `stroke_let` and `stroke_apply`. Extending
+the shape to any further block is still a per-block decision.
 
 ## Context
 
@@ -45,6 +46,23 @@ just a value inside.
   row layout alone - the lightest supported route. A drawn
   left spine or bracket was considered and not needed for the
   prototype to read as a container.
+- **The rollout: `let` and `call` wear it too.** Each split
+  keeps the block's reading across its rows. The let's: a
+  header row, `let <name> =`, holding the name field; the
+  VALUE input on its own row inside - the value is the part
+  worth reading on its own, and it can be a whole lambda; a
+  body row led by `in`, with the BODY input beside it; and
+  the closing row. The apply's: a header row carrying just
+  `call`; the FUN input on its own row inside - a container
+  nested in a one-line pill was the widest shape the editor
+  made; an argument row led by `with`, with the ARG input
+  beside it; and the closing row. Same types, fields, input
+  names, output checks, and colour as the pills, so saved
+  programs and the core parser are untouched again - the 47
+  harness checks pass unmodified, and the core suite stays
+  at 95 examples. The one supporting change: the definition
+  type in `defs.ts` grew `message3`/`args3`, because these
+  blocks need a fourth row where the lambda needed three.
 
 ## Evidence
 
@@ -72,6 +90,22 @@ the full width of everything inside it. An empty lambda
 dragged from the toolbox is 127.1 × 80 and shows its socket as
 a visible empty mouth under the header, waiting for a body.
 
+The same two examples re-measured after the rollout, whole
+program only, across the three eras:
+
+| Example | Pill | Lambda sandwich | Lambda, let, and call sandwich |
+| --- | --- | --- | --- |
+| A: the whole `let` | 450.6 × 128 | 402.3 × 168 | 327.3 × 296 |
+| B: the whole outer lambda | 489 × 72 | 392.3 × 152 | 302.9 × 240 |
+
+Widths fall by about another fifth in both examples. The
+lambda parts measure identically in the two sandwich eras
+(269.6 × 104 in A; the inner lambda 187.6 × 96 in B), as
+they must: only the containers around them changed. Height
+is the other side of the exchange, and with all three
+containers it is no longer small: example A's program stands
+296 tall against the pill's 128.
+
 ## The honest limit
 
 Blockly's connection model has no true C-notch for a value:
@@ -81,11 +115,34 @@ produces is a container *region*, not a notch - the block's
 left edge stays the smooth curve of a value pill, the closing
 row is a thin band rather than Scratch's chunky bottom arm,
 and a sandwich nested inside a wide pill (the apply in
-example B) still inherits that pill's width. Within those
-limits the reading is the intended one: a header, a drop down
-into the body held inside, and a band closing it - the loop
-blocks' posture, holding an expression. Whether the remaining
-distance matters is a judgment for the maintainer's eye on the
-deployed page, and the rollout to `let` and `call` - the other
-blocks named when the direction was set - waits for that
-judgment.
+example B) still inherits that pill's width - the rollout
+retired that case for `call`, the widest offender. Within
+those limits the reading is the intended one: a header, a
+drop down into the body held inside, and a band closing it -
+the loop blocks' posture, holding an expression. The
+maintainer's eye on the deployed lambda approved the shape,
+and the rollout to `let` and `call` followed.
+
+The rollout adds limits of its own, recorded as plainly:
+
+- **A call with small contents reads hollow.** The container
+  is sized by its widest row, so a one-letter function and a
+  two-digit number leave most of their rows empty inside it,
+  where the pill hugged them. Example A shows it: the `call`
+  holding `f` and `21` is mostly empty teal. The shape pays
+  off exactly when the function is a container itself, as in
+  example B, and costs room when it is not.
+- **The let's `in` floats at its body's mid-height.** The
+  word leads the body row, and the row is as tall as the
+  body, so with a sandwiched body the label sits vertically
+  centered beside it instead of at its top, where text `in`
+  would lead. It stays unambiguous - no other reading is
+  available - but it is the one label that does not sit on a
+  header row of its own block.
+- **Height is the price, and it compounds.** Each container
+  adds its header and closing rows, so a program using all
+  three more than doubles the pill's height (example A: 296
+  against 128). Deep programs scroll down instead of right.
+  That is the intended exchange - downward is how Scratch
+  programs grow, and how text code grows - and its size is
+  recorded here rather than discovered later.
