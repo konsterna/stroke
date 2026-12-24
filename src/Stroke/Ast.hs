@@ -23,6 +23,7 @@ module Stroke.Ast
 
 import Data.Text (Text)
 import Stroke.Name (Name)
+import Stroke.Picture (Colour)
 
 -- | Binary arithmetic operators. Division is by zero-checked at
 -- evaluation time; see 'Stroke.Eval.EvalError'.
@@ -103,4 +104,34 @@ data Expr
     -- a curried two-argument step function, from the left:
     -- @step (step initial first) second ...@.
     FoldExpr Expr Expr Expr
+  | -- | A filled circle of the given radius: a picture.
+    CircleExpr Expr
+  | -- | A filled rectangle of the given width and height: a
+    -- picture.
+    RectangleExpr Expr Expr
+  | -- | The empty picture: nothing drawn. The identity of
+    -- overlay, and the picture every composition can start
+    -- from.
+    BlankExpr
+  | -- | Memo, as a picture: the mascot is a value like any
+    -- shape, so he can be coloured, moved, and overlaid.
+    MemoExpr
+  | -- | @OverlayExpr below above@: two pictures drawn one over
+    -- the other, the second on top of the first. Overlay is the
+    -- picture monoid's operation (see 'Stroke.Picture.Picture').
+    OverlayExpr Expr Expr
+  | -- | A picture painted in a named colour. The colour is a
+    -- palette value carried by the node itself, not an
+    -- expression: the palette is a fixed part of the language,
+    -- like the arithmetic operators.
+    ColourExpr Colour Expr
+  | -- | @MoveExpr picture dx dy@: a picture moved right by
+    -- @dx@ and up by @dy@ (the mathematics convention; the
+    -- renderer flips the screen axis at the boundary).
+    MoveExpr Expr Expr Expr
+  | -- | A picture turned counter-clockwise by the given number
+    -- of degrees.
+    RotateExpr Expr Expr
+  | -- | A picture scaled by the given factor.
+    ScaleExpr Expr Expr
   deriving (Eq, Show)

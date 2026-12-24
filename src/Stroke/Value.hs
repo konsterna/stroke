@@ -21,6 +21,7 @@ import qualified Data.Map.Strict as Map
 import Data.Text (Text)
 import Stroke.Ast (Expr)
 import Stroke.Name (Name)
+import Stroke.Picture (Picture)
 
 -- | An evaluation environment: an immutable mapping from names to
 -- values. Extending an environment returns a new one; nothing is
@@ -48,6 +49,7 @@ data Value
   | VText Text
   | VBool Bool
   | VList [Value]
+  | VPicture Picture
   | VClosure Name Expr Env
   deriving (Eq, Show)
 
@@ -58,6 +60,7 @@ data ValueKind
   | KindText
   | KindBool
   | KindList
+  | KindPicture
   | KindFunction
   deriving (Eq, Show)
 
@@ -68,4 +71,5 @@ kindOf value = case value of
   VText _ -> KindText
   VBool _ -> KindBool
   VList _ -> KindList
+  VPicture _ -> KindPicture
   VClosure {} -> KindFunction

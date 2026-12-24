@@ -13,6 +13,16 @@ import Stroke.Ast (ArithOp (..), CompareOp (..), Expr (..), LogicOp (..))
 import Stroke.Blockly (BlocklyError (..), parseWorkspaceJson)
 import Stroke.Eval (EvalError (..), eval, evalIn)
 import Stroke.Name (Name (..))
+import Stroke.Picture
+  ( Colour (..)
+  , Leaf (..)
+  , LeafShape (..)
+  , Picture (..)
+  , Transform (..)
+  , colourHex
+  , defaultColour
+  , flattenPicture
+  )
 import Stroke.Value (Value (..), ValueKind (..), emptyEnv, extendEnv)
 import Test.Hspec (Spec, describe, hspec, it, shouldBe)
 import Test.QuickCheck (forAll, getPositive, (==>))
@@ -63,6 +73,48 @@ genRational = do
   n <- QC.arbitrary
   d <- getPositive <$> QC.arbitrary
   pure (n % d)
+
+-- Pictures --------------------------------------------------------------------
+
+-- | A small exact rational for picture geometry: whole and half
+-- units in a modest range, so generated pictures stay readable
+-- when a property fails.
+genSmallRational :: QC.Gen Rational
+genSmallRational = QC.elements [fromInteger n / 2 | n <- [-6 .. 10]]
+
+genColour :: QC.Gen Colour
+genColour =
+  QC.elements
+    [Red, Orange, Yellow, Green, Blue, Purple, Pink, Brown, Black, White, Teal]
+
+-- | One drawn thing, with no composition around it.
+genLeafPicture :: QC.Gen Picture
+genLeafPicture =
+  QC.oneof
+    [ pure EmptyPicture
+    , Circle <$> genSmallRational
+    , Rectangle <$> genSmallRational <*> genSmallRational
+    , pure MemoPicture
+    ]
+
+-- | Pictures of bounded depth: leaves, overlays of smaller
+-- pictures, and one wrapper (a colour or a transform) around a
+-- smaller picture.
+genPicture :: QC.Gen Picture
+genPicture = QC.sized go
+  where
+    go size
+      | size <= 1 = genLeafPicture
+      | otherwise =
+          let smaller = go (size `div` 2)
+           in QC.oneof
+                [ genLeafPicture
+                , Overlay <$> smaller <*> smaller
+                , Coloured <$> genColour <*> smaller
+                , Translated <$> genSmallRational <*> genSmallRational <*> smaller
+                , Rotated <$> genSmallRational <*> smaller
+                , Scaled <$> genSmallRational <*> smaller
+                ]
 
 -- Unit tests ------------------------------------------------------------------
 
@@ -204,6 +256,95 @@ spec = do
     it "propagates an error from inside a mapped function" $
       eval (MapExpr (Lambda (Name "x") (Arith Divide (Var (Name "x")) (num 0))) (listOf [1]))
         `shouldBe` Left DivisionByZero
+
+  describe "pictures" $ do
+    it "evaluates a circle to a picture value" $
+      eval (CircleExpr (num 50)) `shouldBe` Right (VPicture (Circle 50))
+    it "evaluates a rectangle to a picture value" $
+      eval (RectangleExpr (num 80) (num 50))
+        `shouldBe` Right (VPicture (Rectangle 80 50))
+    it "evaluates the blank block to the empty picture" $
+      eval BlankExpr `shouldBe` Right (VPicture EmptyPicture)
+    it "evaluates the memo block to Memo's picture" $
+      eval MemoExpr `shouldBe` Right (VPicture MemoPicture)
+    it "overlays two pictures, the second on top of the first" $
+      eval (OverlayExpr (CircleExpr (num 50)) (RectangleExpr (num 80) (num 50)))
+        `shouldBe` Right (VPicture (Overlay (Circle 50) (Rectangle 80 50)))
+    it "colours a picture" $
+      eval (ColourExpr Red (CircleExpr (num 50)))
+        `shouldBe` Right (VPicture (Coloured Red (Circle 50)))
+    it "moves a picture by the two numbers it is given" $
+      eval (MoveExpr (CircleExpr (num 50)) (num 20) (num 30))
+        `shouldBe` Right (VPicture (Translated 20 30 (Circle 50)))
+    it "turns a picture by the degrees it is given" $
+      eval (RotateExpr (CircleExpr (num 50)) (num 45))
+        `shouldBe` Right (VPicture (Rotated 45 (Circle 50)))
+    it "scales a picture by the factor it is given" $
+      eval (ScaleExpr (CircleExpr (num 50)) (num 2))
+        `shouldBe` Right (VPicture (Scaled 2 (Circle 50)))
+    it "rejects a circle whose radius is not a number" $
+      eval (CircleExpr (TextLit "big"))
+        `shouldBe` Left (TypeMismatch KindNumber KindText)
+    it "rejects overlaying a number" $
+      eval (OverlayExpr (num 1) (CircleExpr (num 50)))
+        `shouldBe` Left (TypeMismatch KindPicture KindNumber)
+    it "rejects overlaying onto a number" $
+      eval (OverlayExpr (CircleExpr (num 50)) (num 1))
+        `shouldBe` Left (TypeMismatch KindPicture KindNumber)
+    it "rejects colouring a number" $
+      eval (ColourExpr Blue (num 3))
+        `shouldBe` Left (TypeMismatch KindPicture KindNumber)
+    it "rejects moving a picture by a text" $
+      eval (MoveExpr (CircleExpr (num 50)) (TextLit "left") (num 0))
+        `shouldBe` Left (TypeMismatch KindNumber KindText)
+    it "compares two pictures that draw the same thing as equal" $
+      eval
+        ( Compare
+            EqualTo
+            ( OverlayExpr
+                (OverlayExpr (CircleExpr (num 1)) (CircleExpr (num 2)))
+                (CircleExpr (num 3))
+            )
+            ( OverlayExpr
+                (CircleExpr (num 1))
+                (OverlayExpr (CircleExpr (num 2)) (CircleExpr (num 3)))
+            )
+        )
+        `shouldBe` Right (VBool True)
+    it "compares two pictures that draw different things as unequal" $
+      eval (Compare EqualTo (CircleExpr (num 1)) (CircleExpr (num 2)))
+        `shouldBe` Right (VBool False)
+
+  describe "picture drawings (flattening)" $ do
+    it "flattens an overlay into its leaves, in drawing order" $
+      flattenPicture (Circle 1 <> Rectangle 2 3 <> MemoPicture)
+        `shouldBe` [ Leaf (LeafCircle 1) Nothing []
+                   , Leaf (LeafRectangle 2 3) Nothing []
+                   , Leaf LeafMemo Nothing []
+                   ]
+    it "flattens the empty picture to no leaves" $
+      flattenPicture EmptyPicture `shouldBe` []
+    it "an outer colour reaches the leaves that have none of their own" $
+      flattenPicture (Coloured Red (Circle 1 <> Coloured Blue (Circle 2)))
+        `shouldBe` [ Leaf (LeafCircle 1) (Just Red) []
+                   , Leaf (LeafCircle 2) (Just Blue) []
+                   ]
+    it "transforms gather on the leaves they wrap, outermost first" $
+      flattenPicture (Translated 3 4 (Rotated 90 (Circle 1)))
+        `shouldBe` [Leaf (LeafCircle 1) Nothing [MoveBy 3 4, TurnBy 90]]
+    it "a transform around an overlay reaches every leaf inside it" $
+      flattenPicture (Scaled 2 (Circle 1 <> Rectangle 2 3))
+        `shouldBe` [ Leaf (LeafCircle 1) Nothing [ScaleBy 2]
+                   , Leaf (LeafRectangle 2 3) Nothing [ScaleBy 2]
+                   ]
+
+  describe "the named colours" $ do
+    it "every colour has a rendering hex" $ do
+      colourHex Red `shouldBe` "#E74C3C"
+      colourHex Blue `shouldBe` "#3498DB"
+      colourHex Teal `shouldBe` "#2AA198"
+    it "the default colour is Memo's teal" $
+      defaultColour `shouldBe` Teal
 
   describe "Blockly workspace parsing" $ do
     -- The JSON in these examples is the shape Blockly's own
@@ -427,6 +568,77 @@ spec = do
       parseWorkspaceJson
         "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_list\",\"extraState\":{\"itemCount\":1},\"inputs\":{\"ITEM0\":{\"shadow\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":7}}}}}]}}"
         `shouldBe` Right (ListLit [num 7])
+    it "parses a circle block into a circle expression" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_circle\",\"inputs\":{\"RADIUS\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":50}}}}}]}}"
+        `shouldBe` Right (CircleExpr (num 50))
+    it "accepts a shadow number as a circle's radius" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_circle\",\"inputs\":{\"RADIUS\":{\"shadow\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":50}}}}}]}}"
+        `shouldBe` Right (CircleExpr (num 50))
+    it "reports a missing radius of a circle block by name" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_circle\"}]}}"
+        `shouldBe` Left (MissingInput "stroke_circle" "RADIUS")
+    it "parses a rectangle block into a rectangle expression" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_rectangle\",\"inputs\":{\"WIDTH\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":80}}},\"HEIGHT\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":50}}}}}]}}"
+        `shouldBe` Right (RectangleExpr (num 80) (num 50))
+    it "reports a missing height of a rectangle block by name" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_rectangle\",\"inputs\":{\"WIDTH\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":80}}}}}]}}"
+        `shouldBe` Left (MissingInput "stroke_rectangle" "HEIGHT")
+    it "parses a blank block into the empty picture" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_blank\"}]}}"
+        `shouldBe` Right BlankExpr
+    it "parses a memo block into Memo's picture" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_memo\"}]}}"
+        `shouldBe` Right MemoExpr
+    it "parses an overlay block, first picture below, second on top" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_overlay\",\"inputs\":{\"FIRST\":{\"block\":{\"type\":\"stroke_circle\",\"inputs\":{\"RADIUS\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":50}}}}}},\"SECOND\":{\"block\":{\"type\":\"stroke_rectangle\",\"inputs\":{\"WIDTH\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":80}}},\"HEIGHT\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":50}}}}}}}}]}}"
+        `shouldBe` Right (OverlayExpr (CircleExpr (num 50)) (RectangleExpr (num 80) (num 50)))
+    it "reports a missing second picture of an overlay block by name" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_overlay\",\"inputs\":{\"FIRST\":{\"block\":{\"type\":\"stroke_blank\"}}}}]}}"
+        `shouldBe` Left (MissingInput "stroke_overlay" "SECOND")
+    it "parses a colour block for a colour of the palette" $ do
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_colour\",\"fields\":{\"COLOUR\":\"RED\"},\"inputs\":{\"PIC\":{\"block\":{\"type\":\"stroke_circle\",\"inputs\":{\"RADIUS\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":50}}}}}}}}]}}"
+        `shouldBe` Right (ColourExpr Red (CircleExpr (num 50)))
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_colour\",\"fields\":{\"COLOUR\":\"TEAL\"},\"inputs\":{\"PIC\":{\"block\":{\"type\":\"stroke_blank\"}}}}]}}"
+        `shouldBe` Right (ColourExpr Teal BlankExpr)
+    it "reports a colour outside the palette as an invalid field" $ do
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_colour\",\"fields\":{\"COLOUR\":\"BEIGE\"},\"inputs\":{\"PIC\":{\"block\":{\"type\":\"stroke_blank\"}}}}]}}"
+        `shouldBe` Left (InvalidField "stroke_colour" "COLOUR")
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_colour\",\"fields\":{\"COLOUR\":3},\"inputs\":{\"PIC\":{\"block\":{\"type\":\"stroke_blank\"}}}}]}}"
+        `shouldBe` Left (InvalidField "stroke_colour" "COLOUR")
+    it "parses a move block into a translation" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_move\",\"inputs\":{\"PIC\":{\"block\":{\"type\":\"stroke_circle\",\"inputs\":{\"RADIUS\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":50}}}}}},\"DX\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":20}}},\"DY\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":30}}}}}]}}"
+        `shouldBe` Right (MoveExpr (CircleExpr (num 50)) (num 20) (num 30))
+    it "reports a missing sideways move of a move block by name" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_move\",\"inputs\":{\"PIC\":{\"block\":{\"type\":\"stroke_blank\"}},\"DY\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":30}}}}}]}}"
+        `shouldBe` Left (MissingInput "stroke_move" "DX")
+    it "parses a rotate block into a turning" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_rotate\",\"inputs\":{\"PIC\":{\"block\":{\"type\":\"stroke_rectangle\",\"inputs\":{\"WIDTH\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":80}}},\"HEIGHT\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":50}}}}}},\"DEGREES\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":45}}}}}]}}"
+        `shouldBe` Right (RotateExpr (RectangleExpr (num 80) (num 50)) (num 45))
+    it "parses a scale block into a scaling" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_scale\",\"inputs\":{\"PIC\":{\"block\":{\"type\":\"stroke_circle\",\"inputs\":{\"RADIUS\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":50}}}}}},\"FACTOR\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":2}}}}}]}}"
+        `shouldBe` Right (ScaleExpr (CircleExpr (num 50)) (num 2))
+    it "evaluates a parsed picture workspace end to end" $
+      case parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_overlay\",\"inputs\":{\"FIRST\":{\"block\":{\"type\":\"stroke_circle\",\"inputs\":{\"RADIUS\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":50}}}}}},\"SECOND\":{\"block\":{\"type\":\"stroke_blank\"}}}}]}}" of
+        Left parseError -> fail (show parseError)
+        Right expr -> eval expr `shouldBe` Right (VPicture (Overlay (Circle 50) EmptyPicture))
     it "evaluates a parsed workspace end to end" $
       case parseWorkspaceJson
         "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_add\",\"inputs\":{\"A\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":2}}},\"B\":{\"block\":{\"type\":\"stroke_multiply\",\"inputs\":{\"A\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":3}}},\"B\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":4}}}}}}}}]}}" of
@@ -515,6 +727,21 @@ spec = do
       \(xs :: [Integer]) ->
         let expr = FoldExpr addFn (num 1) (listOf xs)
          in eval expr == eval expr
+    prop "the empty picture is a left identity for overlay" $
+      forAll genPicture $ \picture ->
+        EmptyPicture <> picture == picture
+    prop "the empty picture is a right identity for overlay" $
+      forAll genPicture $ \picture ->
+        picture <> EmptyPicture == picture
+    prop "overlay is associative" $
+      forAll genPicture $ \a ->
+        forAll genPicture $ \b ->
+          forAll genPicture $ \c ->
+            (a <> b) <> c == a <> (b <> c)
+    prop "flattening an overlay appends the drawings, in order" $
+      forAll genPicture $ \a ->
+        forAll genPicture $ \b ->
+          flattenPicture (a <> b) == flattenPicture a ++ flattenPicture b
     prop "division by a non-zero rational is exact" $
       forAll genRational $ \a ->
         forAll genRational $ \b ->
