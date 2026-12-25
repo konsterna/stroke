@@ -6,6 +6,14 @@
 -- the laws that use them.
 module Stroke.LawsSpec (spec) where
 
+-- The identity properties below state the monoid laws in their
+-- literal form (mempty <> sound, sound <> mempty) on purpose: a
+-- law suite is a readable specification, and rewriting the laws
+-- to dodge the linter would hide what they claim. HLint's two
+-- monoid-law hints are therefore ignored for this file only.
+{-# HLINT ignore "Monoid law, left identity" #-}
+{-# HLINT ignore "Monoid law, right identity" #-}
+
 import Data.Ratio ((%))
 import Stroke.Ast (ArithOp (..), Expr (..))
 import Stroke.Eval (eval, evalIn)
