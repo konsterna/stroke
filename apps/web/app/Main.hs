@@ -39,15 +39,17 @@ import Miso
   , View
   , component
   , defaultEvents
+  , io_
   , ms
   , startApp
   , subs
   , text
   )
-import Miso.DSL (JSVal, fromJSVal)
+import Miso.DSL (JSVal, fromJSVal, toJSVal)
 import Miso.FFI (syncCallback1)
 import Miso.Property (textProp)
 import qualified Miso.Html as H
+import Miso.Html.Event (onClick)
 import Miso.Html.Property (alt_, class_, id_, src_)
 import Miso.Lens (this, (.=))
 import qualified Miso.Svg as S
@@ -63,6 +65,7 @@ import Stroke.Web.Classes
   , memoClass
   , panesClass
   , pictureClass
+  , playSoundClass
   , rightColumnClass
   , stageClass
   , strokeAppId
@@ -79,18 +82,27 @@ import Stroke.Picture
   , lineStrokeWidth
   , textFontSize
   )
+import Stroke.Sound
+  ( NoteEvent (..)
+  , Performance (..)
+  , Sound
+  , flattenSound
+  , soundLength
+  )
 import Stroke.Value (Value (..))
 
 -- | What the stage is showing, as data: a learner either has
 -- no complete program yet, is looking at a value in the
 -- console, is looking at a picture on the stage (the console
--- names it, like any value), or is looking at the reason the
--- program was refused. Four different situations, four
--- constructors - never a flag.
+-- names it, like any value), is looking at a sound (the
+-- console names it, and the stage offers its Play control),
+-- or is looking at the reason the program was refused. Five
+-- different situations, five constructors - never a flag.
 data Display
   = WaitingForProgram
   | ShowingValue Text
   | ShowingPicture Picture
+  | ShowingSound Sound
   | ShowingError Text
   deriving (Eq, Show)
 
@@ -102,10 +114,13 @@ newtype Model = Model
   }
   deriving (Eq, Show)
 
--- | Everything that can happen in the shell, as data. The editor
--- reports a changed workspace; nothing else can happen yet.
+-- | Everything that can happen in the shell, as data. The
+-- editor reports a changed workspace, and the learner can
+-- press the stage's Play control to hear the sound on offer;
+-- nothing else can happen yet.
 data Action
   = WorkspaceChanged Text
+  | PlaySound Sound
   deriving (Eq, Show)
 
 -- | The entry point. Starting the app is the one effectful act;
@@ -134,11 +149,15 @@ initialModel = Model {display = WaitingForProgram}
 
 -- | The update function. A workspace report is run through the
 -- core - parse, then evaluate - and the outcome, value or refusal,
--- becomes what the console shows.
+-- becomes what the console shows. A press of Play hands the
+-- sound's performance to the glue's audio layer: the model does
+-- not change, because playing a value is the shell rendering it,
+-- not a state the program has (ADR 0020).
 updateModel :: Action -> Effect context props Model Action
 updateModel action = case action of
   WorkspaceChanged workspaceJson ->
     this .= Model {display = runWorkspace workspaceJson}
+  PlaySound sound -> io_ (playSound sound)
 
 -- | The whole end-to-end path of the shell, as a pure function:
 -- workspace JSON in, console display out. Keeping it pure (and
@@ -152,6 +171,7 @@ runWorkspace workspaceJson =
       Left evalError -> ShowingError (describeEvalError evalError)
       Right value -> case value of
         VPicture picture -> ShowingPicture picture
+        VSound sound -> ShowingSound sound
         _ -> ShowingValue (formatValue value)
 
 -- | A value, written the way a learner should read it: exact
@@ -160,15 +180,13 @@ runWorkspace workspaceJson =
 -- printed as its innards. A named color is shown by its name,
 -- the word the learner picked; a mixed color has no name, so
 -- it is shown as the hex it resolves to - the one canonical
--- rendering the core keeps for every color.
+-- rendering the core keeps for every color. A sound is named
+-- by the one fact a learner can check without hearing it: how
+-- long it lasts, in beats - @<sound: 8 beats>@, with the
+-- singular for a sound of exactly one beat.
 formatValue :: Value -> Text
 formatValue value = case value of
-  VNumber number
-    | denominator number == 1 -> Text.pack (show (numerator number))
-    | otherwise ->
-        Text.pack (show (numerator number))
-          <> "/"
-          <> Text.pack (show (denominator number))
+  VNumber number -> formatNumber number
   VText textValue -> textValue
   VBool bool -> if bool then "true" else "false"
   VList elements ->
@@ -177,7 +195,30 @@ formatValue value = case value of
   VColor color -> case color of
     Rgb {} -> colorHex color
     _ -> Text.pack (show color)
+  VSound sound ->
+    "<sound: "
+      <> formatNumber (soundLength sound)
+      <> " "
+      <> beatsWord (soundLength sound)
+      <> ">"
   VClosure {} -> "<function>"
+
+-- | A number, written exactly: whole numbers stay whole, and
+-- anything else is its numerator over its denominator - the
+-- console never prints a decimal approximation of a value.
+formatNumber :: Rational -> Text
+formatNumber number
+  | denominator number == 1 = Text.pack (show (numerator number))
+  | otherwise =
+      Text.pack (show (numerator number))
+        <> "/"
+        <> Text.pack (show (denominator number))
+
+-- | The word for a span of beats: the singular for exactly
+-- one, the plural otherwise - zero beats of silence is
+-- plural, as in English generally.
+beatsWord :: Rational -> Text
+beatsWord total = if total == 1 then "beat" else "beats"
 
 -- | A parse refusal, written for a learner: what was wrong, named
 -- in the same words the editor uses.
@@ -245,8 +286,9 @@ viewModel stamp model =
             [ H.div_
                 [class_ (ms stageClass)]
                 ( stagePictureViews (display model)
-                    ++ [ memoSvg
-                       , H.div_
+                    ++ [memoSvg]
+                    ++ stageSoundViews (display model)
+                    ++ [ H.div_
                            [id_ (ms consoleId), class_ (ms consoleClass)]
                            [text (ms (displayText (display model)))]
                        ]
@@ -261,12 +303,15 @@ viewModel stamp model =
 -- | The console's text for each display state. A picture is
 -- named in the console like any other value - the console
 -- writes values as text, and a picture's text is its kind -
--- while the stage itself carries the drawing.
+-- while the stage itself carries the drawing. A sound is
+-- named the same way, by its length; the hearing of it is
+-- the Play control's business, not the console's.
 displayText :: Display -> Text
 displayText shown = case shown of
   WaitingForProgram -> "Build something in the workspace."
   ShowingValue value -> "= " <> value
   ShowingPicture _ -> "= <picture>"
+  ShowingSound sound -> "= " <> formatValue (VSound sound)
   ShowingError message -> message
 
 -- | The stage's drawing, when the program's value is a
@@ -276,6 +321,80 @@ stagePictureViews :: Display -> [View context props Model Action]
 stagePictureViews shown = case shown of
   ShowingPicture picture -> [pictureSvg picture]
   _ -> []
+
+-- | The stage's Play control, when the program's value is a
+-- sound: the button that hears the value on offer. The button
+-- carries the sound itself, so pressing it always plays the
+-- sound the console is naming - a new evaluation replaces the
+-- display, and with it the sound the button offers. Any other
+-- display has no control: there is nothing to hear.
+stageSoundViews :: Display -> [View context props Model Action]
+stageSoundViews shown = case shown of
+  ShowingSound sound ->
+    [ H.button_
+        [ class_ (ms playSoundClass)
+        , onClick (PlaySound sound)
+        ]
+        [text "▶ Play"]
+    ]
+  _ -> []
+
+-- | Play a sound value: flatten it to its performance in the
+-- core, write the performance as JSON, and hand the text to
+-- the glue's audio layer (@window.strokePlaySound@), which
+-- sounds one oscillator per event at the fixed tempo
+-- (ADR 0020). This function is the whole of playback on the
+-- Haskell side - a rendering of a pure value at the boundary,
+-- the way 'pictureSvg' renders a picture - and it decides
+-- nothing the core has not already decided.
+playSound :: Sound -> IO ()
+playSound sound = do
+  eventsJson <- toJSVal (performanceJson sound)
+  playSoundJson eventsJson
+
+-- | A performance as JSON text: an array of event objects,
+-- each with its @start@, @pitch@, and @beats@ - the data the
+-- audio layer schedules from. The writing is by hand because
+-- the shape is three numbers in a fixed frame; the numbers
+-- themselves are the one approximation here (see
+-- 'performanceJsonNumber').
+performanceJson :: Sound -> Text
+performanceJson sound =
+  "["
+    <> Text.intercalate ", " (map eventJson (performanceEvents performance))
+    <> "]"
+  where
+    performance = flattenSound sound
+    eventJson event =
+      "{\"start\": "
+        <> performanceJsonNumber (eventStart event)
+        <> ", \"pitch\": "
+        <> performanceJsonNumber (eventPitch event)
+        <> ", \"beats\": "
+        <> performanceJsonNumber (eventLength event)
+        <> "}"
+
+-- | A number for the performance JSON: the decimal the
+-- 'Double' conversion prints. A performance handed to the
+-- audio layer is a rendering, like an SVG attribute (see
+-- 'svgNumber'): the core's rationals stay exact, and only
+-- their sounding is approximate - no ear can hear the
+-- difference between a third of a beat and its decimal.
+performanceJsonNumber :: Rational -> Text
+performanceJsonNumber number =
+  Text.pack (show (fromRational number :: Double))
+
+-- | Hand a performance's JSON to the glue's audio layer,
+-- @window.strokePlaySound@, which the glue installs when it
+-- loads. The call checks for the function first, the way
+-- 'readBuildStamp' checks for the build-info: a partial page
+-- without the glue simply has nothing that can sound, and
+-- pressing Play there is silently without effect rather than
+-- an error. The import string is a JavaScript function
+-- expression, as with 'installWorkspaceCallback' below.
+foreign import javascript unsafe
+  "((eventsJson) => { if (window.strokePlaySound) { window.strokePlaySound(eventsJson); } })"
+  playSoundJson :: JSVal -> IO ()
 
 -- | The stage's logical canvas (ADR 0017): @x@ from -100 to
 -- 100, @y@ from -75 to 75 - the stage's own 4:3 shape - with
