@@ -19,7 +19,7 @@ Decided 2026-12-23 unless an ADR says otherwise.
 - [Thesis](#thesis)
 - [The antithesis, point by point](#the-antithesis-point-by-point)
 - [Program skeleton (forced shape)](#program-skeleton-forced-shape)
-- [Two layers](#two-layers), with [Pictures](spec/pictures.md)
+- [Two layers](#two-layers), with [Pictures](spec/pictures.md) and [Sound](spec/sound.md)
 - [Guardrails - do not slide back into procedural](#guardrails---do-not-slide-back-into-procedural)
 - [Curriculum order](#curriculum-order)
 - [Implementation summary](#implementation-summary), with the
@@ -124,9 +124,11 @@ chains. Binding with `<-` is immutable binding, not assignment.
 
 ### Sound
 
-Sound is a first-class value like Picture, with two compositions:
-parallel (a chord, `<>`) and sequential (a melody). Composing sounds
-is pure; playing a sound is an effect and lives in the monad layer.
+Sound is specified in [spec/sound.md](spec/sound.md). Composing
+sounds is pure, and the shell renders a sound value by playing
+it, the way it draws a picture value (ADR 0020). A sound played
+from inside a program - a line of a `do` that sounds - is an
+effect, and that remains the monad layer's business.
 
 ## Guardrails - do not slide back into procedural
 

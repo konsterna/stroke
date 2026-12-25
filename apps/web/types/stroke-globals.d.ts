@@ -33,6 +33,13 @@ declare global {
     // Installed by the Haskell shell when it starts; absent until
     // then, which is why the glue polls for it instead of assuming.
     strokeOnWorkspaceChanged?: (workspaceJson: string) => void;
+    // Installed by the glue when it loads; the Haskell shell
+    // calls it with a sound value's performance as JSON text
+    // when the learner presses the stage's Play control
+    // (ADR 0020). Optional because the shell's call site runs
+    // on pages the glue may not have reached; the call site
+    // checks for it before calling.
+    strokePlaySound?: (eventsJson: string) => void;
     // Published by the glue after Blockly injection, for the
     // verification harness.
     strokeWorkspace?: WorkspaceSvg;
