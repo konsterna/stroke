@@ -1,8 +1,11 @@
 # ADR 0017: Picture as a value - the monoid, the palette, and the stage canvas
 
-Status: accepted, 2026-12-25. Scope: 0.3.0 phase 1 - the
-`Picture` value in the core, its blocks (the Pictures
-category), and the stage rendering in the web shell.
+Status: accepted, 2026-12-25. The palette-only clause -
+color as a named palette and nothing else - is superseded
+by [ADR 0018](0018-color-as-a-value.md); the rest of this
+ADR stands. Scope: 0.3.0 phase 1 - the `Picture` value in
+the core, its blocks (the Pictures category), and the stage
+rendering in the web shell.
 
 ## Context
 

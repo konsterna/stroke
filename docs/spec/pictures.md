@@ -11,10 +11,16 @@ monoid, whose operation draws the later picture on top of the
 earlier one and whose identity is the empty picture. Two
 pictures are equal when they are the same drawing: flattened
 to their leaves, in drawing order, with colors and transforms
-pushed down onto the shapes they wrap. A color is one of
-eleven named palette colors, applied to a whole picture
-subtree (the color nearest a shape paints it; a shape no
-color reaches is drawn in Memo's teal, the default). The
+pushed down onto the shapes they wrap. A color is a value
+(ADR 0018): one of eleven named palette colors, or a color
+mixed from three numbers - how much red, how much green,
+how much blue - kept exactly as written and resolved
+(rounded to whole numbers, and clamped to the range 0-255)
+only when a renderer asks for its hex. Like any value, a
+color can be computed, named with a `let`, and passed to a
+function. A color applies to a whole picture subtree (the
+color nearest a shape paints it; a shape no color reaches
+is drawn in Memo's teal, the default). The
 transforms are functions from picture to picture: move (right,
 up), turn (counter-clockwise, in degrees), scale (one uniform
 factor). Coordinates are the mathematics convention - origin
