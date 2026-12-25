@@ -24,3 +24,5 @@ in [../SPEC.md](../SPEC.md); ADRs record why it is that way.
 | [0015](0015-sandwich-blocks.md) | Container-shaped ("sandwich") blocks for expressions, starting with the lambda |
 | [0016](0016-toolbar-logo-build-stamp.md) | A toolbar across the top, the brush-ring logo, and a build stamp |
 | [0017](0017-picture-values.md) | Picture as a value: the monoid, the named palette, and the stage canvas |
+| [0018](0018-color-as-a-value.md) | Color as a value: named colors, rgb mixtures, and the color input (supersedes ADR 0017's palette-only clause) |
+| [0019](0019-line-triangle-text.md) | Three more picture leaves: the stroked line, the triangle, and text (never mirrored) |
