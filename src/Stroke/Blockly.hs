@@ -156,9 +156,15 @@ parseBlock value = case value of
         OverlayExpr
           <$> inputExpr blockType block "FIRST"
           <*> inputExpr blockType block "SECOND"
+      "stroke_named_color" -> NamedColorExpr <$> colorField blockType block "COLOR"
+      "stroke_rgb" ->
+        RgbExpr
+          <$> inputExpr blockType block "RED"
+          <*> inputExpr blockType block "GREEN"
+          <*> inputExpr blockType block "BLUE"
       "stroke_color" ->
         ColorExpr
-          <$> colorField blockType block "COLOR"
+          <$> inputExpr blockType block "COLOR"
           <*> inputExpr blockType block "PIC"
       "stroke_move" ->
         MoveExpr
@@ -387,13 +393,13 @@ logicOpField blockType block fieldName = do
     String "OR" -> Right Or
     _ -> Left (InvalidField blockType fieldName)
 
--- | The color of a color block's dropdown field, read the
--- same way as the other dropdowns: the definition pairs each
--- palette name with the same name in capitals (@"RED"@ for red,
--- @"TEAL"@ for teal), and the parser accepts exactly the
--- palette of 'Stroke.Picture.Color' - a name outside it, or a
--- field that is not a string at all, is an invalid field, never
--- a guess.
+-- | The color of a named-color block's dropdown field, read
+-- the same way as the other dropdowns: the definition pairs
+-- each palette name with the same name in capitals (@"RED"@
+-- for red, @"TEAL"@ for teal), and the parser accepts exactly
+-- the palette of 'Stroke.Picture.Color' - a name outside it,
+-- or a field that is not a string at all, is an invalid field,
+-- never a guess.
 colorField :: Text -> KeyMap.KeyMap Value -> Text -> Either BlocklyError Color
 colorField blockType block fieldName = do
   field <- fieldValue blockType block fieldName

@@ -1,11 +1,12 @@
 -- | Examples for pictures: the picture expressions of the
 -- evaluator, the drawing a picture flattens to ('Stroke.Picture'),
--- and the named colors. A picture is a value, and these examples
+-- and the colors. A picture is a value, and these examples
 -- treat it as one: built by expressions, compared by its drawing.
 module Stroke.PictureSpec (spec) where
 
-import Stroke.Ast (CompareOp (..), Expr (..))
+import Stroke.Ast (ArithOp (..), CompareOp (..), Expr (..))
 import Stroke.Eval (EvalError (..), eval)
+import Stroke.Name (Name (..))
 import Stroke.Picture
   ( Color (..)
   , Leaf (..)
@@ -36,8 +37,34 @@ spec = do
       eval (OverlayExpr (CircleExpr (num 50)) (RectangleExpr (num 80) (num 50)))
         `shouldBe` Right (VPicture (Overlay (Circle 50) (Rectangle 80 50)))
     it "colors a picture" $
-      eval (ColorExpr Red (CircleExpr (num 50)))
+      eval (ColorExpr (NamedColorExpr Red) (CircleExpr (num 50)))
         `shouldBe` Right (VPicture (Colored Red (Circle 50)))
+    it "evaluates a named color to a color value" $
+      eval (NamedColorExpr Teal) `shouldBe` Right (VColor Teal)
+    it "evaluates an rgb color to a color value" $
+      eval (RgbExpr (num 64) (num 160) (num 200))
+        `shouldBe` Right (VColor (Rgb 64 160 200))
+    it "keeps an rgb color's numbers exact as written" $
+      eval (RgbExpr (num 300) (num 0) (num 0))
+        `shouldBe` Right (VColor (Rgb 300 0 0))
+    it "computes an rgb color's components" $
+      eval (RgbExpr (Arith Add (num 30) (num 34)) (num 160) (num 200))
+        `shouldBe` Right (VColor (Rgb 64 160 200))
+    it "paints a picture in a mixed color" $
+      eval
+        ( ColorExpr
+            (RgbExpr (num 64) (num 160) (num 200))
+            (CircleExpr (num 50))
+        )
+        `shouldBe` Right (VPicture (Colored (Rgb 64 160 200) (Circle 50)))
+    it "a color can be named with a let and used where a color fits" $
+      eval
+        ( Let
+            (Name "brand")
+            (RgbExpr (num 64) (num 160) (num 200))
+            (ColorExpr (Var (Name "brand")) (CircleExpr (num 50)))
+        )
+        `shouldBe` Right (VPicture (Colored (Rgb 64 160 200) (Circle 50)))
     it "moves a picture by the two numbers it is given" $
       eval (MoveExpr (CircleExpr (num 50)) (num 20) (num 30))
         `shouldBe` Right (VPicture (Translated 20 30 (Circle 50)))
@@ -57,8 +84,14 @@ spec = do
       eval (OverlayExpr (CircleExpr (num 50)) (num 1))
         `shouldBe` Left (TypeMismatch KindPicture KindNumber)
     it "rejects coloring a number" $
-      eval (ColorExpr Blue (num 3))
+      eval (ColorExpr (NamedColorExpr Blue) (num 3))
         `shouldBe` Left (TypeMismatch KindPicture KindNumber)
+    it "rejects painting with a value that is not a color" $
+      eval (ColorExpr (num 3) (CircleExpr (num 50)))
+        `shouldBe` Left (TypeMismatch KindColor KindNumber)
+    it "rejects an rgb color whose component is not a number" $
+      eval (RgbExpr (TextLit "lots") (num 0) (num 0))
+        `shouldBe` Left (TypeMismatch KindNumber KindText)
     it "rejects moving a picture by a text" $
       eval (MoveExpr (CircleExpr (num 50)) (TextLit "left") (num 0))
         `shouldBe` Left (TypeMismatch KindNumber KindText)
@@ -94,6 +127,9 @@ spec = do
         `shouldBe` [ Leaf (LeafCircle 1) (Just Red) []
                    , Leaf (LeafCircle 2) (Just Blue) []
                    ]
+    it "a mixed color reaches the leaves like a named one, exact as written" $
+      flattenPicture (Colored (Rgb 300 0 0) (Circle 1))
+        `shouldBe` [Leaf (LeafCircle 1) (Just (Rgb 300 0 0)) []]
     it "transforms gather on the leaves they wrap, outermost first" $
       flattenPicture (Translated 3 4 (Rotated 90 (Circle 1)))
         `shouldBe` [Leaf (LeafCircle 1) Nothing [MoveBy 3 4, TurnBy 90]]
@@ -103,10 +139,16 @@ spec = do
                    , Leaf (LeafRectangle 2 3) Nothing [ScaleBy 2]
                    ]
 
-  describe "the named colors" $ do
-    it "every color has a rendering hex" $ do
+  describe "colors" $ do
+    it "every named color has a rendering hex" $ do
       colorHex Red `shouldBe` "#E74C3C"
       colorHex Blue `shouldBe` "#3498DB"
       colorHex Teal `shouldBe` "#2AA198"
+    it "a mixed color resolves to the hex of its components" $
+      colorHex (Rgb 64 160 200) `shouldBe` "#40A0C8"
+    it "a mixed color's components are rounded to the nearest whole number" $
+      colorHex (Rgb (502 / 5) (503 / 5) 0) `shouldBe` "#646500"
+    it "a mixed color's components are clamped to the range a screen can show" $
+      colorHex (Rgb 300 (-20) 260) `shouldBe` "#FF00FF"
     it "the default color is Memo's teal" $
       defaultColor `shouldBe` Teal

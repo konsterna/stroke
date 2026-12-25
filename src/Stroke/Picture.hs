@@ -40,13 +40,24 @@ module Stroke.Picture
   ) where
 
 import Data.Text (Text)
+import qualified Data.Text as Text
 
--- | The named colors a picture can be painted in: a small
--- palette a learner can hold in their head, named rather than
--- numbered, so a program says "red" the way a learner would.
--- The palette is part of the language - the editor's color
--- block offers exactly these names - and 'colorHex' gives each
--- one its canonical rendering.
+-- | A color a picture can be painted in. Most colors are one
+-- of the named palette: a small set a learner can hold in
+-- their head, named rather than numbered, so a program says
+-- "red" the way a learner would. The palette is part of the
+-- language - the editor's named-color block offers exactly
+-- these names.
+--
+-- A color can also be mixed: 'Rgb' carries three numbers -
+-- how much red, how much green, how much blue - kept exactly
+-- as the program wrote them, the way every number in Stroke
+-- is kept exact. Nothing is rounded or clamped here; that
+-- happens once, at resolution time, in 'colorHex' - the same
+-- boundary discipline as the stage's number rendering, which
+-- approximates only what it draws, never the value itself.
+-- Two mixed colors are equal when their numbers are equal,
+-- exactly as written, not merely when they would draw alike.
 data Color
   = Red
   | Orange
@@ -59,6 +70,8 @@ data Color
   | Black
   | White
   | Teal
+  | -- | A color mixed from three numbers: red, green, blue.
+    Rgb Rational Rational Rational
   deriving (Eq, Show)
 
 -- | The color a shape is drawn in when no 'Colored' wrapper
@@ -66,10 +79,17 @@ data Color
 defaultColor :: Color
 defaultColor = Teal
 
--- | The canonical rendering of a named color, as a CSS hex
--- string: the one place the palette's shades are written, so
--- every renderer draws the same red. Teal is Memo's shell
--- color, the same teal the web shell draws him in.
+-- | The canonical rendering of a color, as a CSS hex string:
+-- the one place the palette's shades are written, so every
+-- renderer draws the same red. Teal is Memo's shell color,
+-- the same teal the web shell draws him in.
+--
+-- Resolving a color is also where a mixed color meets the
+-- range a screen can show: each of its numbers is rounded to
+-- the nearest whole number and clamped to 0-255, here and
+-- nowhere else. The color value itself keeps its numbers
+-- exact; only its rendering is resolved, the way only an SVG
+-- attribute is approximated when a picture is drawn.
 colorHex :: Color -> Text
 colorHex color = case color of
   Red -> "#E74C3C"
@@ -83,6 +103,33 @@ colorHex color = case color of
   Black -> "#222222"
   White -> "#FFFFFF"
   Teal -> "#2AA198"
+  Rgb red green blue ->
+    "#"
+      <> hexComponent red
+      <> hexComponent green
+      <> hexComponent blue
+
+-- | One component of a mixed color, resolved for rendering:
+-- rounded to the nearest whole number, clamped into the
+-- 0-255 range a hex pair can state, and written as two
+-- hexadecimal digits, upper case - the case the palette's own
+-- hexes above are written in.
+hexComponent :: Rational -> Text
+hexComponent component =
+  let resolved = max 0 (min 255 (round component))
+   in Text.pack
+        [ hexDigit (resolved `div` 16)
+        , hexDigit (resolved `mod` 16)
+        ]
+
+-- | One hexadecimal digit, 0-9 then A-F. Its argument here is
+-- a nibble of an already-clamped component, so it always lies
+-- between 0 and 15; the guards are the whole story for that
+-- range.
+hexDigit :: Integer -> Char
+hexDigit digit
+  | digit < 10 = toEnum (fromEnum '0' + fromInteger digit)
+  | otherwise = toEnum (fromEnum 'A' + fromInteger digit - 10)
 
 -- | A picture: a value, composed from shapes and other pictures.
 -- Every shape is centred on the origin; where it ends up is the
@@ -140,7 +187,7 @@ instance Eq Picture where
   left == right = flattenPicture left == flattenPicture right
 
 -- | One drawn thing, after flattening: a shape, the color it
--- carries (if any named one reaches it), and the transforms
+-- carries (if any color reaches it), and the transforms
 -- that wrap it, outermost first.
 data LeafShape
   = LeafCircle Rational
