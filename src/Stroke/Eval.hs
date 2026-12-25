@@ -17,6 +17,7 @@ module Stroke.Eval
   , evalIn
   ) where
 
+import Data.Text (Text)
 import Stroke.Ast (ArithOp (..), CompareOp (..), Expr (..), LogicOp (..))
 import Stroke.Name (Name)
 import Stroke.Picture (Color (..), Picture (..))
@@ -122,6 +123,17 @@ evalIn env expr = case expr of
     widthValue <- evalNumber env width
     heightValue <- evalNumber env height
     Right (VPicture (Rectangle widthValue heightValue))
+  LineExpr x y -> do
+    xValue <- evalNumber env x
+    yValue <- evalNumber env y
+    Right (VPicture (Line xValue yValue))
+  TriangleExpr width height -> do
+    widthValue <- evalNumber env width
+    heightValue <- evalNumber env height
+    Right (VPicture (Triangle widthValue heightValue))
+  TextPictureExpr textExpr -> do
+    textValue <- evalText env textExpr
+    Right (VPicture (TextPicture textValue))
   BlankExpr -> Right (VPicture EmptyPicture)
   MemoExpr -> Right (VPicture MemoPicture)
   OverlayExpr below above -> do
@@ -167,6 +179,14 @@ evalNumber env expr = do
   case value of
     VNumber n -> Right n
     other -> Left (TypeMismatch KindNumber (kindOf other))
+
+-- | Evaluate an expression that must produce a text.
+evalText :: Env -> Expr -> Either EvalError Text
+evalText env expr = do
+  value <- evalIn env expr
+  case value of
+    VText text -> Right text
+    other -> Left (TypeMismatch KindText (kindOf other))
 
 -- | Evaluate an expression that must produce a color.
 evalColor :: Env -> Expr -> Either EvalError Color

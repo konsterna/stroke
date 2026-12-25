@@ -46,6 +46,9 @@ genLeafPicture =
     [ pure EmptyPicture
     , Circle <$> genSmallRational
     , Rectangle <$> genSmallRational <*> genSmallRational
+    , Line <$> genSmallRational <*> genSmallRational
+    , Triangle <$> genSmallRational <*> genSmallRational
+    , TextPicture <$> QC.elements ["", "hi", "hello"]
     , pure MemoPicture
     ]
 

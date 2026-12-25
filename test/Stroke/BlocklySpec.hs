@@ -312,6 +312,35 @@ spec = do
         "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_color\",\"inputs\":{\"COLOR\":{\"block\":{\"type\":\"stroke_named_color\",\"fields\":{\"COLOR\":\"RED\"}}},\"PIC\":{\"block\":{\"type\":\"stroke_circle\",\"inputs\":{\"RADIUS\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":50}}}}}}}}]}}" of
         Left parseError -> fail (show parseError)
         Right expr -> eval expr `shouldBe` Right (VPicture (Colored Red (Circle 50)))
+    it "parses a line block into a line expression" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_line\",\"inputs\":{\"X\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":50}}},\"Y\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":50}}}}}]}}"
+        `shouldBe` Right (LineExpr (num 50) (num 50))
+    it "reports a missing height of a line block by name" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_line\",\"inputs\":{\"X\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":50}}}}}]}}"
+        `shouldBe` Left (MissingInput "stroke_line" "Y")
+    it "parses a triangle block into a triangle expression" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_triangle\",\"inputs\":{\"WIDTH\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":60}}},\"HEIGHT\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":50}}}}}]}}"
+        `shouldBe` Right (TriangleExpr (num 60) (num 50))
+    it "reports a missing height of a triangle block by name" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_triangle\",\"inputs\":{\"WIDTH\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":60}}}}}]}}"
+        `shouldBe` Left (MissingInput "stroke_triangle" "HEIGHT")
+    it "parses a text picture block into a text picture expression" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_text_picture\",\"inputs\":{\"TEXT\":{\"block\":{\"type\":\"stroke_text\",\"fields\":{\"TEXT\":\"hello\"}}}}}]}}"
+        `shouldBe` Right (TextPictureExpr (TextLit "hello"))
+    it "reports a missing text of a text picture block by name" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_text_picture\"}]}}"
+        `shouldBe` Left (MissingInput "stroke_text_picture" "TEXT")
+    it "evaluates a parsed line workspace end to end" $
+      case parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_line\",\"inputs\":{\"X\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":50}}},\"Y\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":50}}}}}]}}" of
+        Left parseError -> fail (show parseError)
+        Right expr -> eval expr `shouldBe` Right (VPicture (Line 50 50))
     it "parses a move block into a translation" $
       parseWorkspaceJson
         "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_move\",\"inputs\":{\"PIC\":{\"block\":{\"type\":\"stroke_circle\",\"inputs\":{\"RADIUS\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":50}}}}}},\"DX\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":20}}},\"DY\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":30}}}}}]}}"
