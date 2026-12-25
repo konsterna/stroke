@@ -71,7 +71,14 @@ import Stroke.Web.Classes
   )
 import Stroke.Eval (EvalError (..), eval)
 import Stroke.Name (Name (..))
-import Stroke.Picture (Color (..), Picture (..), colorHex, defaultColor)
+import Stroke.Picture
+  ( Color (..)
+  , Picture (..)
+  , colorHex
+  , defaultColor
+  , lineStrokeWidth
+  , textFontSize
+  )
 import Stroke.Value (Value (..))
 
 -- | What the stage is showing, as data: a learner either has
@@ -303,8 +310,31 @@ pictureSvg picture =
 -- turn of @d@ degrees is a screen rotation of @-d@. Colors
 -- are SVG fills on groups, which inherit the way the core's
 -- 'Colored' does: the fill nearest the shape paints it.
+--
+-- The recursion also carries the color that reaches the
+-- picture ('renderPictureIn'), because two of the leaves
+-- spend their color somewhere a group fill cannot reach: a
+-- line is stroked, not filled, so its stroke is the color,
+-- stated on the line itself; and a text picture's words name
+-- their fill on the text element itself, so the words carry
+-- their color with them whatever group they land in. The
+-- filled shapes keep reading the inherited group fill, as
+-- they always have.
+--
+-- Text is the flip's classic trap, and it is avoided by
+-- never flipping a coordinate system: the flip in this
+-- renderer is per-coordinate (an endpoint's @y@ is negated, a
+-- move's @dy@ is negated), never a negative scale on a group,
+-- so a text element's glyphs are drawn by the browser in
+-- their own orientation - the words read the right way round
+-- because nothing mirrors the box they are set in.
 renderPicture :: Picture -> View context props Model Action
-renderPicture picture = case picture of
+renderPicture = renderPictureIn defaultColor
+
+-- | 'renderPicture' under a color: the color of the nearest
+-- 'Colored' wrapper, or the default color where none reaches.
+renderPictureIn :: Color -> Picture -> View context props Model Action
+renderPictureIn inherited picture = case picture of
   EmptyPicture -> S.g_ [] []
   Circle radius
     | radius <= 0 -> S.g_ [] []
@@ -328,6 +358,71 @@ renderPicture picture = case picture of
           , textProp "width" (ms (svgNumber width))
           , textProp "height" (ms (svgNumber height))
           ]
+  -- A line's attributes are stated with 'textProp' directly,
+  -- like the rectangle's width and height above: this Miso
+  -- version's "Miso.Svg.Property" does not export the line's
+  -- endpoint or stroke properties, and every attribute it does
+  -- export is a 'textProp' under the hood. The end point's @y@
+  -- is negated - the flip, at this boundary - and the stroke
+  -- is the color that reaches the line, at the core's one
+  -- stroke width, with round caps. A line that goes nowhere
+  -- (both numbers zero) draws nothing.
+  Line x y
+    | x == 0 && y == 0 -> S.g_ [] []
+    | otherwise ->
+        S.line_
+          [ textProp "x1" "0"
+          , textProp "y1" "0"
+          , textProp "x2" (ms (svgNumber x))
+          , textProp "y2" (ms (svgNumber (negate y)))
+          , textProp "stroke" (ms (colorHex inherited))
+          , textProp "stroke-width" (ms (svgNumber lineStrokeWidth))
+          , textProp "stroke-linecap" "round"
+          ]
+  -- A triangle's points, stated with 'textProp' like the
+  -- line's attributes: the base's two corners and the apex,
+  -- each @y@ negated at this boundary - the base sits below
+  -- the centre on screen and the apex above it, the mirror of
+  -- the core's y-up statement of the same points.
+  Triangle width height
+    | width <= 0 || height <= 0 -> S.g_ [] []
+    | otherwise ->
+        S.polygon_
+          [ textProp
+              "points"
+              ( ms
+                  ( svgNumber (negate width / 2)
+                      <> ","
+                      <> svgNumber (height / 2)
+                      <> " "
+                      <> svgNumber (width / 2)
+                      <> ","
+                      <> svgNumber (height / 2)
+                      <> " "
+                      <> "0,"
+                      <> svgNumber (negate height / 2)
+                  )
+              )
+          ]
+  -- A text picture: the words as an SVG text element, centred
+  -- on the origin at the core's one text size, in the shell's
+  -- rounded font stack - the same stack the wordmark is set
+  -- in (the style package's toolbar rule). No transform wraps
+  -- the element, so nothing can mirror its glyphs (see the
+  -- note at 'renderPicture').
+  TextPicture textWords ->
+    S.text_
+      [ textProp "x" "0"
+      , textProp "y" "0"
+      , textProp "fill" (ms (colorHex inherited))
+      , textProp "font-size" (ms (svgNumber textFontSize))
+      , textProp
+          "font-family"
+          "Nunito, 'Baloo 2', 'Arial Rounded MT Bold', 'Helvetica Neue', Helvetica, Arial, sans-serif"
+      , textProp "text-anchor" "middle"
+      , textProp "dominant-baseline" "central"
+      ]
+      [text (ms textWords)]
   MemoPicture ->
     S.g_
       [ SP.transform_
@@ -341,7 +436,7 @@ renderPicture picture = case picture of
       ]
       memoShapes
   Colored color inner ->
-    S.g_ [SP.fill_ (ms (colorHex color))] [renderPicture inner]
+    S.g_ [SP.fill_ (ms (colorHex color))] [renderPictureIn color inner]
   Translated dx dy inner ->
     S.g_
       [ SP.transform_
@@ -354,17 +449,21 @@ renderPicture picture = case picture of
               )
           )
       ]
-      [renderPicture inner]
+      [renderPictureIn inherited inner]
   Rotated degrees inner ->
     S.g_
       [SP.transform_ (ms ("rotate(" <> svgNumber (negate degrees) <> ")"))]
-      [renderPicture inner]
+      [renderPictureIn inherited inner]
   Scaled factor inner ->
     S.g_
       [SP.transform_ (ms ("scale(" <> svgNumber factor <> ")"))]
-      [renderPicture inner]
+      [renderPictureIn inherited inner]
   Overlay below above ->
-    S.g_ [] [renderPicture below, renderPicture above]
+    S.g_
+      []
+      [ renderPictureIn inherited below
+      , renderPictureIn inherited above
+      ]
 
 -- | A number for an SVG attribute: whole numbers stay whole
 -- ("50", not "50.0"), and anything else is the decimal the

@@ -490,6 +490,36 @@ function scaleBlock(
   return block;
 }
 
+// A line block: the point the line runs to, in its X and Y
+// inputs - the end of a segment that starts at the origin.
+function lineBlock(workspace: WorkspaceSvg, x: number, y: number): BlockSvg {
+  const block = freshBlock(workspace, 'stroke_line');
+  connect(block, 'X', numberBlock(workspace, x));
+  connect(block, 'Y', numberBlock(workspace, y));
+  return block;
+}
+
+// A triangle block: the base width and the height in their
+// inputs.
+function triangleBlock(
+  workspace: WorkspaceSvg,
+  width: number,
+  height: number,
+): BlockSvg {
+  const block = freshBlock(workspace, 'stroke_triangle');
+  connect(block, 'WIDTH', numberBlock(workspace, width));
+  connect(block, 'HEIGHT', numberBlock(workspace, height));
+  return block;
+}
+
+// A text picture block: the words, a text block in its TEXT
+// input.
+function textPictureBlock(workspace: WorkspaceSvg, words: string): BlockSvg {
+  const block = freshBlock(workspace, 'stroke_text_picture');
+  connect(block, 'TEXT', textBlock(workspace, words));
+  return block;
+}
+
 // The picture the stage is showing, if the program's value is
 // one: the shell renders it as an SVG with the picture class in
 // the stage. Its shapes are the leaves of the drawing, in
@@ -1191,6 +1221,91 @@ async function main(): Promise<void> {
         stageShapes()[0]
           ?.closest('g[transform]')
           ?.getAttribute('transform') === 'scale(2)',
+    ),
+  );
+
+  // The second wave of shapes (ADR 0019): a line is stroked,
+  // a triangle is a filled polygon, and a text picture is the
+  // words themselves on stage. The line's end point and the
+  // triangle's corners are y-flipped at the boundary like
+  // everything else; the text is not flipped at all - its
+  // glyphs must read the right way round, so no scale with a
+  // negative factor may appear anywhere in its drawing.
+  workspace.clear();
+  lineBlock(workspace, 50, 50);
+  outcomes.push(await expectConsole('a line block on its own', '= <picture>'));
+  outcomes.push(
+    await expectCondition(
+      'the stage draws the line, stroked in the default color',
+      'a line from (0, 0) to (50, -50) on screen - the y of the end ' +
+        'point flipped - stroked #2AA198 at width 3 with round caps',
+      () => {
+        const line = stagePicture()?.querySelector('line');
+        return (
+          line !== null &&
+          line !== undefined &&
+          line.getAttribute('x1') === '0' &&
+          line.getAttribute('y1') === '0' &&
+          line.getAttribute('x2') === '50' &&
+          line.getAttribute('y2') === '-50' &&
+          line.getAttribute('stroke') === '#2AA198' &&
+          line.getAttribute('stroke-width') === '3' &&
+          line.getAttribute('stroke-linecap') === 'round'
+        );
+      },
+    ),
+  );
+
+  workspace.clear();
+  colorBlock(workspace, 'RED', lineBlock(workspace, 50, 50));
+  outcomes.push(await expectConsole('a red line', '= <picture>'));
+  outcomes.push(
+    await expectCondition(
+      'a color paints a line\'s stroke, not a fill',
+      'the line is stroked #E74C3C, the red of the palette',
+      () =>
+        stagePicture()?.querySelector('line')?.getAttribute('stroke') ===
+        '#E74C3C',
+    ),
+  );
+
+  workspace.clear();
+  triangleBlock(workspace, 60, 50);
+  outcomes.push(await expectConsole('a triangle block on its own', '= <picture>'));
+  outcomes.push(
+    await expectCondition(
+      'the stage draws the triangle as a polygon',
+      'points -30,25 30,25 0,-25: the base centred on the origin, ' +
+        'the apex up - its y flipped to -25 on screen',
+      () =>
+        stagePicture()?.querySelector('polygon')?.getAttribute('points') ===
+        '-30,25 30,25 0,-25',
+    ),
+  );
+
+  workspace.clear();
+  colorBlock(workspace, 'BLUE', textPictureBlock(workspace, 'hello'));
+  outcomes.push(await expectConsole('a text picture', '= <picture>'));
+  outcomes.push(
+    await expectCondition(
+      'the stage draws the words, filled, centred, and the right way round',
+      'a text element reading hello, filled #3498DB, anchored at its ' +
+        'centre at 16 units, and no flipped transform anywhere in ' +
+        'the drawing that could mirror the glyphs',
+      () => {
+        const svg = stagePicture();
+        const words = svg?.querySelector('text');
+        return (
+          words !== null &&
+          words !== undefined &&
+          words.textContent === 'hello' &&
+          words.getAttribute('fill') === '#3498DB' &&
+          words.getAttribute('text-anchor') === 'middle' &&
+          words.getAttribute('dominant-baseline') === 'central' &&
+          words.getAttribute('font-size') === '16' &&
+          svg?.querySelector('[transform*="-1"]') === null
+        );
+      },
     ),
   );
 
