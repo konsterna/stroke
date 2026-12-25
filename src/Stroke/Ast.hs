@@ -159,4 +159,22 @@ data Expr
     RotateExpr Expr Expr
   | -- | A picture scaled by the given factor.
     ScaleExpr Expr Expr
+  | -- | @NoteExpr pitch beats@: a note - the pitch a MIDI
+    -- note number (60 is middle C), sounded for the given
+    -- number of beats: a sound.
+    NoteExpr Expr Expr
+  | -- | @RestExpr beats@: silence for the given number of
+    -- beats: a sound with no notes in it, only time.
+    RestExpr Expr
+  | -- | @SequenceExpr first second@: a melody - the second
+    -- sound starts when the first ends: a sound.
+    SequenceExpr Expr Expr
+  | -- | @TogetherExpr first second@: a chord - the two
+    -- sounds start together: a sound. Playing together is
+    -- the sound monoid's operation, the @<>@ of sounds (see
+    -- 'Stroke.Sound.Sound').
+    TogetherExpr Expr Expr
+  | -- | @TransposeExpr sound semitones@: every pitch of the
+    -- sound shifted by the given number of semitones.
+    TransposeExpr Expr Expr
   deriving (Eq, Show)

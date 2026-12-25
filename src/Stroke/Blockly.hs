@@ -16,10 +16,12 @@
 -- boolean logic and negation, @if@, @let@, references to bound
 -- names, list literals, a function mapped over a list, the items
 -- of a list a predicate keeps, a list folded to one value,
--- functions (lambda and application blocks), and the picture
+-- functions (lambda and application blocks), the picture
 -- blocks (shapes - circle, rectangle, line, triangle, and text
 -- - the empty picture, Memo, overlay, color, and the three
--- transforms), matching what the evaluator supports -
+-- transforms), and the sound blocks (a note, a rest, the two
+-- compositions - sequence and together - and transposition),
+-- matching what the evaluator supports -
 -- and names any other block type in an 'UnsupportedBlock' error
 -- rather than ignoring it. A
 -- lambda block's parameter name is read with the same
@@ -190,6 +192,23 @@ parseBlock value = case value of
         ScaleExpr
           <$> inputExpr blockType block "PIC"
           <*> inputExpr blockType block "FACTOR"
+      "stroke_note" ->
+        NoteExpr
+          <$> inputExpr blockType block "PITCH"
+          <*> inputExpr blockType block "BEATS"
+      "stroke_rest" -> RestExpr <$> inputExpr blockType block "BEATS"
+      "stroke_sequence" ->
+        SequenceExpr
+          <$> inputExpr blockType block "FIRST"
+          <*> inputExpr blockType block "SECOND"
+      "stroke_together" ->
+        TogetherExpr
+          <$> inputExpr blockType block "FIRST"
+          <*> inputExpr blockType block "SECOND"
+      "stroke_transpose" ->
+        TransposeExpr
+          <$> inputExpr blockType block "SOUND"
+          <*> inputExpr blockType block "SEMITONES"
       unsupported -> Left (UnsupportedBlock unsupported)
   _ -> Left (MalformedWorkspace "a block is not a JSON object")
 
