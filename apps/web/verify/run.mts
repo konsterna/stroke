@@ -398,18 +398,55 @@ function overlayBlock(
   return block;
 }
 
-// A color block: the color chosen through its dropdown field,
-// whose value is the serialized palette name ('RED', 'BLUE',
-// ...), around the picture in its PIC input.
+// A named-color block: one of the palette, chosen through
+// its dropdown field, whose value is the serialized palette
+// name ('RED', 'BLUE', ...). A color is a value of its own
+// now (ADR 0018), so the name sits on this block and the
+// color block takes the block as an input.
+function namedColorBlock(workspace: WorkspaceSvg, color: string): BlockSvg {
+  const block = freshBlock(workspace, 'stroke_named_color');
+  block.setFieldValue(color, 'COLOR');
+  return block;
+}
+
+// An rgb block: a color mixed from the blocks in its RED,
+// GREEN, and BLUE inputs - numbers, or anything that answers
+// with a number, since the components are expressions like
+// everything else.
+function rgbBlock(
+  workspace: WorkspaceSvg,
+  red: BlockSvg,
+  green: BlockSvg,
+  blue: BlockSvg,
+): BlockSvg {
+  const block = freshBlock(workspace, 'stroke_rgb');
+  connect(block, 'RED', red);
+  connect(block, 'GREEN', green);
+  connect(block, 'BLUE', blue);
+  return block;
+}
+
+// A color block: the color in its COLOR input painted around
+// the picture in its PIC input.
+function colorWithBlock(
+  workspace: WorkspaceSvg,
+  colorSource: BlockSvg,
+  pic: BlockSvg,
+): BlockSvg {
+  const block = freshBlock(workspace, 'stroke_color');
+  connect(block, 'COLOR', colorSource);
+  connect(block, 'PIC', pic);
+  return block;
+}
+
+// A color block painted in a named palette color: the color
+// block around a named-color block set to that name.
 function colorBlock(
   workspace: WorkspaceSvg,
   color: string,
   pic: BlockSvg,
 ): BlockSvg {
-  const block = freshBlock(workspace, 'stroke_color');
-  block.setFieldValue(color, 'COLOR');
-  connect(block, 'PIC', pic);
-  return block;
+  return colorWithBlock(workspace, namedColorBlock(workspace, color), pic);
 }
 
 // A move block: the picture in its PIC input, moved by the
@@ -450,6 +487,36 @@ function scaleBlock(
   const block = freshBlock(workspace, 'stroke_scale');
   connect(block, 'PIC', pic);
   connect(block, 'FACTOR', numberBlock(workspace, factor));
+  return block;
+}
+
+// A line block: the point the line runs to, in its X and Y
+// inputs - the end of a segment that starts at the origin.
+function lineBlock(workspace: WorkspaceSvg, x: number, y: number): BlockSvg {
+  const block = freshBlock(workspace, 'stroke_line');
+  connect(block, 'X', numberBlock(workspace, x));
+  connect(block, 'Y', numberBlock(workspace, y));
+  return block;
+}
+
+// A triangle block: the base width and the height in their
+// inputs.
+function triangleBlock(
+  workspace: WorkspaceSvg,
+  width: number,
+  height: number,
+): BlockSvg {
+  const block = freshBlock(workspace, 'stroke_triangle');
+  connect(block, 'WIDTH', numberBlock(workspace, width));
+  connect(block, 'HEIGHT', numberBlock(workspace, height));
+  return block;
+}
+
+// A text picture block: the words, a text block in its TEXT
+// input.
+function textPictureBlock(workspace: WorkspaceSvg, words: string): BlockSvg {
+  const block = freshBlock(workspace, 'stroke_text_picture');
+  connect(block, 'TEXT', textBlock(workspace, words));
   return block;
 }
 
@@ -1037,6 +1104,98 @@ async function main(): Promise<void> {
     ),
   );
 
+  // Colors are values (ADR 0018): a named color on its own is
+  // a program whose answer is a color, shown by its name, and
+  // a mixed color is a program too, shown as the hex it
+  // resolves to. Painted on a shape, the mixed color reaches
+  // the stage resolved - rounded and clamped by the core's
+  // colorHex, the only place resolution happens.
+  workspace.clear();
+  namedColorBlock(workspace, 'TEAL');
+  outcomes.push(await expectConsole('a named color on its own', '= Teal'));
+
+  workspace.clear();
+  rgbBlock(
+    workspace,
+    numberBlock(workspace, 64),
+    numberBlock(workspace, 160),
+    numberBlock(workspace, 200),
+  );
+  outcomes.push(await expectConsole('a mixed color on its own', '= #40A0C8'));
+
+  workspace.clear();
+  colorWithBlock(
+    workspace,
+    rgbBlock(
+      workspace,
+      numberBlock(workspace, 64),
+      numberBlock(workspace, 160),
+      numberBlock(workspace, 200),
+    ),
+    circleBlock(workspace, 50),
+  );
+  outcomes.push(
+    await expectConsole('a circle painted in a mixed color', '= <picture>'),
+  );
+  outcomes.push(
+    await expectCondition(
+      'the mixed color reaches the stage resolved',
+      'the circle is filled #40A0C8, the hex of 64, 160, 200',
+      () =>
+        stageShapes().length === 1 &&
+        stageShapes()[0]?.parentElement?.getAttribute('fill') === '#40A0C8',
+    ),
+  );
+
+  workspace.clear();
+  colorWithBlock(
+    workspace,
+    rgbBlock(
+      workspace,
+      numberBlock(workspace, 300),
+      numberBlock(workspace, 0),
+      numberBlock(workspace, 0),
+    ),
+    circleBlock(workspace, 50),
+  );
+  outcomes.push(
+    await expectConsole('a circle painted past the brightest red', '= <picture>'),
+  );
+  outcomes.push(
+    await expectCondition(
+      'a component past 255 is clamped at resolution',
+      'the circle is filled #FF0000: 300 became 255 on the way to the ' +
+        'stage, while the color value itself keeps the 300',
+      () =>
+        stageShapes().length === 1 &&
+        stageShapes()[0]?.parentElement?.getAttribute('fill') === '#FF0000',
+    ),
+  );
+
+  workspace.clear();
+  colorWithBlock(
+    workspace,
+    rgbBlock(
+      workspace,
+      binaryBlock(workspace, 'stroke_add', 30, 34),
+      numberBlock(workspace, 160),
+      numberBlock(workspace, 200),
+    ),
+    circleBlock(workspace, 50),
+  );
+  outcomes.push(
+    await expectConsole('a circle painted in a computed color', '= <picture>'),
+  );
+  outcomes.push(
+    await expectCondition(
+      'a computed component paints with the number it answers with',
+      'the red component is 30 + 34 = 64, so the circle is filled #40A0C8',
+      () =>
+        stageShapes().length === 1 &&
+        stageShapes()[0]?.parentElement?.getAttribute('fill') === '#40A0C8',
+    ),
+  );
+
   workspace.clear();
   rotateBlock(workspace, rectangleBlock(workspace, 80, 50), 45);
   outcomes.push(await expectConsole('a rectangle turned by 45 degrees', '= <picture>'));
@@ -1062,6 +1221,91 @@ async function main(): Promise<void> {
         stageShapes()[0]
           ?.closest('g[transform]')
           ?.getAttribute('transform') === 'scale(2)',
+    ),
+  );
+
+  // The second wave of shapes (ADR 0019): a line is stroked,
+  // a triangle is a filled polygon, and a text picture is the
+  // words themselves on stage. The line's end point and the
+  // triangle's corners are y-flipped at the boundary like
+  // everything else; the text is not flipped at all - its
+  // glyphs must read the right way round, so no scale with a
+  // negative factor may appear anywhere in its drawing.
+  workspace.clear();
+  lineBlock(workspace, 50, 50);
+  outcomes.push(await expectConsole('a line block on its own', '= <picture>'));
+  outcomes.push(
+    await expectCondition(
+      'the stage draws the line, stroked in the default color',
+      'a line from (0, 0) to (50, -50) on screen - the y of the end ' +
+        'point flipped - stroked #2AA198 at width 3 with round caps',
+      () => {
+        const line = stagePicture()?.querySelector('line');
+        return (
+          line !== null &&
+          line !== undefined &&
+          line.getAttribute('x1') === '0' &&
+          line.getAttribute('y1') === '0' &&
+          line.getAttribute('x2') === '50' &&
+          line.getAttribute('y2') === '-50' &&
+          line.getAttribute('stroke') === '#2AA198' &&
+          line.getAttribute('stroke-width') === '3' &&
+          line.getAttribute('stroke-linecap') === 'round'
+        );
+      },
+    ),
+  );
+
+  workspace.clear();
+  colorBlock(workspace, 'RED', lineBlock(workspace, 50, 50));
+  outcomes.push(await expectConsole('a red line', '= <picture>'));
+  outcomes.push(
+    await expectCondition(
+      'a color paints a line\'s stroke, not a fill',
+      'the line is stroked #E74C3C, the red of the palette',
+      () =>
+        stagePicture()?.querySelector('line')?.getAttribute('stroke') ===
+        '#E74C3C',
+    ),
+  );
+
+  workspace.clear();
+  triangleBlock(workspace, 60, 50);
+  outcomes.push(await expectConsole('a triangle block on its own', '= <picture>'));
+  outcomes.push(
+    await expectCondition(
+      'the stage draws the triangle as a polygon',
+      'points -30,25 30,25 0,-25: the base centred on the origin, ' +
+        'the apex up - its y flipped to -25 on screen',
+      () =>
+        stagePicture()?.querySelector('polygon')?.getAttribute('points') ===
+        '-30,25 30,25 0,-25',
+    ),
+  );
+
+  workspace.clear();
+  colorBlock(workspace, 'BLUE', textPictureBlock(workspace, 'hello'));
+  outcomes.push(await expectConsole('a text picture', '= <picture>'));
+  outcomes.push(
+    await expectCondition(
+      'the stage draws the words, filled, centred, and the right way round',
+      'a text element reading hello, filled #3498DB, anchored at its ' +
+        'centre at 16 units, and no flipped transform anywhere in ' +
+        'the drawing that could mirror the glyphs',
+      () => {
+        const svg = stagePicture();
+        const words = svg?.querySelector('text');
+        return (
+          words !== null &&
+          words !== undefined &&
+          words.textContent === 'hello' &&
+          words.getAttribute('fill') === '#3498DB' &&
+          words.getAttribute('text-anchor') === 'middle' &&
+          words.getAttribute('dominant-baseline') === 'central' &&
+          words.getAttribute('font-size') === '16' &&
+          svg?.querySelector('[transform*="-1"]') === null
+        );
+      },
     ),
   );
 
