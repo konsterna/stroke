@@ -109,6 +109,19 @@ data Expr
   | -- | A filled rectangle of the given width and height: a
     -- picture.
     RectangleExpr Expr Expr
+  | -- | @LineExpr x y@: a straight line from the origin to
+    -- the point the two numbers name: a picture. The line is
+    -- stroked in the color that reaches it, at the core's one
+    -- stroke width ('Stroke.Picture.lineStrokeWidth').
+    LineExpr Expr Expr
+  | -- | @TriangleExpr width height@: a filled isosceles
+    -- triangle whose base, of the given width, is centred on
+    -- the origin, its apex the given height above: a picture.
+    TriangleExpr Expr Expr
+  | -- | A text picture: the words the text expression answers
+    -- with, drawn as a picture at the core's one text size
+    -- ('Stroke.Picture.textFontSize'), centred on the origin.
+    TextPictureExpr Expr
   | -- | The empty picture: nothing drawn. The identity of
     -- overlay, and the picture every composition can start
     -- from.

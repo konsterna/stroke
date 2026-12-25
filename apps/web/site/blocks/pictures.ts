@@ -159,6 +159,43 @@ const picturesBlocks: readonly JsonBlockDefinition[] = [
     tooltip: 'A filled rectangle: the first number wide, the second tall.',
   },
   {
+    type: 'stroke_line',
+    message0: 'line to %1, %2',
+    args0: [
+      {type: 'input_value', name: 'X', check: 'Number'},
+      {type: 'input_value', name: 'Y', check: 'Number'},
+    ],
+    inputsInline: true,
+    output: 'Picture',
+    colour: picturesColor,
+    tooltip:
+      'A straight line from the middle of the stage to the point the ' +
+      'two numbers name: the first across, the second up.',
+  },
+  {
+    type: 'stroke_triangle',
+    message0: 'triangle %1 × %2',
+    args0: [
+      {type: 'input_value', name: 'WIDTH', check: 'Number'},
+      {type: 'input_value', name: 'HEIGHT', check: 'Number'},
+    ],
+    inputsInline: true,
+    output: 'Picture',
+    colour: picturesColor,
+    tooltip:
+      'A filled triangle: the first number is the width of its base, ' +
+      'the second how tall it stands.',
+  },
+  {
+    type: 'stroke_text_picture',
+    message0: 'text %1',
+    args0: [{type: 'input_value', name: 'TEXT', check: 'String'}],
+    inputsInline: true,
+    output: 'Picture',
+    colour: picturesColor,
+    tooltip: 'A piece of text, drawn on the stage as a picture.',
+  },
+  {
     type: 'stroke_blank',
     message0: 'blank',
     args0: [],
@@ -296,6 +333,21 @@ const picturesToolbox: ToolboxCategory = {
       kind: 'block',
       type: 'stroke_rectangle',
       inputs: {WIDTH: shadowNumber(80), HEIGHT: shadowNumber(50)},
+    },
+    {
+      kind: 'block',
+      type: 'stroke_line',
+      inputs: {X: shadowNumber(50), Y: shadowNumber(50)},
+    },
+    {
+      kind: 'block',
+      type: 'stroke_triangle',
+      inputs: {WIDTH: shadowNumber(60), HEIGHT: shadowNumber(50)},
+    },
+    {
+      kind: 'block',
+      type: 'stroke_text_picture',
+      inputs: {TEXT: shadowText('hello')},
     },
     {kind: 'block', type: 'stroke_blank'},
     {kind: 'block', type: 'stroke_memo'},

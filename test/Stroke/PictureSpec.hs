@@ -16,6 +16,8 @@ import Stroke.Picture
   , colorHex
   , defaultColor
   , flattenPicture
+  , lineStrokeWidth
+  , textFontSize
   )
 import Stroke.TestHelpers (num)
 import Stroke.Value (Value (..), ValueKind (..))
@@ -65,6 +67,32 @@ spec = do
             (ColorExpr (Var (Name "brand")) (CircleExpr (num 50)))
         )
         `shouldBe` Right (VPicture (Colored (Rgb 64 160 200) (Circle 50)))
+    it "evaluates a line to a picture value" $
+      eval (LineExpr (num 50) (num 50))
+        `shouldBe` Right (VPicture (Line 50 50))
+    it "evaluates a triangle to a picture value" $
+      eval (TriangleExpr (num 60) (num 50))
+        `shouldBe` Right (VPicture (Triangle 60 50))
+    it "evaluates a text picture to a picture value" $
+      eval (TextPictureExpr (TextLit "hello"))
+        `shouldBe` Right (VPicture (TextPicture "hello"))
+    it "a text picture's words can be named with a let" $
+      eval
+        ( Let
+            (Name "caption")
+            (TextLit "roof")
+            (TextPictureExpr (Var (Name "caption")))
+        )
+        `shouldBe` Right (VPicture (TextPicture "roof"))
+    it "rejects a line whose end is not a number" $
+      eval (LineExpr (TextLit "far") (num 0))
+        `shouldBe` Left (TypeMismatch KindNumber KindText)
+    it "rejects a triangle whose height is not a number" $
+      eval (TriangleExpr (num 60) (TextLit "tall"))
+        `shouldBe` Left (TypeMismatch KindNumber KindText)
+    it "rejects a text picture whose words are not text" $
+      eval (TextPictureExpr (num 3))
+        `shouldBe` Left (TypeMismatch KindText KindNumber)
     it "moves a picture by the two numbers it is given" $
       eval (MoveExpr (CircleExpr (num 50)) (num 20) (num 30))
         `shouldBe` Right (VPicture (Translated 20 30 (Circle 50)))
@@ -133,6 +161,18 @@ spec = do
     it "transforms gather on the leaves they wrap, outermost first" $
       flattenPicture (Translated 3 4 (Rotated 90 (Circle 1)))
         `shouldBe` [Leaf (LeafCircle 1) Nothing [MoveBy 3 4, TurnBy 90]]
+    it "flattens a line, a triangle, and a text picture to their leaves" $
+      flattenPicture (Line 50 50 <> Triangle 60 50 <> TextPicture "hello")
+        `shouldBe` [ Leaf (LeafLine 50 50) Nothing []
+                   , Leaf (LeafTriangle 60 50) Nothing []
+                   , Leaf (LeafText "hello") Nothing []
+                   ]
+    it "a color reaches a line leaf, to paint its stroke" $
+      flattenPicture (Colored Red (Line 10 20))
+        `shouldBe` [Leaf (LeafLine 10 20) (Just Red) []]
+    it "the line's stroke width and the text size are the documented constants" $ do
+      lineStrokeWidth `shouldBe` 3
+      textFontSize `shouldBe` 16
     it "a transform around an overlay reaches every leaf inside it" $
       flattenPicture (Scaled 2 (Circle 1 <> Rectangle 2 3))
         `shouldBe` [ Leaf (LeafCircle 1) Nothing [ScaleBy 2]

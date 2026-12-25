@@ -37,6 +37,8 @@ module Stroke.Picture
   , Transform (..)
   , Leaf (..)
   , flattenPicture
+  , lineStrokeWidth
+  , textFontSize
   ) where
 
 import Data.Text (Text)
@@ -131,6 +133,23 @@ hexDigit digit
   | digit < 10 = toEnum (fromEnum '0' + fromInteger digit)
   | otherwise = toEnum (fromEnum 'A' + fromInteger digit - 10)
 
+-- | The width a line is stroked at, in the stage's logical
+-- units: one fixed width for every line, named here so the
+-- core and the renderer agree on it, the way 'colorHex' is
+-- the one place the palette's shades are written. A line
+-- block takes no width of its own - choosing one is a later
+-- refinement, and one width keeps a first drawing legible.
+lineStrokeWidth :: Rational
+lineStrokeWidth = 3
+
+-- | The height a text picture's words are drawn at, in the
+-- stage's logical units: one fixed size for every text
+-- picture, named here for the same reason as
+-- 'lineStrokeWidth'. Words a learner writes are captions for
+-- a drawing, and one calm size serves them all.
+textFontSize :: Rational
+textFontSize = 16
+
 -- | A picture: a value, composed from shapes and other pictures.
 -- Every shape is centred on the origin; where it ends up is the
 -- transforms' doing. There is no pen, no position, and no other
@@ -146,6 +165,20 @@ data Picture
   | -- | A filled rectangle of the given width and height,
     -- centred on the origin.
     Rectangle Rational Rational
+  | -- | A straight line from the origin to the given point:
+    -- the end's @x@ and @y@, in the mathematics convention.
+    -- A line has no inside, so it is stroked, not filled:
+    -- drawn 'lineStrokeWidth' wide in the color that reaches
+    -- it (see 'Leaf').
+    Line Rational Rational
+  | -- | A filled triangle: an isosceles triangle whose base,
+    -- of the given width, is centred on the origin, and whose
+    -- apex stands the given height above the base's centre.
+    Triangle Rational Rational
+  | -- | A piece of text, as a picture: the words themselves,
+    -- drawn 'textFontSize' tall with their centre on the
+    -- origin, in the color that reaches them.
+    TextPicture Text
   | -- | Memo himself, as a picture: the mascot is a value, so
     -- he can be colored, moved, and overlaid like any shape.
     MemoPicture
@@ -192,6 +225,9 @@ instance Eq Picture where
 data LeafShape
   = LeafCircle Rational
   | LeafRectangle Rational Rational
+  | LeafLine Rational Rational
+  | LeafTriangle Rational Rational
+  | LeafText Text
   | LeafMemo
   deriving (Eq, Show)
 
@@ -231,6 +267,10 @@ flattenWithin inherited transforms picture = case picture of
   Circle radius -> [Leaf (LeafCircle radius) inherited transforms]
   Rectangle width height ->
     [Leaf (LeafRectangle width height) inherited transforms]
+  Line x y -> [Leaf (LeafLine x y) inherited transforms]
+  Triangle width height ->
+    [Leaf (LeafTriangle width height) inherited transforms]
+  TextPicture text -> [Leaf (LeafText text) inherited transforms]
   MemoPicture -> [Leaf LeafMemo inherited transforms]
   Colored color inner -> flattenWithin (Just color) transforms inner
   Translated dx dy inner ->
