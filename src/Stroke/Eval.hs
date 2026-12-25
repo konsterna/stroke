@@ -17,9 +17,10 @@ module Stroke.Eval
   , evalIn
   ) where
 
+import Data.Text (Text)
 import Stroke.Ast (ArithOp (..), CompareOp (..), Expr (..), LogicOp (..))
 import Stroke.Name (Name)
-import Stroke.Picture (Picture (..))
+import Stroke.Picture (Color (..), Picture (..))
 import Stroke.Value
   ( Env
   , Value (..)
@@ -122,15 +123,33 @@ evalIn env expr = case expr of
     widthValue <- evalNumber env width
     heightValue <- evalNumber env height
     Right (VPicture (Rectangle widthValue heightValue))
+  LineExpr x y -> do
+    xValue <- evalNumber env x
+    yValue <- evalNumber env y
+    Right (VPicture (Line xValue yValue))
+  TriangleExpr width height -> do
+    widthValue <- evalNumber env width
+    heightValue <- evalNumber env height
+    Right (VPicture (Triangle widthValue heightValue))
+  TextPictureExpr textExpr -> do
+    textValue <- evalText env textExpr
+    Right (VPicture (TextPicture textValue))
   BlankExpr -> Right (VPicture EmptyPicture)
   MemoExpr -> Right (VPicture MemoPicture)
   OverlayExpr below above -> do
     belowValue <- evalPicture env below
     aboveValue <- evalPicture env above
     Right (VPicture (Overlay belowValue aboveValue))
+  NamedColorExpr color -> Right (VColor color)
+  RgbExpr red green blue -> do
+    redValue <- evalNumber env red
+    greenValue <- evalNumber env green
+    blueValue <- evalNumber env blue
+    Right (VColor (Rgb redValue greenValue blueValue))
   ColorExpr color picture -> do
+    colorValue <- evalColor env color
     pictureValue <- evalPicture env picture
-    Right (VPicture (Colored color pictureValue))
+    Right (VPicture (Colored colorValue pictureValue))
   MoveExpr picture dx dy -> do
     pictureValue <- evalPicture env picture
     dxValue <- evalNumber env dx
@@ -160,6 +179,22 @@ evalNumber env expr = do
   case value of
     VNumber n -> Right n
     other -> Left (TypeMismatch KindNumber (kindOf other))
+
+-- | Evaluate an expression that must produce a text.
+evalText :: Env -> Expr -> Either EvalError Text
+evalText env expr = do
+  value <- evalIn env expr
+  case value of
+    VText text -> Right text
+    other -> Left (TypeMismatch KindText (kindOf other))
+
+-- | Evaluate an expression that must produce a color.
+evalColor :: Env -> Expr -> Either EvalError Color
+evalColor env expr = do
+  value <- evalIn env expr
+  case value of
+    VColor color -> Right color
+    other -> Left (TypeMismatch KindColor (kindOf other))
 
 -- | Evaluate an expression that must produce a picture.
 evalPicture :: Env -> Expr -> Either EvalError Picture

@@ -273,20 +273,74 @@ spec = do
       parseWorkspaceJson
         "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_overlay\",\"inputs\":{\"FIRST\":{\"block\":{\"type\":\"stroke_blank\"}}}}]}}"
         `shouldBe` Left (MissingInput "stroke_overlay" "SECOND")
-    it "parses a color block for a color of the palette" $ do
+    it "parses a named color block into a named color" $
       parseWorkspaceJson
-        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_color\",\"fields\":{\"COLOR\":\"RED\"},\"inputs\":{\"PIC\":{\"block\":{\"type\":\"stroke_circle\",\"inputs\":{\"RADIUS\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":50}}}}}}}}]}}"
-        `shouldBe` Right (ColorExpr Red (CircleExpr (num 50)))
-      parseWorkspaceJson
-        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_color\",\"fields\":{\"COLOR\":\"TEAL\"},\"inputs\":{\"PIC\":{\"block\":{\"type\":\"stroke_blank\"}}}}]}}"
-        `shouldBe` Right (ColorExpr Teal BlankExpr)
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_named_color\",\"fields\":{\"COLOR\":\"BLUE\"}}]}}"
+        `shouldBe` Right (NamedColorExpr Blue)
     it "reports a color outside the palette as an invalid field" $ do
       parseWorkspaceJson
-        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_color\",\"fields\":{\"COLOR\":\"BEIGE\"},\"inputs\":{\"PIC\":{\"block\":{\"type\":\"stroke_blank\"}}}}]}}"
-        `shouldBe` Left (InvalidField "stroke_color" "COLOR")
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_named_color\",\"fields\":{\"COLOR\":\"BEIGE\"}}]}}"
+        `shouldBe` Left (InvalidField "stroke_named_color" "COLOR")
       parseWorkspaceJson
-        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_color\",\"fields\":{\"COLOR\":3},\"inputs\":{\"PIC\":{\"block\":{\"type\":\"stroke_blank\"}}}}]}}"
-        `shouldBe` Left (InvalidField "stroke_color" "COLOR")
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_named_color\",\"fields\":{\"COLOR\":3}}]}}"
+        `shouldBe` Left (InvalidField "stroke_named_color" "COLOR")
+    it "parses an rgb block into a mixed color" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_rgb\",\"inputs\":{\"RED\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":64}}},\"GREEN\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":160}}},\"BLUE\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":200}}}}}]}}"
+        `shouldBe` Right (RgbExpr (num 64) (num 160) (num 200))
+    it "reports a missing component of an rgb block by name" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_rgb\",\"inputs\":{\"RED\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":64}}},\"GREEN\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":160}}}}}]}}"
+        `shouldBe` Left (MissingInput "stroke_rgb" "BLUE")
+    it "parses a color block for a color of the palette" $ do
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_color\",\"inputs\":{\"COLOR\":{\"block\":{\"type\":\"stroke_named_color\",\"fields\":{\"COLOR\":\"RED\"}}},\"PIC\":{\"block\":{\"type\":\"stroke_circle\",\"inputs\":{\"RADIUS\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":50}}}}}}}}]}}"
+        `shouldBe` Right (ColorExpr (NamedColorExpr Red) (CircleExpr (num 50)))
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_color\",\"inputs\":{\"COLOR\":{\"block\":{\"type\":\"stroke_named_color\",\"fields\":{\"COLOR\":\"TEAL\"}}},\"PIC\":{\"block\":{\"type\":\"stroke_blank\"}}}}]}}"
+        `shouldBe` Right (ColorExpr (NamedColorExpr Teal) BlankExpr)
+    it "parses a color block whose color is a mixed color" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_color\",\"inputs\":{\"COLOR\":{\"block\":{\"type\":\"stroke_rgb\",\"inputs\":{\"RED\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":64}}},\"GREEN\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":160}}},\"BLUE\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":200}}}}}},\"PIC\":{\"block\":{\"type\":\"stroke_circle\",\"inputs\":{\"RADIUS\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":50}}}}}}}}]}}"
+        `shouldBe` Right (ColorExpr (RgbExpr (num 64) (num 160) (num 200)) (CircleExpr (num 50)))
+    it "reports a missing color of a color block by name" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_color\",\"inputs\":{\"PIC\":{\"block\":{\"type\":\"stroke_blank\"}}}}]}}"
+        `shouldBe` Left (MissingInput "stroke_color" "COLOR")
+    it "evaluates a parsed color workspace end to end" $
+      case parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_color\",\"inputs\":{\"COLOR\":{\"block\":{\"type\":\"stroke_named_color\",\"fields\":{\"COLOR\":\"RED\"}}},\"PIC\":{\"block\":{\"type\":\"stroke_circle\",\"inputs\":{\"RADIUS\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":50}}}}}}}}]}}" of
+        Left parseError -> fail (show parseError)
+        Right expr -> eval expr `shouldBe` Right (VPicture (Colored Red (Circle 50)))
+    it "parses a line block into a line expression" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_line\",\"inputs\":{\"X\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":50}}},\"Y\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":50}}}}}]}}"
+        `shouldBe` Right (LineExpr (num 50) (num 50))
+    it "reports a missing height of a line block by name" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_line\",\"inputs\":{\"X\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":50}}}}}]}}"
+        `shouldBe` Left (MissingInput "stroke_line" "Y")
+    it "parses a triangle block into a triangle expression" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_triangle\",\"inputs\":{\"WIDTH\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":60}}},\"HEIGHT\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":50}}}}}]}}"
+        `shouldBe` Right (TriangleExpr (num 60) (num 50))
+    it "reports a missing height of a triangle block by name" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_triangle\",\"inputs\":{\"WIDTH\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":60}}}}}]}}"
+        `shouldBe` Left (MissingInput "stroke_triangle" "HEIGHT")
+    it "parses a text picture block into a text picture expression" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_text_picture\",\"inputs\":{\"TEXT\":{\"block\":{\"type\":\"stroke_text\",\"fields\":{\"TEXT\":\"hello\"}}}}}]}}"
+        `shouldBe` Right (TextPictureExpr (TextLit "hello"))
+    it "reports a missing text of a text picture block by name" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_text_picture\"}]}}"
+        `shouldBe` Left (MissingInput "stroke_text_picture" "TEXT")
+    it "evaluates a parsed line workspace end to end" $
+      case parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_line\",\"inputs\":{\"X\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":50}}},\"Y\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":50}}}}}]}}" of
+        Left parseError -> fail (show parseError)
+        Right expr -> eval expr `shouldBe` Right (VPicture (Line 50 50))
     it "parses a move block into a translation" $
       parseWorkspaceJson
         "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_move\",\"inputs\":{\"PIC\":{\"block\":{\"type\":\"stroke_circle\",\"inputs\":{\"RADIUS\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":50}}}}}},\"DX\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":20}}},\"DY\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":30}}}}}]}}"

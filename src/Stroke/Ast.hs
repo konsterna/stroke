@@ -109,6 +109,19 @@ data Expr
   | -- | A filled rectangle of the given width and height: a
     -- picture.
     RectangleExpr Expr Expr
+  | -- | @LineExpr x y@: a straight line from the origin to
+    -- the point the two numbers name: a picture. The line is
+    -- stroked in the color that reaches it, at the core's one
+    -- stroke width ('Stroke.Picture.lineStrokeWidth').
+    LineExpr Expr Expr
+  | -- | @TriangleExpr width height@: a filled isosceles
+    -- triangle whose base, of the given width, is centred on
+    -- the origin, its apex the given height above: a picture.
+    TriangleExpr Expr Expr
+  | -- | A text picture: the words the text expression answers
+    -- with, drawn as a picture at the core's one text size
+    -- ('Stroke.Picture.textFontSize'), centred on the origin.
+    TextPictureExpr Expr
   | -- | The empty picture: nothing drawn. The identity of
     -- overlay, and the picture every composition can start
     -- from.
@@ -120,11 +133,23 @@ data Expr
     -- the other, the second on top of the first. Overlay is the
     -- picture monoid's operation (see 'Stroke.Picture.Picture').
     OverlayExpr Expr Expr
-  | -- | A picture painted in a named color. The color is a
-    -- palette value carried by the node itself, not an
-    -- expression: the palette is a fixed part of the language,
-    -- like the arithmetic operators.
-    ColorExpr Color Expr
+  | -- | @ColorExpr color picture@: a picture painted in a
+    -- color. The color is an expression like everything else
+    -- (ADR 0018): a named color, a color mixed from numbers,
+    -- or any expression that answers with a color - so a
+    -- color can be computed, named with a @let@, and passed
+    -- around, the way a picture can.
+    ColorExpr Expr Expr
+  | -- | A named palette color, as a value: the leaf the
+    -- named-color block parses to. The palette is a fixed
+    -- part of the language, so the name is carried by the
+    -- node itself.
+    NamedColorExpr Color
+  | -- | @RgbExpr red green blue@: a color mixed from three
+    -- numbers - how much red, how much green, how much blue.
+    -- The numbers are kept exactly as written; resolving them
+    -- into the range a screen can show is 'Stroke.Picture.colorHex'.
+    RgbExpr Expr Expr Expr
   | -- | @MoveExpr picture dx dy@: a picture moved right by
     -- @dx@ and up by @dy@ (the mathematics convention; the
     -- renderer flips the screen axis at the boundary).

@@ -17,8 +17,9 @@
 -- names, list literals, a function mapped over a list, the items
 -- of a list a predicate keeps, a list folded to one value,
 -- functions (lambda and application blocks), and the picture
--- blocks (shapes, the empty picture, Memo, overlay, color, and
--- the three transforms), matching what the evaluator supports -
+-- blocks (shapes - circle, rectangle, line, triangle, and text
+-- - the empty picture, Memo, overlay, color, and the three
+-- transforms), matching what the evaluator supports -
 -- and names any other block type in an 'UnsupportedBlock' error
 -- rather than ignoring it. A
 -- lambda block's parameter name is read with the same
@@ -150,15 +151,31 @@ parseBlock value = case value of
         RectangleExpr
           <$> inputExpr blockType block "WIDTH"
           <*> inputExpr blockType block "HEIGHT"
+      "stroke_line" ->
+        LineExpr
+          <$> inputExpr blockType block "X"
+          <*> inputExpr blockType block "Y"
+      "stroke_triangle" ->
+        TriangleExpr
+          <$> inputExpr blockType block "WIDTH"
+          <*> inputExpr blockType block "HEIGHT"
+      "stroke_text_picture" ->
+        TextPictureExpr <$> inputExpr blockType block "TEXT"
       "stroke_blank" -> Right BlankExpr
       "stroke_memo" -> Right MemoExpr
       "stroke_overlay" ->
         OverlayExpr
           <$> inputExpr blockType block "FIRST"
           <*> inputExpr blockType block "SECOND"
+      "stroke_named_color" -> NamedColorExpr <$> colorField blockType block "COLOR"
+      "stroke_rgb" ->
+        RgbExpr
+          <$> inputExpr blockType block "RED"
+          <*> inputExpr blockType block "GREEN"
+          <*> inputExpr blockType block "BLUE"
       "stroke_color" ->
         ColorExpr
-          <$> colorField blockType block "COLOR"
+          <$> inputExpr blockType block "COLOR"
           <*> inputExpr blockType block "PIC"
       "stroke_move" ->
         MoveExpr
@@ -387,13 +404,13 @@ logicOpField blockType block fieldName = do
     String "OR" -> Right Or
     _ -> Left (InvalidField blockType fieldName)
 
--- | The color of a color block's dropdown field, read the
--- same way as the other dropdowns: the definition pairs each
--- palette name with the same name in capitals (@"RED"@ for red,
--- @"TEAL"@ for teal), and the parser accepts exactly the
--- palette of 'Stroke.Picture.Color' - a name outside it, or a
--- field that is not a string at all, is an invalid field, never
--- a guess.
+-- | The color of a named-color block's dropdown field, read
+-- the same way as the other dropdowns: the definition pairs
+-- each palette name with the same name in capitals (@"RED"@
+-- for red, @"TEAL"@ for teal), and the parser accepts exactly
+-- the palette of 'Stroke.Picture.Color' - a name outside it,
+-- or a field that is not a string at all, is an invalid field,
+-- never a guess.
 colorField :: Text -> KeyMap.KeyMap Value -> Text -> Either BlocklyError Color
 colorField blockType block fieldName = do
   field <- fieldValue blockType block fieldName
