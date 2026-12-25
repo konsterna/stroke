@@ -128,6 +128,22 @@ function shadowBool(value: boolean): ShadowBool {
   return {shadow: {type: 'stroke_bool', fields: {BOOL: value ? 'TRUE' : 'FALSE'}}};
 }
 
+// A shadow named-color block: the field holds the serialized
+// palette name ('RED', 'TEAL', ...), the same string the core
+// parser reads from a real named-color block. The color block
+// arrives with one already in its COLOR input, so a freshly
+// dragged-out color block paints at once.
+interface ShadowNamedColor {
+  readonly shadow: {
+    readonly type: 'stroke_named_color';
+    readonly fields: {readonly COLOR: string};
+  };
+}
+
+function shadowNamedColor(value: string): ShadowNamedColor {
+  return {shadow: {type: 'stroke_named_color', fields: {COLOR: value}}};
+}
+
 // A shadow circle block: a picture block pre-placed in a
 // picture input, holding a shadow number as its radius - so a
 // picture block dragged out of the toolbox already contains a
@@ -179,6 +195,7 @@ interface ToolboxBlockEntry {
     readonly [inputName: string]:
       | ShadowNumber
       | ShadowBool
+      | ShadowNamedColor
       | ShadowCircle
       | ShadowRectangle;
   };

@@ -43,8 +43,13 @@ and the evaluator; any other block type is refused by name.
   - `stroke_memo` - Memo himself, as a picture (Pictures).
   - `stroke_overlay` - two pictures drawn one over the other,
     the second on top of the first (Pictures).
-  - `stroke_color` - a picture painted in one of the eleven
-    named palette colors (Pictures).
+  - `stroke_color` - a picture painted in a color: the color
+    is a block of its own, in the block's first input
+    (Pictures).
+  - `stroke_named_color` - one of the eleven named palette
+    colors, picked by name: a color value (Pictures).
+  - `stroke_rgb` - a color mixed from three numbers: how much
+    red, how much green, how much blue (Pictures).
   - `stroke_move` - a picture moved right and up by the two
     given numbers (Pictures).
   - `stroke_rotate` - a picture turned counter-clockwise by

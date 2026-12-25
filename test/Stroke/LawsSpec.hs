@@ -33,8 +33,11 @@ genSmallRational = QC.elements [fromInteger n / 2 | n <- [-6 .. 10]]
 
 genColor :: QC.Gen Color
 genColor =
-  QC.elements
-    [Red, Orange, Yellow, Green, Blue, Purple, Pink, Brown, Black, White, Teal]
+  QC.oneof
+    [ QC.elements
+        [Red, Orange, Yellow, Green, Blue, Purple, Pink, Brown, Black, White, Teal]
+    , Rgb <$> genSmallRational <*> genSmallRational <*> genSmallRational
+    ]
 
 -- | One drawn thing, with no composition around it.
 genLeafPicture :: QC.Gen Picture
