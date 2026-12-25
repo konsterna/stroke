@@ -22,6 +22,7 @@ import Data.Text (Text)
 import Stroke.Ast (Expr)
 import Stroke.Name (Name)
 import Stroke.Picture (Color, Picture)
+import Stroke.Sound (Sound)
 
 -- | An evaluation environment: an immutable mapping from names to
 -- values. Extending an environment returns a new one; nothing is
@@ -51,6 +52,7 @@ data Value
   | VList [Value]
   | VPicture Picture
   | VColor Color
+  | VSound Sound
   | VClosure Name Expr Env
   deriving (Eq, Show)
 
@@ -63,6 +65,7 @@ data ValueKind
   | KindList
   | KindPicture
   | KindColor
+  | KindSound
   | KindFunction
   deriving (Eq, Show)
 
@@ -75,4 +78,5 @@ kindOf value = case value of
   VList _ -> KindList
   VPicture _ -> KindPicture
   VColor _ -> KindColor
+  VSound _ -> KindSound
   VClosure {} -> KindFunction

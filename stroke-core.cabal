@@ -25,6 +25,7 @@ library
     Stroke.Eval
     Stroke.Name
     Stroke.Picture
+    Stroke.Sound
     Stroke.Value
   hs-source-dirs:   src
   default-language: GHC2021
@@ -49,6 +50,7 @@ test-suite stroke-core-tests
     Stroke.EvalSpec
     Stroke.LawsSpec
     Stroke.PictureSpec
+    Stroke.SoundSpec
     Stroke.TestHelpers
   hs-source-dirs:   test
   default-language: GHC2021
