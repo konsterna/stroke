@@ -197,6 +197,31 @@ function shadowRectangle(width: number, height: number): ShadowRectangle {
   };
 }
 
+// A shadow note block: a sound block pre-placed in a sound
+// input, holding shadow numbers as its pitch and its length -
+// so a sound block dragged out of the toolbox already contains
+// a complete sound, the way a picture block already contains a
+// picture. The pitch is a MIDI note number (60 is middle C),
+// the length a number of beats.
+interface ShadowNote {
+  readonly shadow: {
+    readonly type: 'stroke_note';
+    readonly inputs: {
+      readonly PITCH: ShadowNumber;
+      readonly BEATS: ShadowNumber;
+    };
+  };
+}
+
+function shadowNote(pitch: number, beats: number): ShadowNote {
+  return {
+    shadow: {
+      type: 'stroke_note',
+      inputs: {PITCH: shadowNumber(pitch), BEATS: shadowNumber(beats)},
+    },
+  };
+}
+
 interface ToolboxBlockEntry {
   readonly kind: 'block';
   readonly type: string;
@@ -214,7 +239,8 @@ interface ToolboxBlockEntry {
       | ShadowNamedColor
       | ShadowText
       | ShadowCircle
-      | ShadowRectangle;
+      | ShadowRectangle
+      | ShadowNote;
   };
 }
 

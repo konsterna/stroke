@@ -83,6 +83,7 @@ import Stroke.Web.Classes
   , panesClass
   , paletteBackdropId
   , pictureClass
+  , playSoundClass
   , rightColumnClass
   , stageClass
   , strokeAppId
@@ -255,6 +256,29 @@ shellStylesheet = do
     fontSize (Size.rem 1.05)
     Geometry.minHeight (Size.rem 2.6)
 
+  -- The stage's Play control (ADR 0020): the button that hears
+  -- a sound value, dressed as the shell's one other button -
+  -- the Blocks button's teal pill - so the two controls a
+  -- learner can press read as the same kind of thing. It sits
+  -- in the stage's column between Memo's portrait and the
+  -- console, which the console's automatic top margin leaves
+  -- at the stage's foot.
+  byOwnClass playSoundClass ? do
+    Geometry.padding (Size.rem 0.45) (Size.rem 1.1) (Size.rem 0.45) (Size.rem 1.1)
+    border nil Clay.none white
+    Clay.borderRadius (px 999) (px 999) (px 999) (px 999)
+    backgroundColor memoTeal
+    color white
+    -- The button is the Miso view's element, in the page's own
+    -- stack; the raw escape states the inherited family
+    -- exactly, as it does for the Blocks button below
+    -- (ADR 0014).
+    "font-family" Stylesheet.-: "inherit"
+    fontSize (Size.rem 1)
+    fontWeight Font.bold
+    Display.cursor Display.pointer
+    Geometry.marginTop (Size.rem 0.5)
+
   byOwnClass charactersClass ? do
     margin nil (Size.rem 0.5) (Size.rem 0.5) (Size.rem 0.5)
     Geometry.padding (Size.rem 0.5) (Size.rem 0.75) (Size.rem 0.5) (Size.rem 0.75)
@@ -323,6 +347,12 @@ narrowStyles =
     byOwnClass consoleClass ? do
       Geometry.marginTop nil
       Flex.flex 1 1 (pct 0)
+
+    -- In the strip the Play control keeps its own width in
+    -- the row, like Memo's portrait beside it.
+    byOwnClass playSoundClass ? do
+      Geometry.marginTop nil
+      Flex.flex 0 0 auto
 
     byOwnClass charactersClass ? display Display.displayNone
 

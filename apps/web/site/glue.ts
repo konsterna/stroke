@@ -39,6 +39,7 @@ import type { IToolbox, WorkspaceSvg } from 'blockly';
 const blockDefinitions: JsonBlockDefinition[] = [
   ...valuesBlocks,
   ...picturesBlocks,
+  ...soundBlocks,
   ...arithmeticBlocks,
   ...choiceBlocks,
   ...bindingBlocks,
@@ -53,6 +54,7 @@ const toolbox = {
   contents: [
     valuesToolbox,
     picturesToolbox,
+    soundToolbox,
     arithmeticToolbox,
     choiceToolbox,
     bindingToolbox,
@@ -60,6 +62,156 @@ const toolbox = {
     listsToolbox,
   ],
 };
+
+// ----------------------------------------------------------------
+// Sound playback: the audio half of the shell's rendering of a
+// sound value (ADR 0020).
+//
+// The Haskell shell renders a picture value by drawing it and a
+// sound value by handing its performance - the flattened note
+// events, as JSON - to window.strokePlaySound, which this
+// section installs. Playing is rendering, not language: the
+// performance is already decided by the core, and everything
+// here is the boundary work of sounding it - beats become
+// seconds at the one fixed tempo, MIDI note numbers become
+// frequencies, and each event becomes one oscillator with a
+// short attack and a decay, so notes begin cleanly and end
+// without a click.
+//
+// The tempo is fixed at 120 beats per minute: a learner's
+// sound plays at the speed the program says, every time, and
+// a program that wants another speed composes one - tempo as
+// a program input is a language decision for a later ADR, not
+// a knob on the player.
+//
+// Pressing Play again restarts cleanly: the notes still
+// sounding are stopped before the new performance is
+// scheduled, so two pressings never overlap into a chord the
+// program did not write. A page with no Web Audio - the
+// verification harness's DOM, above all - still receives the
+// performance at this boundary; it simply cannot sound it,
+// which is why the harness asserts here, at the data, and not
+// at the speakers.
+
+// The one tempo, in beats per minute (ADR 0020).
+const SOUND_TEMPO_BEATS_PER_MINUTE = 120;
+
+// One note event of a performance, as the shell's JSON states
+// it: the beat it starts on, its pitch as a MIDI note number,
+// and its length in beats.
+interface SoundEventData {
+  readonly start: number;
+  readonly pitch: number;
+  readonly beats: number;
+}
+
+// The audio context is the page's one instrument, created at
+// the first playing (a browser will only start one inside a
+// learner's gesture, and pressing Play is that gesture) and
+// reused by every playing after it.
+let audioContext: AudioContext | null = null;
+
+// The oscillators of the performance currently sounding, kept
+// so a new pressing of Play can silence them before it starts.
+let soundingOscillators: OscillatorNode[] = [];
+
+function stopSoundingNotes(): void {
+  for (const oscillator of soundingOscillators) {
+    try {
+      oscillator.stop();
+    } catch {
+      // A note that already ended on its own is the one thing
+      // stopping can meet here, and it is already silent.
+    }
+  }
+  soundingOscillators = [];
+}
+
+// Read a performance's JSON into its events, or null when the
+// text is not the shape the shell writes. The shell is the
+// only caller and it writes this shape; the check is the
+// boundary discipline of ADR 0011 - untrusted text becomes a
+// domain value here, or is refused - not a doubt about the
+// shell.
+function readSoundEvents(eventsJson: string): SoundEventData[] | null {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(eventsJson);
+  } catch {
+    return null;
+  }
+  if (!Array.isArray(parsed)) return null;
+  const events: SoundEventData[] = [];
+  for (const item of parsed) {
+    if (typeof item !== 'object' || item === null) return null;
+    const fields = new Map<string, unknown>(Object.entries(item));
+    const start = fields.get('start');
+    const pitch = fields.get('pitch');
+    const beats = fields.get('beats');
+    if (
+      typeof start !== 'number' ||
+      typeof pitch !== 'number' ||
+      typeof beats !== 'number'
+    ) {
+      return null;
+    }
+    events.push({start, pitch, beats});
+  }
+  return events;
+}
+
+function playSoundEvents(eventsJson: string): void {
+  const events = readSoundEvents(eventsJson);
+  if (events === null) return;
+  stopSoundingNotes();
+  if (typeof window.AudioContext !== 'function') return;
+  if (audioContext === null) {
+    audioContext = new window.AudioContext();
+  }
+  const context = audioContext;
+  void context.resume();
+  const secondsPerBeat = 60 / SOUND_TEMPO_BEATS_PER_MINUTE;
+  // A breath between the press and the first note, so the
+  // scheduling below starts from a settled clock.
+  const beginsAt = context.currentTime + 0.05;
+  for (const event of events) {
+    const oscillator = context.createOscillator();
+    oscillator.type = 'triangle';
+    // The MIDI numbering, turned into a frequency: note 69 is
+    // the A above middle C, 440 Hz, and each semitone is a
+    // twelfth of an octave.
+    oscillator.frequency.value =
+      440 * Math.pow(2, (event.pitch - 69) / 12);
+    const gain = context.createGain();
+    const noteBegins = beginsAt + event.start * secondsPerBeat;
+    // A note sounds for its beats, and at least a twentieth of
+    // a second, so the envelope below always has room to rise
+    // and fall; a shorter written length still schedules, it
+    // just does not clip.
+    const noteEnds = Math.max(
+      noteBegins + 0.05,
+      noteBegins + event.beats * secondsPerBeat,
+    );
+    // The envelope: a quick rise to the peak, a hold, and a
+    // fall to nothing at the note's end - the shape that keeps
+    // a bare oscillator from clicking at its edges.
+    const peak = 0.22;
+    gain.gain.setValueAtTime(0, noteBegins);
+    gain.gain.linearRampToValueAtTime(peak, noteBegins + 0.02);
+    gain.gain.setValueAtTime(
+      peak,
+      Math.max(noteBegins + 0.02, noteEnds - 0.1),
+    );
+    gain.gain.linearRampToValueAtTime(0.0001, noteEnds);
+    oscillator.connect(gain);
+    gain.connect(context.destination);
+    oscillator.start(noteBegins);
+    oscillator.stop(noteEnds + 0.05);
+    soundingOscillators.push(oscillator);
+  }
+}
+
+window.strokePlaySound = playSoundEvents;
 
 // ----------------------------------------------------------------
 // Injection and the wire to Haskell.

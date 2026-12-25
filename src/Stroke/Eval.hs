@@ -21,6 +21,7 @@ import Data.Text (Text)
 import Stroke.Ast (ArithOp (..), CompareOp (..), Expr (..), LogicOp (..))
 import Stroke.Name (Name)
 import Stroke.Picture (Color (..), Picture (..))
+import Stroke.Sound (Sound (..))
 import Stroke.Value
   ( Env
   , Value (..)
@@ -163,6 +164,25 @@ evalIn env expr = case expr of
     pictureValue <- evalPicture env picture
     factorValue <- evalNumber env factor
     Right (VPicture (Scaled factorValue pictureValue))
+  NoteExpr pitch beats -> do
+    pitchValue <- evalNumber env pitch
+    beatsValue <- evalNumber env beats
+    Right (VSound (Note pitchValue beatsValue))
+  RestExpr beats -> do
+    beatsValue <- evalNumber env beats
+    Right (VSound (Rest beatsValue))
+  SequenceExpr first second -> do
+    firstValue <- evalSound env first
+    secondValue <- evalSound env second
+    Right (VSound (Sequence firstValue secondValue))
+  TogetherExpr first second -> do
+    firstValue <- evalSound env first
+    secondValue <- evalSound env second
+    Right (VSound (Together firstValue secondValue))
+  TransposeExpr sound semitones -> do
+    soundValue <- evalSound env sound
+    semitonesValue <- evalNumber env semitones
+    Right (VSound (Transposed semitonesValue soundValue))
 
 -- | Evaluate an expression that must produce a boolean.
 evalBool :: Env -> Expr -> Either EvalError Bool
@@ -203,6 +223,14 @@ evalPicture env expr = do
   case value of
     VPicture picture -> Right picture
     other -> Left (TypeMismatch KindPicture (kindOf other))
+
+-- | Evaluate an expression that must produce a sound.
+evalSound :: Env -> Expr -> Either EvalError Sound
+evalSound env expr = do
+  value <- evalIn env expr
+  case value of
+    VSound sound -> Right sound
+    other -> Left (TypeMismatch KindSound (kindOf other))
 
 -- | Evaluate an expression that must produce a list, and return
 -- its elements.

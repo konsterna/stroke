@@ -8,6 +8,7 @@ import Stroke.Web.Classes
   , memoClass
   , panesClass
   , pictureClass
+  , playSoundClass
   , rightColumnClass
   , stageClass
   , toolbarClass
@@ -41,6 +42,8 @@ main = do
         , ("picture class is the shared constant", pictureClass == "picture")
         , ("memo class is the shared constant", memoClass == "memo")
         , ("the picture canvas is styled", Text.isInfixOf ("." <> pictureClass) shellCss)
+        , ("play sound class is the shared constant", playSoundClass == "play-sound")
+        , ("the play control is styled", Text.isInfixOf ("." <> playSoundClass) shellCss)
         , ("no Blockly selector is generated", not (Text.isInfixOf ".blockly" shellCss))
         ]
   case filter (not . snd) checks of

@@ -26,3 +26,4 @@ in [../SPEC.md](../SPEC.md); ADRs record why it is that way.
 | [0017](0017-picture-values.md) | Picture as a value: the monoid, the named palette, and the stage canvas |
 | [0018](0018-color-as-a-value.md) | Color as a value: named colors, rgb mixtures, and the color input (supersedes ADR 0017's palette-only clause) |
 | [0019](0019-line-triangle-text.md) | Three more picture leaves: the stroked line, the triangle, and text (never mirrored) |
+| [0020](0020-sound-values.md) | Sound as a value: the performance model, two monoids on one identity, and playback as shell rendering |

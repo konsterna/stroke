@@ -9,6 +9,7 @@ import Stroke.Blockly (BlocklyError (..), parseWorkspaceJson)
 import Stroke.Eval (eval)
 import Stroke.Name (Name (..))
 import Stroke.Picture (Color (..), Picture (..))
+import Stroke.Sound (Sound (..))
 import Stroke.TestHelpers (num, vnum)
 import Stroke.Value (Value (..))
 import Test.Hspec (Spec, describe, it, shouldBe)
@@ -357,6 +358,59 @@ spec = do
       parseWorkspaceJson
         "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_scale\",\"inputs\":{\"PIC\":{\"block\":{\"type\":\"stroke_circle\",\"inputs\":{\"RADIUS\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":50}}}}}},\"FACTOR\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":2}}}}}]}}"
         `shouldBe` Right (ScaleExpr (CircleExpr (num 50)) (num 2))
+    it "parses a note block into a note" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_note\",\"inputs\":{\"PITCH\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":60}}},\"BEATS\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":1}}}}}]}}"
+        `shouldBe` Right (NoteExpr (num 60) (num 1))
+    it "accepts a shadow number as a note's pitch" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_note\",\"inputs\":{\"PITCH\":{\"shadow\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":60}}},\"BEATS\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":1}}}}}]}}"
+        `shouldBe` Right (NoteExpr (num 60) (num 1))
+    it "reports a missing length of a note block by name" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_note\",\"inputs\":{\"PITCH\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":60}}}}}]}}"
+        `shouldBe` Left (MissingInput "stroke_note" "BEATS")
+    it "parses a rest block into a rest" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_rest\",\"inputs\":{\"BEATS\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":2}}}}}]}}"
+        `shouldBe` Right (RestExpr (num 2))
+    it "reports a missing length of a rest block by name" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_rest\"}]}}"
+        `shouldBe` Left (MissingInput "stroke_rest" "BEATS")
+    it "parses a sequence block, the first sound before the second" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_sequence\",\"inputs\":{\"FIRST\":{\"block\":{\"type\":\"stroke_note\",\"inputs\":{\"PITCH\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":60}}},\"BEATS\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":1}}}}}},\"SECOND\":{\"block\":{\"type\":\"stroke_note\",\"inputs\":{\"PITCH\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":62}}},\"BEATS\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":1}}}}}}}}]}}"
+        `shouldBe` Right (SequenceExpr (NoteExpr (num 60) (num 1)) (NoteExpr (num 62) (num 1)))
+    it "reports a missing second sound of a sequence block by name" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_sequence\",\"inputs\":{\"FIRST\":{\"block\":{\"type\":\"stroke_rest\",\"inputs\":{\"BEATS\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":1}}}}}}}}]}}"
+        `shouldBe` Left (MissingInput "stroke_sequence" "SECOND")
+    it "parses a together block, the two sounds at once" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_together\",\"inputs\":{\"FIRST\":{\"block\":{\"type\":\"stroke_note\",\"inputs\":{\"PITCH\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":60}}},\"BEATS\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":2}}}}}},\"SECOND\":{\"block\":{\"type\":\"stroke_note\",\"inputs\":{\"PITCH\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":67}}},\"BEATS\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":2}}}}}}}}]}}"
+        `shouldBe` Right (TogetherExpr (NoteExpr (num 60) (num 2)) (NoteExpr (num 67) (num 2)))
+    it "reports a missing first sound of a together block by name" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_together\",\"inputs\":{\"SECOND\":{\"block\":{\"type\":\"stroke_rest\",\"inputs\":{\"BEATS\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":1}}}}}}}}]}}"
+        `shouldBe` Left (MissingInput "stroke_together" "FIRST")
+    it "parses a transpose block into a transposition" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_transpose\",\"inputs\":{\"SOUND\":{\"block\":{\"type\":\"stroke_note\",\"inputs\":{\"PITCH\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":60}}},\"BEATS\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":1}}}}}},\"SEMITONES\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":12}}}}}]}}"
+        `shouldBe` Right (TransposeExpr (NoteExpr (num 60) (num 1)) (num 12))
+    it "reports a missing sound of a transpose block by name" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_transpose\",\"inputs\":{\"SEMITONES\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":12}}}}}]}}"
+        `shouldBe` Left (MissingInput "stroke_transpose" "SOUND")
+    it "reports a missing shift of a transpose block by name" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_transpose\",\"inputs\":{\"SOUND\":{\"block\":{\"type\":\"stroke_rest\",\"inputs\":{\"BEATS\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":1}}}}}}}}]}}"
+        `shouldBe` Left (MissingInput "stroke_transpose" "SEMITONES")
+    it "evaluates a parsed sound workspace end to end" $
+      case parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_sequence\",\"inputs\":{\"FIRST\":{\"block\":{\"type\":\"stroke_note\",\"inputs\":{\"PITCH\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":60}}},\"BEATS\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":1}}}}}},\"SECOND\":{\"block\":{\"type\":\"stroke_note\",\"inputs\":{\"PITCH\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":62}}},\"BEATS\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":1}}}}}}}}]}}" of
+        Left parseError -> fail (show parseError)
+        Right expr -> eval expr `shouldBe` Right (VSound (Sequence (Note 60 1) (Note 62 1)))
     it "evaluates a parsed picture workspace end to end" $
       case parseWorkspaceJson
         "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_overlay\",\"inputs\":{\"FIRST\":{\"block\":{\"type\":\"stroke_circle\",\"inputs\":{\"RADIUS\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":50}}}}}},\"SECOND\":{\"block\":{\"type\":\"stroke_blank\"}}}}]}}" of

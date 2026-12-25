@@ -65,3 +65,15 @@ and the evaluator; any other block type is refused by name.
     the given number of degrees (Pictures).
   - `stroke_scale` - a picture scaled by the given factor
     (Pictures).
+  - `stroke_note` - a note: a pitch (a MIDI note number, 60
+    is middle C) sounded for the given number of beats: a
+    sound (Sound, the first block of its category).
+  - `stroke_rest` - silence for the given number of beats:
+    a sound with no notes in it, only time (Sound).
+  - `stroke_sequence` - two sounds in sequence, the second
+    starting when the first ends: a melody (Sound).
+  - `stroke_together` - two sounds starting together, the
+    whole lasting as long as the longer of them: a chord
+    (Sound).
+  - `stroke_transpose` - a sound with every pitch shifted
+    by the given number of semitones (Sound).

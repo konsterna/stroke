@@ -9,15 +9,17 @@
 --
 -- The examples live in one module per area of the core, mirroring
 -- the source: 'Stroke.EvalSpec' for the evaluator,
--- 'Stroke.PictureSpec' for pictures, 'Stroke.BlocklySpec' for the
--- workspace parser, and 'Stroke.LawsSpec' for the laws. This
--- module only runs them, in that order.
+-- 'Stroke.PictureSpec' for pictures, 'Stroke.SoundSpec' for
+-- sounds, 'Stroke.BlocklySpec' for the workspace parser, and
+-- 'Stroke.LawsSpec' for the laws. This module only runs them,
+-- in that order.
 module Main (main) where
 
 import Stroke.BlocklySpec as BlocklySpec
 import Stroke.EvalSpec as EvalSpec
 import Stroke.LawsSpec as LawsSpec
 import Stroke.PictureSpec as PictureSpec
+import Stroke.SoundSpec as SoundSpec
 import Test.Hspec (hspec)
 
 main :: IO ()
@@ -25,5 +27,6 @@ main =
   hspec $ do
     EvalSpec.spec
     PictureSpec.spec
+    SoundSpec.spec
     BlocklySpec.spec
     LawsSpec.spec

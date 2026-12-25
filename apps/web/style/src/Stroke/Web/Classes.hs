@@ -29,6 +29,7 @@ module Stroke.Web.Classes
   , rightColumnClass
   , stageClass
   , pictureClass
+  , playSoundClass
   , memoClass
   , consoleClass
   , charactersClass
@@ -98,6 +99,14 @@ stageClass = "stage"
 -- canvas, apart from Memo's fixed portrait beside it.
 pictureClass :: Text
 pictureClass = "picture"
+
+-- | The class of the stage's Play control: the button a
+-- learner presses to hear a sound value, the shell rendering
+-- that value through Web Audio (ADR 0020). The control is on
+-- the stage, not in it, so it takes its own class rather than
+-- the picture's.
+playSoundClass :: Text
+playSoundClass = "play-sound"
 
 -- | The class of the group that draws Memo inside a picture:
 -- his leaf of the drawing. A hook for readers and checks, not
