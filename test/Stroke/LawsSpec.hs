@@ -1,14 +1,23 @@
 -- | The laws of the language, stated as QuickCheck properties:
 -- the identities evaluation obeys, and the monoid laws of
--- pictures. A law is a claim about every program, not one
--- example, so the suite generates the programs and checks. The
--- picture generators live here, with the laws that use them.
+-- pictures and sounds. A law is a claim about every program,
+-- not one example, so the suite generates the programs and
+-- checks. The picture and sound generators live here, with
+-- the laws that use them.
 module Stroke.LawsSpec (spec) where
 
+import Data.Ratio ((%))
 import Stroke.Ast (ArithOp (..), Expr (..))
 import Stroke.Eval (eval, evalIn)
 import Stroke.Name (Name (..))
 import Stroke.Picture (Color (..), Picture (..), flattenPicture)
+import Stroke.Sound
+  ( NoteEvent (..)
+  , Performance (..)
+  , Sound (..)
+  , flattenSound
+  , soundLength
+  )
 import Stroke.TestHelpers
   ( addFn
   , doubleFn
@@ -71,6 +80,55 @@ genPicture = QC.sized go
                 , Scaled <$> genSmallRational <*> smaller
                 ]
 
+-- | A pitch for a generated sound: a MIDI note number in and
+-- around the treble staff, kept whole - generated sounds are
+-- melodies a learner could hum, not microtonal studies.
+genPitch :: QC.Gen Rational
+genPitch = QC.elements (map fromInteger [36, 48, 55, 59, 60, 62, 64, 65, 67, 69, 71, 72])
+
+-- | A length in beats for a generated sound: nothing and less
+-- than nothing included, so the laws are stated over the
+-- sounds that sound nothing too, not only the well-behaved
+-- ones.
+genBeats :: QC.Gen Rational
+genBeats = QC.elements [-1, 0, 1 % 2, 1, 2, 3]
+
+-- | A transposition for a generated sound: whole octaves and
+-- the intervals between them, in both directions, and none.
+genSemitones :: QC.Gen Rational
+genSemitones = QC.elements (map fromInteger [-12, -5, 0, 7, 12])
+
+-- | One sounding thing, with no composition around it: a note
+-- or a rest.
+genLeafSound :: QC.Gen Sound
+genLeafSound =
+  QC.oneof
+    [ Note <$> genPitch <*> genBeats
+    , Rest <$> genBeats
+    ]
+
+-- | Sounds of bounded depth: leaves, the two compositions of
+-- smaller sounds, and a transposition around a smaller sound.
+genSound :: QC.Gen Sound
+genSound = QC.sized go
+  where
+    go size
+      | size <= 1 = genLeafSound
+      | otherwise =
+          let smaller = go (size `div` 2)
+           in QC.oneof
+                [ genLeafSound
+                , Sequence <$> smaller <*> smaller
+                , Together <$> smaller <*> smaller
+                , Transposed <$> genSemitones <*> smaller
+                ]
+
+-- | An event moved later by the given number of beats: the
+-- shift a sequence applies to its second sound's performance.
+shiftEvent :: Rational -> NoteEvent -> NoteEvent
+shiftEvent delay (NoteEvent start pitch beats) =
+  NoteEvent (start + delay) pitch beats
+
 spec :: Spec
 spec = do
   describe "laws (QuickCheck)" $ do
@@ -122,6 +180,67 @@ spec = do
       forAll genPicture $ \a ->
         forAll genPicture $ \b ->
           flattenPicture (a <> b) == flattenPicture a ++ flattenPicture b
+    prop "the zero-length rest is a left identity for sequence" $
+      forAll genSound $ \sound ->
+        Sequence (Rest 0) sound == sound
+    prop "the zero-length rest is a right identity for sequence" $
+      forAll genSound $ \sound ->
+        Sequence sound (Rest 0) == sound
+    prop "sequence is associative" $
+      forAll genSound $ \a ->
+        forAll genSound $ \b ->
+          forAll genSound $ \c ->
+            Sequence (Sequence a b) c == Sequence a (Sequence b c)
+    prop "the zero-length rest is a left identity for playing together" $
+      forAll genSound $ \sound ->
+        Together (Rest 0) sound == sound
+    prop "the zero-length rest is a right identity for playing together" $
+      forAll genSound $ \sound ->
+        Together sound (Rest 0) == sound
+    prop "playing together is commutative" $
+      forAll genSound $ \a ->
+        forAll genSound $ \b ->
+          Together a b == Together b a
+    prop "playing together is associative" $
+      forAll genSound $ \a ->
+        forAll genSound $ \b ->
+          forAll genSound $ \c ->
+            Together (Together a b) c == Together a (Together b c)
+    prop "silence is a left identity for parallel composition" $
+      forAll genSound $ \sound ->
+        mempty <> sound == sound
+    prop "silence is a right identity for parallel composition" $
+      forAll genSound $ \sound ->
+        sound <> mempty == sound
+    prop "parallel composition is associative" $
+      forAll genSound $ \a ->
+        forAll genSound $ \b ->
+          forAll genSound $ \c ->
+            (a <> b) <> c == a <> (b <> c)
+    prop "transposing by nothing changes nothing" $
+      forAll genSound $ \sound ->
+        Transposed 0 sound == sound
+    prop "transpositions add up" $
+      forAll genSemitones $ \a ->
+        forAll genSemitones $ \b ->
+          forAll genSound $ \sound ->
+            Transposed a (Transposed b sound) == Transposed (a + b) sound
+    prop "a sequence lasts the sum of its parts" $
+      forAll genSound $ \a ->
+        forAll genSound $ \b ->
+          soundLength (Sequence a b) == soundLength a + soundLength b
+    prop "sounds played together last as long as the longer of them" $
+      forAll genSound $ \a ->
+        forAll genSound $ \b ->
+          soundLength (Together a b) == max (soundLength a) (soundLength b)
+    prop "a sequence's events are its first sound's, then its second's shifted" $
+      forAll genSound $ \a ->
+        forAll genSound $ \b ->
+          performanceEvents (flattenSound (Sequence a b))
+            == performanceEvents (flattenSound a)
+              ++ map
+                (shiftEvent (soundLength a))
+                (performanceEvents (flattenSound b))
     prop "division by a non-zero rational is exact" $
       forAll genRational $ \a ->
         forAll genRational $ \b ->
