@@ -71,7 +71,7 @@ import Stroke.Web.Classes
   )
 import Stroke.Eval (EvalError (..), eval)
 import Stroke.Name (Name (..))
-import Stroke.Picture (Picture (..), colorHex, defaultColor)
+import Stroke.Picture (Color (..), Picture (..), colorHex, defaultColor)
 import Stroke.Value (Value (..))
 
 -- | What the stage is showing, as data: a learner either has
@@ -150,7 +150,10 @@ runWorkspace workspaceJson =
 -- | A value, written the way a learner should read it: exact
 -- numbers stay exact (a third is @1\/3@, not 0.333...), text is
 -- shown as itself, a function is named as what it is rather than
--- printed as its innards.
+-- printed as its innards. A named color is shown by its name,
+-- the word the learner picked; a mixed color has no name, so
+-- it is shown as the hex it resolves to - the one canonical
+-- rendering the core keeps for every color.
 formatValue :: Value -> Text
 formatValue value = case value of
   VNumber number
@@ -164,6 +167,9 @@ formatValue value = case value of
   VList elements ->
     "[" <> Text.intercalate ", " (map formatValue elements) <> "]"
   VPicture _ -> "<picture>"
+  VColor color -> case color of
+    Rgb {} -> colorHex color
+    _ -> Text.pack (show color)
   VClosure {} -> "<function>"
 
 -- | A parse refusal, written for a learner: what was wrong, named

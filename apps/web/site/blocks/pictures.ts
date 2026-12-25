@@ -15,16 +15,22 @@
 // between them that neither uses, far enough from both to tell
 // apart at a glance.
 //
-// Every block's output carries the Picture check, and every
-// picture input asks for it, so a picture only connects where a
-// picture fits - the type decides the connector shape, as
-// docs/SPEC.md promises. The number inputs (a radius, a move,
-// a number of degrees) carry the Number check, like the
-// arithmetic blocks' inputs.
+// Every picture block's output carries the Picture check, and
+// every picture input asks for it, so a picture only connects
+// where a picture fits - the type decides the connector shape,
+// as docs/SPEC.md promises. Colors are values too (ADR 0018):
+// the two color blocks carry the Color check, and the color
+// block's COLOR input asks for it, so a color only connects
+// where a color fits. The number inputs (a radius, a move,
+// a number of degrees, a color's components) carry the Number
+// check, like the arithmetic blocks' inputs.
 //
 // The toolbox entries arrive complete: shapes hold shadow
-// numbers, and the composing blocks hold whole shadow pictures
-// (a circle, a rectangle), so a freshly dragged-out block is
+// numbers, the composing blocks hold whole shadow pictures
+// (a circle, a rectangle), the color block holds a shadow
+// named color, and the rgb block holds its three shadow
+// numbers (255, 0, 0 - red, the mixture a learner expects
+// those numbers to make), so a freshly dragged-out block is
 // already a program the core can evaluate and the stage can
 // draw. The overlay's reading is drawing order - "… then … on
 // top": the first picture is drawn first, the second lands on
@@ -44,16 +50,16 @@
 // another" the language has, so the downward axis that in
 // Scratch belongs to the statement stack belongs in Stroke
 // to composition. The header row carries the verb
-// and its own small inputs (the color dropdown, the degrees,
-// the factor; the move's two numbers take a labelled row
-// each, for the reason the move block's own comment gives);
-// the picture sits on its own row inside the block; and an
-// empty closing row is the container's bottom arm. A
-// chain like move (turn (scale (circle))) stacks a row at a
-// time instead of stretching into one long pill. Only the
-// rows changed; each block's type, field, and input names are
-// the pill's, so saved programs and the core parser are
-// untouched.
+// and its own small inputs (the degrees, the factor; the
+// move's two numbers take a labelled row each, for the reason
+// the move block's own comment gives); the picture sits on
+// its own row inside the block; and an empty closing row is
+// the container's bottom arm. A chain like
+// move (turn (scale (circle))) stacks a row at a time instead
+// of stretching into one long pill. The color block's first
+// row inside is its COLOR input - the color is a block of its
+// own now, not a dropdown on the color block (ADR 0018) - and
+// its picture takes the row under it.
 
 const picturesColor = 310;
 
@@ -64,10 +70,10 @@ const picturesColor = 310;
 // The shades are a mirror: colorHex in the core
 // (src/Stroke/Picture.hs) is the canonical table, the one
 // place the palette's shades are written for the language,
-// and the hexes here copy it so the color block's dropdown
-// can draw each color's swatch in its true shade. If a shade
-// ever changes, it changes in the core first and this table
-// follows.
+// and the hexes here copy it so the named-color block's
+// dropdown can draw each color's swatch in its true shade.
+// If a shade ever changes, it changes in the core first and
+// this table follows.
 interface PaletteColor {
   readonly name: string;
   readonly value: string;
@@ -119,8 +125,8 @@ function colorSwatch(color: PaletteColor): FieldDropdownImage {
   };
 }
 
-// The color block's dropdown: each color offered as its
-// swatch-and-name label, paired with the value Blockly
+// The named-color block's dropdown: each color offered as
+// its swatch-and-name label, paired with the value Blockly
 // serializes for it.
 const colorOptions: readonly (readonly [FieldDropdownImage, string])[] =
   paletteColors.map(
@@ -185,18 +191,43 @@ const picturesBlocks: readonly JsonBlockDefinition[] = [
       'Draw the first picture, then the second on top of it: one picture made of both.',
   },
   {
-    type: 'stroke_color',
-    message0: 'color %1',
+    type: 'stroke_named_color',
+    message0: '%1',
     args0: [
       {type: 'field_dropdown', name: 'COLOR', options: colorOptions},
     ],
+    output: 'Color',
+    colour: picturesColor,
+    tooltip: 'A color of the palette, picked by name.',
+  },
+  {
+    type: 'stroke_rgb',
+    message0: 'rgb %1 %2 %3',
+    args0: [
+      {type: 'input_value', name: 'RED', check: 'Number'},
+      {type: 'input_value', name: 'GREEN', check: 'Number'},
+      {type: 'input_value', name: 'BLUE', check: 'Number'},
+    ],
+    inputsInline: true,
+    output: 'Color',
+    colour: picturesColor,
+    tooltip:
+      'A color mixed from three numbers: how much red, how much green, ' +
+      'how much blue - each from 0 (none) to 255 (the most).',
+  },
+  {
+    type: 'stroke_color',
+    message0: 'color',
+    args0: [],
     message1: '%1',
-    args1: [{type: 'input_value', name: 'PIC', check: 'Picture'}],
+    args1: [{type: 'input_value', name: 'COLOR', check: 'Color'}],
+    message2: '%1',
+    args2: [{type: 'input_value', name: 'PIC', check: 'Picture'}],
     // The closing row: no fields, no input - just a band of
     // the block's own colour under the picture, the bottom
     // arm of the container (ADR 0015).
-    message2: '',
-    args2: [],
+    message3: '',
+    args3: [],
     output: 'Picture',
     colour: picturesColor,
     tooltip:
@@ -276,7 +307,17 @@ const picturesToolbox: ToolboxCategory = {
     {
       kind: 'block',
       type: 'stroke_color',
-      inputs: {PIC: shadowCircle(50)},
+      inputs: {COLOR: shadowNamedColor('RED'), PIC: shadowCircle(50)},
+    },
+    {kind: 'block', type: 'stroke_named_color'},
+    {
+      kind: 'block',
+      type: 'stroke_rgb',
+      inputs: {
+        RED: shadowNumber(255),
+        GREEN: shadowNumber(0),
+        BLUE: shadowNumber(0),
+      },
     },
     {
       kind: 'block',
