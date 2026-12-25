@@ -21,7 +21,8 @@ composed expressions stack downward in container rows instead
 of nesting sideways. The container is the default for anything
 beyond the basically trivial - so far the lambda, let, call,
 overlay, the picture transforms (color, move, turn, scale),
-and the higher-order list blocks (map, filter, fold) - while
+the higher-order list blocks (map, filter, fold), and the
+sound blocks that compose (sequence, together, transpose) - while
 leaves and small operator pills (literals, name
 references, the picture leaves, arithmetic, comparison) stay
 compact. The yardstick is the composition length and depth a
