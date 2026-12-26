@@ -226,10 +226,12 @@ interface ToolboxBlockEntry {
   readonly kind: 'block';
   readonly type: string;
   // The saved state the block is created with, for a block
-  // whose shape is state - so far only the list block, whose
-  // state is its item count. Absent when the block's definition
-  // alone fixes its shape.
-  readonly extraState?: {readonly itemCount: number};
+  // whose shape is state: the list block's state is its item
+  // count, a chain block's state is its row count (chains.ts).
+  // Absent when the block's definition alone fixes its shape.
+  readonly extraState?:
+    | {readonly itemCount: number}
+    | {readonly rowCount: number};
   // Shadow blocks pre-placed in the block's inputs, keyed by
   // input name; absent when the block arrives with empty inputs.
   readonly inputs?: {

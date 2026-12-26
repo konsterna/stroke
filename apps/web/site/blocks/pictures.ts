@@ -357,6 +357,19 @@ const picturesToolbox: ToolboxCategory = {
       inputs: {FIRST: shadowCircle(50), SECOND: shadowRectangle(80, 50)},
     },
     {
+      // The over chain (chains.ts, ADR 0022): the overlay's
+      // rows, three to start with, the gear adding and
+      // removing from there.
+      kind: 'block',
+      type: 'stroke_over_chain',
+      extraState: {rowCount: 3},
+      inputs: {
+        ROW0: shadowCircle(50),
+        ROW1: shadowRectangle(80, 50),
+        ROW2: shadowCircle(25),
+      },
+    },
+    {
       kind: 'block',
       type: 'stroke_color',
       inputs: {COLOR: shadowNamedColor('RED'), PIC: shadowCircle(50)},
