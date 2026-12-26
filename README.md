@@ -28,7 +28,7 @@ agent.
 > to try out, not as the only home for a project you care about: keep
 > an exported copy of anything that matters somewhere else.
 
-## Status: phase 1, foundation only
+## Status: the expression layer, with pictures and sounds
 
 What exists today, stated against its evidence:
 
@@ -39,16 +39,24 @@ What exists today, stated against its evidence:
 - **The pure core of the language**, as the Haskell library
   `stroke-core`: the expression AST, the value type, and a pure
   evaluator returning `Either EvalError Value`, with hspec and
-  QuickCheck tests. This is the first vertical slice of the pure
-  layer only: no pictures, no monad layer, no editor yet.
+  QuickCheck tests. Every expression form in the SPEC has a core
+  implementation, including pictures and sounds as values.
+- **The block editor, live.** Blockly with the Zelos renderer
+  (ADR 0004) and a Miso front end (ADR 0003), in the three-pane
+  homage layout: a category palette, a workspace, and a stage.
+  Every core expression form has a block; programs evaluate live
+  as they are built, pictures draw on the stage, and sounds play
+  from it. The site is fully static and deploys on every merge
+  (ADR 0005, ADR 0013).
 - **The toolchain record.** [docs/toolchain.md](docs/toolchain.md)
   states exactly what is installed and verified on the development
   machine, and what is still an open item. Nothing is claimed there
   that was not run.
 
-Not built yet: the block editor (Blockly with the Zelos renderer,
-ADR 0004), the Miso front end (ADR 0003), the picture and sound
-values, the monad layer, and the static site itself (ADR 0005).
+Not built yet: pattern matching, the activity skeleton
+(`init` / `update` / `view`) as blocks, the monad layer, saving
+and loading projects, tutorials, and any language other than
+English.
 
 ## The shape of every program
 

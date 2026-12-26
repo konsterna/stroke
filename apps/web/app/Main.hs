@@ -648,7 +648,7 @@ readBuildStamp = do
 -- of truth - at the time of ADR 0016; the build is honestly
 -- unnamed, so it says @dev@.
 fallbackBuildStamp :: Text
-fallbackBuildStamp = "Pre-release v0.3.0 dev"
+fallbackBuildStamp = "Pre-release v0.4.0 dev"
 
 -- | The build-info the page carries, as one text: the version
 -- and the build, space-separated, or the empty text when the
