@@ -214,6 +214,174 @@ function playSoundEvents(eventsJson: string): void {
 window.strokePlaySound = playSoundEvents;
 
 // ----------------------------------------------------------------
+// Project files and storage (ADR 0021).
+//
+// The File menu's work is split the way the whole shell is:
+// the Haskell side decides (the core parses and renders the
+// project file format; the shell words the refusals), and this
+// section does the browser's parts - keeping the autosave,
+// downloading a file, picking one, and loading a workspace
+// serialization into the editor. The glue never interprets
+// the project format: a picked file's text travels to Haskell
+// untouched, and a downloaded file's text arrives from Haskell
+// complete.
+//
+// The storage model is one key. Every workspace report (see
+// reportWorkspace below) also writes the workspace
+// serialization itself to local storage as the autosave, and
+// injection restores it, so a reload - or a browser closed and
+// reopened - never loses the program on the canvas. The
+// autosave is storage, not the interchange format: it holds
+// the bare serialization because nothing but this page reads
+// it, and the core validates the restored workspace when it is
+// reported, exactly as it validates every workspace. Storage
+// can be unavailable - a browser that refuses it, an origin
+// that has none - and both helpers below treat that as "no
+// autosave", never as an error: the editor must work without
+// it.
+
+// The local storage key the autosave lives under.
+const AUTOSAVE_STORAGE_KEY = 'stroke.autosave';
+
+// The one name a downloaded project file is saved under: the
+// menu's projects are untitled in this phase (ADR 0021), so
+// the format's name is the file's.
+const PROJECT_FILE_NAME = 'project.stroke.json';
+
+function saveAutosave(stateJson: string): void {
+  try {
+    window.localStorage.setItem(AUTOSAVE_STORAGE_KEY, stateJson);
+  } catch {
+    // Unavailable storage is a page without an autosave, not
+    // a broken editor; see the section note above.
+  }
+}
+
+function readAutosave(): string | null {
+  try {
+    return window.localStorage.getItem(AUTOSAVE_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+// Load a workspace serialization into the editor, and answer
+// whether it loaded. This is the one destructive-looking act
+// the glue performs on the program, so it is careful: the
+// current state is snapshotted first, events are disabled
+// while the load runs (a load is not a learner's edit, and the
+// change listener below must not report half-loaded states),
+// and a load the editor refuses - a block type it does not
+// know, a shape its deserializer rejects - restores the
+// snapshot before answering false. A refused file therefore
+// leaves the workspace exactly as it was, which the shell's
+// refusal message relies on. A successful load is reported
+// like any other change.
+// Read a workspace serialization's text into the state object
+// Blockly's loader takes, or null when the text is not a JSON
+// object at all. The check is the boundary discipline of
+// ADR 0011, as in readSoundEvents above: what the loader makes
+// of the object's contents is the loader's business, answered
+// by loadWorkspaceState's boolean.
+function readWorkspaceState(
+  stateJson: string,
+): {[key: string]: unknown} | null {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(stateJson);
+  } catch {
+    return null;
+  }
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+    return null;
+  }
+  return parsed as {[key: string]: unknown};
+}
+
+function loadWorkspaceState(stateJson: string): boolean {
+  if (workspace === null) return false;
+  const state = readWorkspaceState(stateJson);
+  if (state === null) return false;
+  const before = Blockly.serialization.workspaces.save(workspace);
+  try {
+    Blockly.Events.disable();
+    Blockly.serialization.workspaces.load(state, workspace);
+  } catch {
+    try {
+      Blockly.serialization.workspaces.load(before, workspace);
+    } catch {
+      // The snapshot came from save() on this very workspace a
+      // moment ago; if even that cannot load, the editor is
+      // broken past what this function can repair, and the
+      // honest answer is still false.
+    }
+    return false;
+  } finally {
+    Blockly.Events.enable();
+  }
+  reportWorkspace();
+  return true;
+}
+
+window.strokeLoadWorkspace = loadWorkspaceState;
+
+// Save a rendered project file to the learner's computer,
+// under the format's one file name. The download is an anchor
+// with a blob URL, the ordinary static-page mechanism: the
+// site has no server to hand the file out (ADR 0005).
+function downloadProjectFile(fileText: string): void {
+  if (typeof window.URL.createObjectURL !== 'function') return;
+  const blob = new window.Blob([fileText], {type: 'application/json'});
+  const url = window.URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = PROJECT_FILE_NAME;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  window.URL.revokeObjectURL(url);
+}
+
+window.strokeDownloadProject = downloadProjectFile;
+
+// The file picker for Load from your computer: one hidden file
+// input, created on first use, whose chosen file is read as
+// text and handed to the Haskell shell through
+// window.strokeOnProjectFile. The input accepts the project
+// extension (and JSON generally, for files a learner renamed);
+// what the file *is* is the core parser's decision, not the
+// picker's.
+let projectFileInput: HTMLInputElement | null = null;
+
+function pickProjectFile(): void {
+  if (projectFileInput === null) {
+    projectFileInput = document.createElement('input');
+    projectFileInput.type = 'file';
+    projectFileInput.accept = '.stroke.json,application/json';
+    projectFileInput.hidden = true;
+    projectFileInput.addEventListener('change', () => {
+      void readPickedProjectFile();
+    });
+    document.body.appendChild(projectFileInput);
+  }
+  // Clearing the value first is what lets the same file be
+  // picked twice in a row: a file input only reports a change
+  // when the pick differs from the value it already holds.
+  projectFileInput.value = '';
+  projectFileInput.click();
+}
+
+async function readPickedProjectFile(): Promise<void> {
+  const file = projectFileInput?.files?.[0];
+  if (file === undefined) return;
+  const fileText = await file.text();
+  const callback = window.strokeOnProjectFile;
+  if (callback !== undefined) callback(fileText);
+}
+
+window.strokePickProjectFile = pickProjectFile;
+
+// ----------------------------------------------------------------
 // Injection and the wire to Haskell.
 //
 // The shell (Haskell) renders an empty #blockly-workspace element
@@ -227,10 +395,17 @@ let workspace: WorkspaceSvg | null = null;
 
 function reportWorkspace(): void {
   if (workspace === null) return;
+  const stateJson = JSON.stringify(
+    Blockly.serialization.workspaces.save(workspace),
+  );
+  // Every report is also the autosave (ADR 0021): the program
+  // on the canvas is kept in the browser as it changes, so a
+  // reload restores it. The write is the glue's own storage
+  // business, done whether or not the shell is listening yet.
+  saveAutosave(stateJson);
   const callback = window.strokeOnWorkspaceChanged;
   if (callback === undefined) return;
-  const state = Blockly.serialization.workspaces.save(workspace);
-  callback(JSON.stringify(state));
+  callback(stateJson);
 }
 
 // ----------------------------------------------------------------
@@ -437,9 +612,20 @@ function initEditor(): boolean {
     Blockly.svgResize(injected);
   });
 
-  // Report the starting state too, so the console describes the
-  // empty workspace honestly instead of waiting for a first edit.
-  reportWorkspace();
+  // Restore the autosave, if there is one (ADR 0021): the
+  // program that was on the canvas when the page was last open
+  // comes back before anything is reported, and the load
+  // reports it like any other change. An autosave that cannot
+  // be loaded - a hand-edited or corrupted store - falls
+  // through to reporting the empty workspace the editor
+  // started with; the store is a convenience, never a gate.
+  const autosaved = readAutosave();
+  if (autosaved === null || !loadWorkspaceState(autosaved)) {
+    // Report the starting state too, so the console describes
+    // the empty workspace honestly instead of waiting for a
+    // first edit.
+    reportWorkspace();
+  }
   return true;
 }
 

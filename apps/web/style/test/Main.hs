@@ -5,7 +5,12 @@ import Stroke.Web.Classes
   ( buildStampClass
   , charactersClass
   , consoleClass
+  , fileMenuButtonClass
+  , fileMenuClass
+  , fileMenuItemClass
+  , fileMenuListClass
   , memoClass
+  , menuScrimClass
   , panesClass
   , pictureClass
   , playSoundClass
@@ -44,6 +49,16 @@ main = do
         , ("the picture canvas is styled", Text.isInfixOf ("." <> pictureClass) shellCss)
         , ("play sound class is the shared constant", playSoundClass == "play-sound")
         , ("the play control is styled", Text.isInfixOf ("." <> playSoundClass) shellCss)
+        , ("file menu class is the shared constant", fileMenuClass == "file-menu")
+        , ("the file menu is styled", Text.isInfixOf ("." <> fileMenuClass) shellCss)
+        , ("file menu button class is the shared constant", fileMenuButtonClass == "file-menu-button")
+        , ("the file menu button is styled", Text.isInfixOf ("." <> fileMenuButtonClass) shellCss)
+        , ("file menu list class is the shared constant", fileMenuListClass == "file-menu-list")
+        , ("the file menu list is styled", Text.isInfixOf ("." <> fileMenuListClass) shellCss)
+        , ("file menu item class is the shared constant", fileMenuItemClass == "file-menu-item")
+        , ("the file menu item is styled", Text.isInfixOf ("." <> fileMenuItemClass) shellCss)
+        , ("menu scrim class is the shared constant", menuScrimClass == "menu-scrim")
+        , ("the menu scrim is styled", Text.isInfixOf ("." <> menuScrimClass) shellCss)
         , ("no Blockly selector is generated", not (Text.isInfixOf ".blockly" shellCss))
         ]
   case filter (not . snd) checks of

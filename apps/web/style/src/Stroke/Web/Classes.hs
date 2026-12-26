@@ -25,6 +25,11 @@ module Stroke.Web.Classes
   , panesClass
   , logoClass
   , wordmarkClass
+  , fileMenuClass
+  , fileMenuButtonClass
+  , fileMenuListClass
+  , fileMenuItemClass
+  , menuScrimClass
   , buildStampClass
   , rightColumnClass
   , stageClass
@@ -80,6 +85,33 @@ logoClass = "logo"
 -- "Stroke" as live text, so it stays crisp at any size.
 wordmarkClass :: Text
 wordmarkClass = "wordmark"
+
+-- | The class of the File menu's place in the toolbar
+-- (ADR 0021): the wrapper that holds the menu button and, when
+-- the menu is open, its list, positioned against the button.
+fileMenuClass :: Text
+fileMenuClass = "file-menu"
+
+-- | The class of the File menu's button in the toolbar: an
+-- original document glyph, the word File, and a caret - the
+-- menu-button form the toolbar's menus take (ADR 0021).
+fileMenuButtonClass :: Text
+fileMenuButtonClass = "file-menu-button"
+
+-- | The class of the File menu's open list: the three things a
+-- learner can do with a project file, dropped below the button.
+fileMenuListClass :: Text
+fileMenuListClass = "file-menu-list"
+
+-- | The class of one item in the File menu's list.
+fileMenuItemClass :: Text
+fileMenuItemClass = "file-menu-item"
+
+-- | The class of the scrim behind an open menu: a transparent
+-- element over the whole page whose one job is to catch the
+-- click that closes the menu.
+menuScrimClass :: Text
+menuScrimClass = "menu-scrim"
 
 -- | The class of the build stamp at the toolbar's right end:
 -- the release and the build it came from (ADR 0016).

@@ -68,6 +68,7 @@ import qualified Clay.Flexbox as Flex
 import qualified Clay.Font as Font
 import qualified Clay.Geometry as Geometry
 import qualified Clay.Media as Media
+import qualified Clay.Pseudo as Pseudo
 import qualified Clay.Selector as Selector
 import qualified Clay.Size as Size
 import qualified Clay.Stylesheet as Stylesheet
@@ -79,7 +80,12 @@ import Stroke.Web.Classes
   , buildStampClass
   , charactersClass
   , consoleClass
+  , fileMenuButtonClass
+  , fileMenuClass
+  , fileMenuItemClass
+  , fileMenuListClass
   , logoClass
+  , menuScrimClass
   , panesClass
   , paletteBackdropId
   , pictureClass
@@ -180,6 +186,99 @@ shellStylesheet = do
       [sansSerif]
     fontSize (Size.rem 1.3)
     fontWeight Font.bold
+
+  -- The File menu (ADR 0021): the toolbar's first menu,
+  -- modelled on Scratch's screen menu - a menu button in the
+  -- bar (an original document glyph, the word File, and a
+  -- caret) and a list that drops below it. The mimicry is the
+  -- layout and the behaviour; the assets, the words, and the
+  -- ground are Stroke's own (ADR 0006, ADR 0016). The wrapper
+  -- is the list's anchor, so the list drops from the button's
+  -- foot, over the panes.
+  byOwnClass fileMenuClass ? do
+    position Display.relative
+    display Display.flex
+    Flex.alignItems Clay.center
+    Geometry.marginLeft (Size.rem 0.75)
+
+  byOwnClass fileMenuButtonClass ? do
+    display Display.flex
+    Flex.alignItems Clay.center
+    Geometry.padding (Size.rem 0.3) (Size.rem 0.6) (Size.rem 0.3) (Size.rem 0.6)
+    border nil Clay.none white
+    Clay.borderRadius (Size.rem 0.4) (Size.rem 0.4) (Size.rem 0.4) (Size.rem 0.4)
+    backgroundColor toolbarGround
+    color deepTeal
+    -- The button is the Miso view's element, in the page's own
+    -- stack; the raw escape states the inherited family
+    -- exactly, as it does for the shell's other buttons
+    -- (ADR 0014).
+    "font-family" Stylesheet.-: "inherit"
+    fontSize (Size.rem 1)
+    fontWeight Font.bold
+    Display.cursor Display.pointer
+
+  (byOwnClass fileMenuButtonClass Selector.# Pseudo.hover) ?
+    backgroundColor (rgba 16 49 46 0.12)
+
+  -- The glyph and the caret inside the button are inline SVG
+  -- the view draws; they take the button's text size, so the
+  -- three parts of the button read as one line.
+  (byOwnClass fileMenuButtonClass `Selector.deep` Elements.svg) ? do
+    width (Size.rem 1.05)
+    height (Size.rem 1.05)
+    Flex.flex 0 0 auto
+
+  byOwnClass fileMenuListClass ? do
+    position Display.absolute
+    Geometry.top (pct 100)
+    Geometry.left nil
+    Geometry.marginTop (Size.rem 0.45)
+    Geometry.minWidth (Size.rem 13)
+    display Display.flex
+    flexDirection Flex.column
+    Geometry.padding (Size.rem 0.35) nil (Size.rem 0.35) nil
+    backgroundColor white
+    border (px 1) solid shellBorder
+    Clay.borderRadius (Size.rem 0.5) (Size.rem 0.5) (Size.rem 0.5) (Size.rem 0.5)
+    Box.boxShadow
+      ( pure
+          ( Box.bsColor
+              shadowColour
+              (Box.shadowWithBlur nil (Size.rem 0.25) (Size.rem 0.75))
+          )
+      )
+    Display.zIndex 1000
+
+  byOwnClass fileMenuItemClass ? do
+    display Display.block
+    width (pct 100)
+    Geometry.padding (Size.rem 0.5) (Size.rem 0.9) (Size.rem 0.5) (Size.rem 0.9)
+    border nil Clay.none white
+    backgroundColor white
+    color deepTeal
+    "font-family" Stylesheet.-: "inherit"
+    -- Clay's text-align values name the CSS 2.1 keywords
+    -- through side types this use does not need; the raw
+    -- escape says the one keyword exactly (ADR 0014).
+    "text-align" Stylesheet.-: "left"
+    fontSize (Size.rem 0.95)
+    Display.cursor Display.pointer
+
+  (byOwnClass fileMenuItemClass Selector.# Pseudo.hover) ?
+    backgroundColor shellBackground
+
+  -- The scrim behind an open menu: the whole page, transparent,
+  -- under the list and over everything else, so the click that
+  -- lands anywhere else is the click that closes the menu.
+  byOwnClass menuScrimClass ? do
+    position Display.fixed
+    Geometry.top nil
+    Geometry.right nil
+    Geometry.bottom nil
+    Geometry.left nil
+    Display.zIndex 990
+    backgroundColor (rgba 0 0 0 0)
 
   byOwnClass buildStampClass ? do
     Geometry.marginLeft auto
@@ -314,6 +413,13 @@ narrowStyles =
     byOwnClass panesClass ? flexDirection Flex.column
 
     byOwnClass buildStampClass ? fontSize (Size.rem 0.7)
+
+    -- The bar's left end tightens with the stamp: the wordmark
+    -- shrinks a step and the File menu moves closer, so the
+    -- logo, the menu, and the stamp still share the bar.
+    byOwnClass wordmarkClass ? fontSize (Size.rem 1.05)
+
+    byOwnClass fileMenuClass ? Geometry.marginLeft (Size.rem 0.35)
 
     (byOwnId strokeAppId `Selector.deep` Elements.main_) ?
       Geometry.minHeight nil

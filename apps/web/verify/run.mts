@@ -42,10 +42,17 @@ import type {BlockSvg, WorkspaceSvg} from 'blockly';
 // answers most of them.
 const narrowMediaQuery = '(max-width: 720px)';
 type MediaChangeListener = (event: {matches: boolean; media: string}) => void;
-const mediaChangeListeners = new Set<MediaChangeListener>();
+// One listener set per opened page: the harness opens the page
+// twice (see openPage), and a flip of the fake viewport is a
+// fact about the first page's window - the second page is a
+// reload, closed again before any flipping happens.
+const pageMediaListeners: Array<Set<MediaChangeListener>> = [];
 let viewportIsNarrow = false;
 
-function fakeMatchMedia(query: string): {
+function fakeMatchMedia(
+  listeners: Set<MediaChangeListener>,
+  query: string,
+): {
   matches: boolean;
   media: string;
   onchange: null;
@@ -62,29 +69,70 @@ function fakeMatchMedia(query: string): {
     media: query,
     onchange: null,
     addEventListener: (_type, listener) => {
-      mediaChangeListeners.add(listener);
+      listeners.add(listener);
     },
     removeEventListener: (_type, listener) => {
-      mediaChangeListeners.delete(listener);
+      listeners.delete(listener);
     },
     addListener: (listener) => {
-      mediaChangeListeners.add(listener);
+      listeners.add(listener);
     },
     removeListener: (listener) => {
-      mediaChangeListeners.delete(listener);
+      listeners.delete(listener);
     },
     dispatchEvent: () => false,
   };
 }
 
 // Flip the fake viewport across the breakpoint, notifying the
-// listeners the page registered, as a browser would on a resize
-// or a rotation.
+// listeners the first page registered, as a browser would on a
+// resize or a rotation.
 function setNarrowViewport(narrow: boolean): void {
   viewportIsNarrow = narrow;
-  for (const listener of mediaChangeListeners) {
+  for (const listener of pageMediaListeners[0] ?? []) {
     listener({matches: narrow, media: narrowMediaQuery});
   }
+}
+
+// Three more browser APIs jsdom answers too weakly, faked the
+// same way as matchMedia above, for the project-file checks
+// (ADR 0021):
+//
+// - localStorage: jsdom refuses it for the harness's file://
+//   origin ("not available for opaque origins"), so the fake
+//   below is an in-memory store. It is backed by one Map shared
+//   by every page the harness opens, which is what makes the
+//   reload check possible: a second page over the same Map is
+//   the same browser's storage, reopened.
+// - confirm: jsdom's is unimplemented and answers undefined;
+//   the fake answers the variable below, which the New checks
+//   set to yes or no as a learner at the dialog would.
+// - URL.createObjectURL: jsdom has none; the fake records the
+//   blob it is handed, so the download check can read the exact
+//   bytes the glue offered the browser, and answers a harmless
+//   URL for the anchor the glue clicks.
+const harnessStorageData = new Map<string, string>();
+let harnessConfirmAnswer = true;
+const downloadedBlobs: Blob[] = [];
+
+function fakeLocalStorage(): Storage {
+  return {
+    get length() {
+      return harnessStorageData.size;
+    },
+    clear: () => {
+      harnessStorageData.clear();
+    },
+    getItem: (key: string) => harnessStorageData.get(key) ?? null,
+    key: (index: number) =>
+      Array.from(harnessStorageData.keys())[index] ?? null,
+    removeItem: (key: string) => {
+      harnessStorageData.delete(key);
+    },
+    setItem: (key: string, value: string) => {
+      harnessStorageData.set(key, value);
+    },
+  };
 }
 
 const siteDir = join(dirname(fileURLToPath(import.meta.url)), '..', 'out');
@@ -112,46 +160,77 @@ virtualConsole.on('error', (message) => {
   pageErrors.push(String(message));
 });
 
-const dom = new JSDOM(html, {
-  url: pageUrl,
-  resources: 'usable',
-  runScripts: 'dangerously',
-  pretendToBeVisual: true,
-  virtualConsole,
-  beforeParse(window) {
-    // jsdom does not implement SVG geometry. Blockly's renderer
-    // measures text and blocks through these APIs; the stubs give
-    // every measurement the same harmless answer, which is all a
-    // logic check needs (nothing here asserts pixels). They are
-    // installed with Object.assign because that is the honest API
-    // for extending a prototype with properties its type does not
-    // declare - the SVGElement prototype has no getBBox in the DOM
-    // types, and a stub is exactly an undeclared addition.
-    Object.assign(window.SVGElement.prototype, {
-      getBBox: () => ({x: 0, y: 0, width: 20, height: 20}),
-      getComputedTextLength: () => 20,
-      getScreenCTM: () => ({
-        a: 1, b: 0, c: 0, d: 1, e: 0, f: 0,
-        inverse() {
-          return this;
+// Open the assembled site in a fresh page. The harness opens
+// the page twice: once for the checks themselves, and once
+// more over the same fake storage, which is what a reload is -
+// the same browser, the same store, a new page (ADR 0021).
+function openPage(): JSDOM {
+  return new JSDOM(html, {
+    url: pageUrl,
+    resources: 'usable',
+    runScripts: 'dangerously',
+    pretendToBeVisual: true,
+    virtualConsole,
+    beforeParse(window) {
+      // jsdom does not implement SVG geometry. Blockly's renderer
+      // measures text and blocks through these APIs; the stubs give
+      // every measurement the same harmless answer, which is all a
+      // logic check needs (nothing here asserts pixels). They are
+      // installed with Object.assign because that is the honest API
+      // for extending a prototype with properties its type does not
+      // declare - the SVGElement prototype has no getBBox in the DOM
+      // types, and a stub is exactly an undeclared addition.
+      Object.assign(window.SVGElement.prototype, {
+        getBBox: () => ({x: 0, y: 0, width: 20, height: 20}),
+        getComputedTextLength: () => 20,
+        getScreenCTM: () => ({
+          a: 1, b: 0, c: 0, d: 1, e: 0, f: 0,
+          inverse() {
+            return this;
+          },
+          multiply() {
+            return this;
+          },
+        }),
+      });
+      window.scrollTo = () => undefined;
+      Object.assign(window.Element.prototype, {
+        scrollIntoView: () => undefined,
+      });
+      // The fake matchMedia above, for the same reason as the SVG
+      // stubs: it replaces a browser API jsdom answers too weakly
+      // with one the harness controls. Object.assign for the same
+      // reason as above - the fake's listener shape is the harness's
+      // own, narrower than the DOM type's. Each page gets its own
+      // listener set, so the second page's glue cannot hear the
+      // first page's viewport flips.
+      const mediaListeners = new Set<MediaChangeListener>();
+      pageMediaListeners.push(mediaListeners);
+      Object.assign(window, {
+        matchMedia: (query: string) => fakeMatchMedia(mediaListeners, query),
+      });
+      // The project-file fakes above, installed the same way:
+      // the storage as an own property (jsdom's own localStorage
+      // is a throwing getter for this origin), the confirm as a
+      // shadowing own property, and the object-URL pair as
+      // statics on the page's URL constructor.
+      Object.defineProperty(window, 'localStorage', {
+        value: fakeLocalStorage(),
+        configurable: true,
+      });
+      Object.assign(window, {confirm: () => harnessConfirmAnswer});
+      Object.assign(window.URL, {
+        createObjectURL: (blob: Blob) => {
+          downloadedBlobs.push(blob);
+          return 'blob:harness-download';
         },
-        multiply() {
-          return this;
-        },
-      }),
-    });
-    window.scrollTo = () => undefined;
-    Object.assign(window.Element.prototype, {
-      scrollIntoView: () => undefined,
-    });
-    // The fake matchMedia above, for the same reason as the SVG
-    // stubs: it replaces a browser API jsdom answers too weakly
-    // with one the harness controls. Object.assign for the same
-    // reason as above - the fake's listener shape is the harness's
-    // own, narrower than the DOM type's.
-    Object.assign(window, {matchMedia: fakeMatchMedia});
-  },
-});
+        revokeObjectURL: () => undefined,
+      });
+    },
+  });
+}
+
+const dom = openPage();
 
 const {window} = dom;
 const {document} = window;
@@ -598,6 +677,96 @@ const stageShapes = (): Element[] => {
 const playControl = (): HTMLElement | null =>
   document.querySelector<HTMLElement>('.stage .play-sound');
 
+// The File menu (ADR 0021): the toolbar's menu button, the
+// scrim behind its open list, the list itself, and one item by
+// its label. All four are the shell's own elements, rendered by
+// the Haskell view; the list and the scrim exist only while
+// the menu stands open.
+const fileMenuButton = (): HTMLElement | null =>
+  document.querySelector<HTMLElement>('.file-menu-button');
+
+const fileMenuList = (): HTMLElement | null =>
+  document.querySelector<HTMLElement>('.file-menu-list');
+
+const fileMenuItems = (): HTMLElement[] =>
+  Array.from(document.querySelectorAll<HTMLElement>('.file-menu-item'));
+
+const fileMenuItem = (label: string): HTMLElement | null =>
+  fileMenuItems().find((item) => item.textContent === label) ?? null;
+
+const menuScrim = (): HTMLElement | null =>
+  document.querySelector<HTMLElement>('.menu-scrim');
+
+// The Blockly global of a page the harness opened, read off
+// its window: the compressed distribution the page loads sets
+// it there, and the harness process itself has no Blockly -
+// the global the type declarations name is the page's, and it
+// is reached through the window that holds it.
+function pageBlockly(
+  pageWindow: typeof window,
+): typeof import('blockly') {
+  return (
+    pageWindow as unknown as {Blockly: typeof import('blockly')}
+  ).Blockly;
+}
+
+// A JSON value as one canonical text: object keys sorted, so
+// two values compare equal exactly when they are the same
+// value, whatever order their writers wrote the keys in. The
+// project checks compare workspaces and files this way - the
+// core re-encodes what the editor serialized, and key order is
+// not part of a workspace's meaning.
+const canonicalJson = (value: unknown): string => {
+  if (Array.isArray(value)) {
+    return `[${value.map(canonicalJson).join(',')}]`;
+  }
+  if (typeof value === 'object' && value !== null) {
+    const entries = Object.entries(value)
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+      .map(
+        ([key, entry]) => `${JSON.stringify(key)}:${canonicalJson(entry)}`,
+      );
+    return `{${entries.join(',')}}`;
+  }
+  return JSON.stringify(value) ?? 'null';
+};
+
+// Load a project file the way a learner does: open the File
+// menu, choose Load from your computer, and give the glue's
+// hidden file input a file holding the given text, firing the
+// change a real pick fires. jsdom has no file dialog, so the
+// pick itself is staged; the input, the reading of the file,
+// and everything the shell does with its text are the page's
+// own.
+async function pickFileWith(contents: string): Promise<void> {
+  fileMenuButton()?.click();
+  await waitFor(
+    'the File menu to open for the pick',
+    () => fileMenuList() !== null,
+    5000,
+  );
+  fileMenuItem('Load from your computer')?.click();
+  await waitFor(
+    'the glue to create its file input',
+    () => document.querySelector('input[type="file"]') !== null,
+    5000,
+  );
+  const input = document.querySelector<HTMLInputElement>(
+    'input[type="file"]',
+  );
+  if (input === null) {
+    throw new Error('The glue did not create a file input.');
+  }
+  const file = new window.File([contents], 'project.stroke.json', {
+    type: 'application/json',
+  });
+  Object.defineProperty(input, 'files', {
+    value: [file],
+    configurable: true,
+  });
+  input.dispatchEvent(new window.Event('change'));
+}
+
 // The fold step that adds: fun a → fun x → a + x, two nested
 // lambdas around an add block over the two names.
 function addStepBlock(workspace: WorkspaceSvg): BlockSvg {
@@ -768,6 +937,61 @@ async function main(): Promise<void> {
     ),
   );
 
+  // The File menu (ADR 0021): the toolbar's menu, modelled on
+  // Scratch's screen menu - a menu button beside the wordmark
+  // (an original document glyph, the word File, a caret) and,
+  // while it stands open, a list with exactly the three things
+  // a learner can do with a project. The sampled bar carries
+  // no project title, and neither does this one: the toolbar
+  // holds no input at all. A headless DOM cannot judge the
+  // bar's look, but it can judge the menu's presence, its
+  // items, and its opening and closing.
+  outcomes.push(
+    checkNow(
+      'the toolbar carries no title field',
+      document.querySelector('.toolbar input') === null,
+      'no input stands in the toolbar; projects are untitled',
+    ),
+  );
+  outcomes.push(
+    checkNow(
+      'the File menu button stands in the toolbar',
+      fileMenuButton() !== null &&
+        (fileMenuButton()?.textContent ?? '').includes('File') &&
+        fileMenuButton()?.querySelectorAll('svg').length === 2,
+      'a .file-menu-button labelled File, with the glyph and ' +
+        'caret the view draws as two inline SVGs',
+    ),
+  );
+  outcomes.push(
+    checkNow(
+      'the File menu starts closed',
+      fileMenuList() === null && menuScrim() === null,
+      'no list and no scrim stand in the page before the ' +
+        'button is pressed',
+    ),
+  );
+  fileMenuButton()?.click();
+  outcomes.push(
+    await expectCondition(
+      'pressing File opens the menu with its three items',
+      'the list holds exactly New, Load from your computer, ' +
+        'Save to your computer, in that order',
+      () =>
+        fileMenuList() !== null &&
+        fileMenuItems().map((item) => item.textContent).join('|') ===
+          'New|Load from your computer|Save to your computer',
+    ),
+  );
+  menuScrim()?.click();
+  outcomes.push(
+    await expectCondition(
+      'pressing away from the menu closes it',
+      'the list and the scrim are gone after the scrim is pressed',
+      () => fileMenuList() === null && menuScrim() === null,
+    ),
+  );
+
   outcomes.push(
     await expectConsole(
       'empty workspace',
@@ -778,6 +1002,260 @@ async function main(): Promise<void> {
   workspace.clear();
   binaryBlock(workspace, 'stroke_add', 1, 2);
   outcomes.push(await expectConsole('add block with 1 and 2', '= 3'));
+
+  // Project files (ADR 0021), exercised end to end while this
+  // program - 1 + 2, three blocks - stands in the workspace.
+  //
+  // The autosave first: every workspace report writes the
+  // workspace serialization to the browser's store under the
+  // glue's one key, so the store now holds exactly this
+  // program.
+  outcomes.push(
+    checkNow(
+      'the autosave holds the current workspace',
+      canonicalJson(
+        JSON.parse(harnessStorageData.get('stroke.autosave') ?? 'null'),
+      ) === canonicalJson(pageBlockly(window).serialization.workspaces.save(workspace)),
+      'the store\'s stroke.autosave is this workspace\'s ' +
+        'serialization, written by the report the console answered',
+    ),
+  );
+
+  // A reload, staged as a second page over the same store: the
+  // autosaved program comes back on its own, evaluated.
+  const secondPage = openPage();
+  const secondWindow = secondPage.window;
+  const secondDocument = secondWindow.document;
+  const secondConsoleText = (): string | null =>
+    secondDocument.querySelector('#console')?.textContent ?? null;
+  try {
+    await waitFor(
+      'the reopened page to restore the autosaved program',
+      () => secondConsoleText() === '= 3',
+      20000,
+    );
+    console.log(
+      'PASS reopening the page restores the autosaved program: ' +
+        'the new page\'s console shows "= 3" without a touch',
+    );
+    outcomes.push(true);
+  } catch {
+    console.log(
+      'FAIL reopening the page restores the autosaved program: ' +
+        `last seen ${JSON.stringify(secondConsoleText())}`,
+    );
+    outcomes.push(false);
+  }
+  outcomes.push(
+    checkNow(
+      'the reopened page holds the same blocks',
+      secondWindow.strokeWorkspace !== undefined &&
+        secondWindow.strokeWorkspace.getAllBlocks(false).length === 3,
+      'the second page\'s workspace holds the add and its two ' +
+        'numbers, restored from the store alone',
+    ),
+  );
+  secondWindow.close();
+
+  // Save to your computer: the downloaded bytes are the project
+  // file the core renders - the format name, version 1, and
+  // this workspace - captured at the object-URL boundary the
+  // harness fakes, which is where the glue hands the file to
+  // the browser.
+  downloadedBlobs.length = 0;
+  fileMenuButton()?.click();
+  outcomes.push(
+    await expectCondition(
+      'the menu opens for the download',
+      'the list stands open',
+      () => fileMenuList() !== null,
+    ),
+  );
+  fileMenuItem('Save to your computer')?.click();
+  outcomes.push(
+    await expectCondition(
+      'choosing Save closes the menu and offers one file',
+      'the list is gone and exactly one blob was handed to the ' +
+        'browser',
+      () => fileMenuList() === null && downloadedBlobs.length === 1,
+    ),
+  );
+  const downloadedText = await downloadedBlobs[0]?.text();
+  const downloadedFile: unknown = JSON.parse(downloadedText ?? 'null');
+  outcomes.push(
+    checkNow(
+      'the downloaded file is the project file for this workspace',
+      typeof downloadedFile === 'object' &&
+        downloadedFile !== null &&
+        (downloadedFile as {format?: unknown}).format ===
+          'stroke-project' &&
+        (downloadedFile as {version?: unknown}).version === 1 &&
+        canonicalJson(
+          (downloadedFile as {workspace?: unknown}).workspace,
+        ) === canonicalJson(pageBlockly(window).serialization.workspaces.save(workspace)),
+      'format "stroke-project", version 1, and the workspace ' +
+        'is this program\'s serialization - the shape the core ' +
+        'parser reads back',
+    ),
+  );
+
+  // Load from your computer, with a file for a different
+  // program (4 + 5): the workspace is replaced and the console
+  // answers for the new program.
+  const loadableProject = JSON.stringify({
+    format: 'stroke-project',
+    version: 1,
+    workspace: {
+      blocks: {
+        languageVersion: 0,
+        blocks: [
+          {
+            type: 'stroke_add',
+            inputs: {
+              A: {block: {type: 'stroke_number', fields: {NUM: 4}}},
+              B: {block: {type: 'stroke_number', fields: {NUM: 5}}},
+            },
+          },
+        ],
+      },
+    },
+  });
+  await pickFileWith(loadableProject);
+  outcomes.push(
+    await expectConsole(
+      'loading a project file replaces the workspace',
+      '= 9',
+    ),
+  );
+  outcomes.push(
+    checkNow(
+      'the loaded workspace holds the file\'s program',
+      workspace.getAllBlocks(false).length === 3,
+      'the add of 4 and 5 stands where 1 + 2 stood',
+    ),
+  );
+
+  // The refusals: each names itself in the console, and none
+  // of them touches the workspace - the loaded program (three
+  // blocks) stands behind every message.
+  const workspaceSurvived = (): boolean =>
+    workspace.getAllBlocks(false).length === 3;
+  await pickFileWith(
+    '{"format":"someone-elses-project","version":1,"workspace":{"blocks":{"blocks":[]}}}',
+  );
+  outcomes.push(
+    await expectConsole(
+      'a file of another format is refused by name',
+      'That file is not a Stroke project.',
+    ),
+  );
+  outcomes.push(
+    checkNow(
+      'the refused file left the workspace untouched',
+      workspaceSurvived(),
+      'the add of 4 and 5 still stands',
+    ),
+  );
+  await pickFileWith('these are just words, not a project');
+  outcomes.push(
+    await expectConsole(
+      'a file that is not JSON is refused the same way',
+      'That file is not a Stroke project.',
+    ),
+  );
+  outcomes.push(
+    checkNow(
+      'the non-project file left the workspace untouched',
+      workspaceSurvived(),
+      'the add of 4 and 5 still stands',
+    ),
+  );
+  await pickFileWith(
+    '{"format":"stroke-project","version":99,"workspace":{"blocks":{"languageVersion":0,"blocks":[]}}}',
+  );
+  outcomes.push(
+    await expectConsole(
+      'a file from a newer Stroke is refused by name',
+      'That project was made by a newer Stroke, and this Stroke cannot open it yet.',
+    ),
+  );
+  outcomes.push(
+    checkNow(
+      'the newer file left the workspace untouched',
+      workspaceSurvived(),
+      'the add of 4 and 5 still stands',
+    ),
+  );
+  await pickFileWith(
+    '{"format":"stroke-project","version":1,"workspace":42}',
+  );
+  outcomes.push(
+    await expectConsole(
+      'a file whose workspace cannot be read is refused by name',
+      "That project's blocks could not be read.",
+    ),
+  );
+  outcomes.push(
+    checkNow(
+      'the unreadable file left the workspace untouched',
+      workspaceSurvived(),
+      'the add of 4 and 5 still stands',
+    ),
+  );
+  await pickFileWith(
+    '{"format":"stroke-project","version":1,"workspace":{"blocks":{"languageVersion":0,"blocks":[{"type":"stroke_teleport"}]}}}',
+  );
+  outcomes.push(
+    await expectConsole(
+      'a file whose blocks the editor cannot build is refused by name',
+      "That project's blocks could not be loaded into the workspace.",
+    ),
+  );
+  outcomes.push(
+    checkNow(
+      'the unloadable file left the workspace untouched',
+      workspaceSurvived(),
+      'the add of 4 and 5 still stands - the glue restored it',
+    ),
+  );
+
+  // New: the one destructive item asks first. With the dialog
+  // answered no, nothing changes; answered yes, the workspace
+  // is cleared and the console says so.
+  harnessConfirmAnswer = false;
+  fileMenuButton()?.click();
+  await waitFor('the File menu to open for New', () => fileMenuList() !== null, 5000);
+  fileMenuItem('New')?.click();
+  await sleep(500);
+  outcomes.push(
+    checkNow(
+      'New answered no changes nothing',
+      workspaceSurvived() && fileMenuList() === null,
+      'the program still stands and the menu closed',
+    ),
+  );
+  harnessConfirmAnswer = true;
+  fileMenuButton()?.click();
+  await waitFor('the File menu to reopen for New', () => fileMenuList() !== null, 5000);
+  fileMenuItem('New')?.click();
+  outcomes.push(
+    await expectConsole(
+      'New answered yes clears the workspace',
+      'The workspace is empty - there is no program yet.',
+    ),
+  );
+  outcomes.push(
+    checkNow(
+      'the cleared workspace holds no blocks',
+      workspace.getAllBlocks(false).length === 0,
+      'the canvas is empty, as the console says',
+    ),
+  );
+
+  // Rebuild the 1 + 2 program the checks below start from.
+  workspace.clear();
+  binaryBlock(workspace, 'stroke_add', 1, 2);
+  outcomes.push(await expectConsole('add block with 1 and 2, rebuilt', '= 3'));
 
   workspace.clear();
   binaryBlock(workspace, 'stroke_divide', 1, 3);

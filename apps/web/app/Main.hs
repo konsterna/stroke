@@ -17,7 +17,8 @@
 -- curriculum stage 4), because Miso is built on it: a starting
 -- model, an update function, a view function. The page layout is
 -- the Scratch homage of ADR 0006: a toolbar across the top
--- (ADR 0016) carrying the logo and the build stamp; below it,
+-- (ADR 0016) carrying the logo, the File menu (ADR 0021), and
+-- the build stamp; below it,
 -- the editor's toolbox - category strip and flyout as one unit,
 -- the way Scratch has it - on the left, workspace in the
 -- center, stage at the top right (4:3) with the character strip
@@ -28,10 +29,15 @@
 -- draws the same elements either way.
 module Main (main) where
 
+import Control.Monad (void, when)
+import Data.Aeson (eitherDecodeStrict, encode)
+import qualified Data.Aeson as Aeson
+import qualified Data.ByteString.Lazy as LazyByteString
+import Data.Maybe (fromMaybe)
 import Data.Ratio ((%), denominator, numerator)
 import Data.Text (Text)
 import qualified Data.Text as Text
-import Data.Text.Encoding (encodeUtf8)
+import Data.Text.Encoding (decodeUtf8, encodeUtf8)
 import Miso
   ( App
   , Effect
@@ -39,6 +45,7 @@ import Miso
   , View
   , component
   , defaultEvents
+  , io
   , io_
   , ms
   , startApp
@@ -51,18 +58,29 @@ import Miso.Property (textProp)
 import qualified Miso.Html as H
 import Miso.Html.Event (onClick)
 import Miso.Html.Property (alt_, class_, id_, src_)
-import Miso.Lens (this, (.=))
+import Miso.Lens (this, use, (.=))
 import qualified Miso.Svg as S
 import qualified Miso.Svg.Property as SP
 import Stroke.Blockly (BlocklyError (..), parseWorkspaceJson)
+import Stroke.Project
+  ( ProjectError (..)
+  , ProjectFile (..)
+  , parseProjectFile
+  , renderProjectFile
+  )
 import Stroke.Web.Classes
   ( blocklyWorkspaceId
   , buildStampClass
   , charactersClass
   , consoleClass
   , consoleId
+  , fileMenuButtonClass
+  , fileMenuClass
+  , fileMenuItemClass
+  , fileMenuListClass
   , logoClass
   , memoClass
+  , menuScrimClass
   , panesClass
   , pictureClass
   , playSoundClass
@@ -106,21 +124,46 @@ data Display
   | ShowingError Text
   deriving (Eq, Show)
 
--- | The shell's model. For now it is only what the console shows;
--- the program itself lives in the workspace (a view, ADR 0004)
--- and reaches this model as JSON text whenever it changes.
-newtype Model = Model
+-- | Whether the toolbar's File menu stands open. A menu is
+-- open or it is not - two situations, two constructors, in the
+-- house style.
+data FileMenuState
+  = FileMenuClosed
+  | FileMenuOpen
+  deriving (Eq, Show)
+
+-- | The shell's model: what the console shows, whether the
+-- File menu stands open, and the workspace itself, as the JSON
+-- text the editor last reported. The program lives in the
+-- workspace (a view, ADR 0004), but the shell keeps the latest
+-- report because the File menu's work is done on it: a download
+-- wraps it as a project file, and New asks whether it holds
+-- anything before clearing it.
+data Model = Model
   { display :: Display
+  , fileMenu :: FileMenuState
+  , currentWorkspace :: Text
   }
   deriving (Eq, Show)
 
 -- | Everything that can happen in the shell, as data. The
--- editor reports a changed workspace, and the learner can
--- press the stage's Play control to hear the sound on offer;
--- nothing else can happen yet.
+-- editor reports a changed workspace; the learner can press
+-- the stage's Play control to hear the sound on offer; and the
+-- File menu (ADR 0021) can be opened, closed, and chosen from -
+-- a new project, a project file read from the learner's
+-- computer (whose contents arrive as their own action, through
+-- the glue's file picker), a finished or failed loading of that
+-- file into the editor, and a download of the current project.
 data Action
   = WorkspaceChanged Text
   | PlaySound Sound
+  | ToggleFileMenu
+  | CloseFileMenu
+  | NewProject
+  | LoadProjectFromComputer
+  | ProjectFileRead Text
+  | ProjectLoadFinished Bool
+  | DownloadProject
   deriving (Eq, Show)
 
 -- | The entry point. Starting the app is the one effectful act;
@@ -140,24 +183,159 @@ main = do
 app :: Text -> App Model Action
 app stamp =
   (component initialModel updateModel (viewModel stamp))
-    { subs = [workspaceSubscription]
+    { subs = [workspaceSubscription, projectFileSubscription]
     }
 
--- | The starting model: no program has been reported yet.
+-- | The starting model: no program has been reported yet, the
+-- menu is closed, and the workspace on record is the empty one
+-- the editor starts with.
 initialModel :: Model
-initialModel = Model {display = WaitingForProgram}
+initialModel =
+  Model
+    { display = WaitingForProgram
+    , fileMenu = FileMenuClosed
+    , currentWorkspace = emptyWorkspaceJson
+    }
+
+-- | The workspace serialization of no blocks at all, in the
+-- shape Blockly's serializer writes: the starting state the
+-- model assumes, and the state New loads into the editor.
+emptyWorkspaceJson :: Text
+emptyWorkspaceJson = "{\"blocks\":{\"languageVersion\":0,\"blocks\":[]}}"
 
 -- | The update function. A workspace report is run through the
 -- core - parse, then evaluate - and the outcome, value or refusal,
 -- becomes what the console shows. A press of Play hands the
 -- sound's performance to the glue's audio layer: the model does
 -- not change, because playing a value is the shell rendering it,
--- not a state the program has (ADR 0020).
+-- not a state the program has (ADR 0020). The File menu's
+-- actions are the shell's own housekeeping: opening and closing
+-- are model changes, and the three items hand their work to the
+-- glue - the file picker, the download, the editor's loading -
+-- through the FFI calls below, because files and dialogs are
+-- the browser's, not the core's.
 updateModel :: Action -> Effect context props Model Action
 updateModel action = case action of
-  WorkspaceChanged workspaceJson ->
-    this .= Model {display = runWorkspace workspaceJson}
+  WorkspaceChanged workspaceJson -> do
+    model <- use this
+    this
+      .= model
+        { display = runWorkspace workspaceJson
+        , currentWorkspace = workspaceJson
+        }
   PlaySound sound -> io_ (playSound sound)
+  ToggleFileMenu -> do
+    model <- use this
+    this
+      .= model
+        { fileMenu = case fileMenu model of
+            FileMenuClosed -> FileMenuOpen
+            FileMenuOpen -> FileMenuClosed
+        }
+  CloseFileMenu -> do
+    model <- use this
+    this .= model {fileMenu = FileMenuClosed}
+  NewProject -> do
+    model <- use this
+    this .= model {fileMenu = FileMenuClosed}
+    io_ (startNewProject (currentWorkspace model))
+  LoadProjectFromComputer -> do
+    model <- use this
+    this .= model {fileMenu = FileMenuClosed}
+    io_ pickProjectFile
+  ProjectFileRead fileText ->
+    case parseProjectFile (encodeUtf8 fileText) of
+      Left refusal -> do
+        model <- use this
+        this .= model {display = ShowingError (describeProjectError refusal)}
+      Right project -> io (loadProjectIntoEditor project)
+  ProjectLoadFinished loaded
+    | loaded -> pure ()
+    | otherwise -> do
+        model <- use this
+        this .= model {display = ShowingError projectLoadFailedMessage}
+  DownloadProject -> do
+    model <- use this
+    this .= model {fileMenu = FileMenuClosed}
+    io_ (downloadProject (currentWorkspace model))
+
+-- | Start a new project: load the empty workspace into the
+-- editor, which reports it back like any other change. A
+-- workspace holding blocks is cleared only after the learner
+-- says so - the browser's own confirm, asked in words that
+-- name the one durable copy a project has: a downloaded file
+-- (ADR 0021). An empty workspace restarts silently; there is
+-- nothing to lose.
+startNewProject :: Text -> IO ()
+startNewProject workspaceJson
+  | workspaceIsEmpty workspaceJson =
+      void (loadWorkspaceIntoEditor emptyWorkspaceJson)
+  | otherwise = do
+      confirmed <- askConfirm newProjectQuestion
+      when confirmed (void (loadWorkspaceIntoEditor emptyWorkspaceJson))
+
+-- | The question New asks before clearing a non-empty
+-- workspace.
+newProjectQuestion :: Text
+newProjectQuestion =
+  "Start a new project? This clears the blocks you have now - "
+    <> "save to your computer first if you want to keep them."
+
+-- | Whether a workspace report holds no blocks, asked of the
+-- core: the parser's 'EmptyWorkspace' refusal is the one that
+-- means an empty canvas. Any other outcome - a program, or a
+-- refusal naming why not - is a workspace holding something.
+workspaceIsEmpty :: Text -> Bool
+workspaceIsEmpty workspaceJson =
+  case parseWorkspaceJson (encodeUtf8 workspaceJson) of
+    Left EmptyWorkspace -> True
+    _ -> False
+
+-- | Load a parsed project into the editor, and report the
+-- outcome as the action the update is waiting for. The glue
+-- loads the workspace and reports it back through the usual
+-- channel, so a successful load needs no further state here; a
+-- failed one is answered by 'ProjectLoadFinished' with the
+-- refusal the console shows.
+loadProjectIntoEditor :: ProjectFile -> IO Action
+loadProjectIntoEditor project = do
+  loaded <-
+    loadWorkspaceIntoEditor
+      (decodeUtf8 (LazyByteString.toStrict (encode (projectWorkspace project))))
+  pure (ProjectLoadFinished loaded)
+
+-- | The refusal for a project the editor itself could not
+-- load, after the file parsed: the workspace the file carried
+-- was not one this editor can build. The glue restores the
+-- workspace it replaced, so the learner's program is still
+-- there behind the message.
+projectLoadFailedMessage :: Text
+projectLoadFailedMessage =
+  "That project's blocks could not be loaded into the workspace."
+
+-- | Download the current workspace as a project file: the core
+-- renders the file ('Stroke.Project.renderProjectFile'), and
+-- the glue saves it under the format's one file name. The
+-- workspace arrives as JSON text and is decoded to a value for
+-- the renderer; the decode cannot fail for text the editor
+-- itself serialized or a parsed project supplied, and the
+-- empty object stands in only to keep the boundary total.
+downloadProject :: Text -> IO ()
+downloadProject workspaceJson = do
+  fileText <-
+    toJSVal
+      ( decodeUtf8
+          (renderProjectFile (ProjectFile (workspaceValue workspaceJson)))
+      )
+  downloadProjectFile fileText
+
+-- | A workspace report as a JSON value: see 'downloadProject'
+-- for why the fallback cannot be reached.
+workspaceValue :: Text -> Aeson.Value
+workspaceValue workspaceJson =
+  case eitherDecodeStrict (encodeUtf8 workspaceJson) of
+    Right value -> value
+    Left _ -> Aeson.Object mempty
 
 -- | The whole end-to-end path of the shell, as a pure function:
 -- workspace JSON in, console display out. Keeping it pure (and
@@ -240,6 +418,17 @@ describeBlocklyError err = case err of
   InvalidField blockType fieldName ->
     "The " <> fieldName <> " of the block \"" <> blockType <> "\" is not usable."
 
+-- | A project-file refusal, written for a learner
+-- (ADR 0021): what the file turned out to be, in words that
+-- say what to do next by implication - a different file, or a
+-- newer Stroke.
+describeProjectError :: ProjectError -> Text
+describeProjectError err = case err of
+  NotAProjectFile -> "That file is not a Stroke project."
+  NewerProjectVersion _ ->
+    "That project was made by a newer Stroke, and this Stroke cannot open it yet."
+  UnreadableProjectWorkspace -> "That project's blocks could not be read."
+
 -- | An evaluation refusal, written for a learner.
 describeEvalError :: EvalError -> Text
 describeEvalError err = case err of
@@ -274,6 +463,11 @@ viewModel stamp model =
             , alt_ "Stroke"
             ]
         , H.span_ [class_ (ms wordmarkClass)] [text "Stroke"]
+        , H.nav_
+            [class_ (ms fileMenuClass)]
+            ( fileMenuButtonView
+                : fileMenuDropdownViews (fileMenu model)
+            )
         , H.span_ [class_ (ms buildStampClass)] [text (ms stamp)]
         ]
     , H.div_
@@ -299,6 +493,88 @@ viewModel stamp model =
             ]
         ]
     ]
+
+-- | The File menu's button (ADR 0021): an original document
+-- glyph, the word File, and a small caret - the menu-button
+-- form modelled on Scratch's screen menu, drawn in our own
+-- assets on our own ground. Pressing it opens the menu, and
+-- pressing it again closes it.
+fileMenuButtonView :: View context props Model Action
+fileMenuButtonView =
+  H.button_
+    [ class_ (ms fileMenuButtonClass)
+    , onClick ToggleFileMenu
+    ]
+    [ fileGlyphSvg
+    , text "File"
+    , caretSvg
+    ]
+
+-- | What stands under the File button when the menu is open:
+-- a scrim over the whole page, whose press is the press that
+-- closes the menu, and the list itself - exactly the three
+-- things a learner can do with a project, in the modelled
+-- menu's order. Choosing one closes the menu (each item's own
+-- update does that), as does pressing the button again.
+fileMenuDropdownViews ::
+  FileMenuState -> [View context props Model Action]
+fileMenuDropdownViews state = case state of
+  FileMenuClosed -> []
+  FileMenuOpen ->
+    [ H.div_
+        [ class_ (ms menuScrimClass)
+        , onClick CloseFileMenu
+        ]
+        []
+    , H.div_
+        [class_ (ms fileMenuListClass)]
+        [ fileMenuItemView NewProject "New"
+        , fileMenuItemView
+            LoadProjectFromComputer
+            "Load from your computer"
+        , fileMenuItemView DownloadProject "Save to your computer"
+        ]
+    ]
+
+-- | One item of the File menu's list.
+fileMenuItemView ::
+  Action -> Text -> View context props Model Action
+fileMenuItemView action label =
+  H.button_
+    [ class_ (ms fileMenuItemClass)
+    , onClick action
+    ]
+    [text (ms label)]
+
+-- | The File button's glyph: a page with a folded corner,
+-- drawn as two strokes - an original in the menu-button
+-- idiom, not Scratch's artwork (ADR 0006). The strokes take
+-- the button's own colour, so the glyph sits in the bar's
+-- palette rather than bringing one of its own.
+fileGlyphSvg :: View context props Model Action
+fileGlyphSvg =
+  S.svg_
+    [ SP.viewBox_ "0 0 24 24"
+    , textProp "fill" "none"
+    , textProp "stroke" "currentColor"
+    , textProp "stroke-width" "2"
+    , textProp "stroke-linecap" "round"
+    , textProp "stroke-linejoin" "round"
+    ]
+    [ S.path_ [SP.d_ "M6 3h8l4 4v14H6z"]
+    , S.path_ [SP.d_ "M14 3v4h4"]
+    ]
+
+-- | The File button's caret: a small filled triangle, drawn
+-- small inside its own box so it reads as a caret beside the
+-- word, not a second glyph competing with the document.
+caretSvg :: View context props Model Action
+caretSvg =
+  S.svg_
+    [ SP.viewBox_ "0 0 24 24"
+    , textProp "fill" "currentColor"
+    ]
+    [S.path_ [SP.d_ "M8 9.5h8l-4 5.5z"]]
 
 -- | The console's text for each display state. A picture is
 -- named in the console like any other value - the console
@@ -684,3 +960,74 @@ workspaceSubscription sink _getModel = do
 foreign import javascript unsafe
   "((callback) => { window.strokeOnWorkspaceChanged = callback; })"
   installWorkspaceCallback :: JSVal -> IO ()
+
+-- | The subscription that receives project files: it hands the
+-- glue a JavaScript callback, @window.strokeOnProjectFile@, and
+-- the contents of every file the learner picks arrive here as
+-- an action. Parsing them is the core's ('Stroke.Project');
+-- this wire only carries the text, the way the workspace wire
+-- carries the workspace's.
+projectFileSubscription :: Sub Model Action
+projectFileSubscription sink _getModel = do
+  callback <- syncCallback1 $ \jsValue -> do
+    decoded <- fromJSVal jsValue
+    case decoded of
+      Just fileText -> sink (ProjectFileRead fileText)
+      Nothing -> pure ()
+  installProjectFileCallback callback
+
+-- | Install a JavaScript value as @window.strokeOnProjectFile@.
+-- The glue calls it with a picked file's contents, read as
+-- text.
+foreign import javascript unsafe
+  "((callback) => { window.strokeOnProjectFile = callback; })"
+  installProjectFileCallback :: JSVal -> IO ()
+
+-- | Ask the glue to open its file picker, whose chosen file
+-- comes back through 'projectFileSubscription'. The check is
+-- the one 'playSound' makes: a page without the glue has no
+-- picker, and choosing Load there is without effect rather
+-- than an error.
+foreign import javascript unsafe
+  "(() => { if (window.strokePickProjectFile) { window.strokePickProjectFile(); } })"
+  pickProjectFile :: IO ()
+
+-- | Hand a rendered project file to the glue's download,
+-- @window.strokeDownloadProject@, which saves it under the
+-- format's one file name (@project.stroke.json@, ADR 0021).
+foreign import javascript unsafe
+  "((fileText) => { if (window.strokeDownloadProject) { window.strokeDownloadProject(fileText); } })"
+  downloadProjectFile :: JSVal -> IO ()
+
+-- | Load a workspace serialization into the editor through the
+-- glue's @window.strokeLoadWorkspace@, and learn whether it
+-- loaded: the glue answers a boolean, because a workspace the
+-- editor cannot build is an outcome the shell must word, not
+-- an exception. A page without the glue answers false.
+foreign import javascript unsafe
+  "((stateJson) => { return window.strokeLoadWorkspace ? window.strokeLoadWorkspace(stateJson) : false; })"
+  loadWorkspaceJson :: JSVal -> IO JSVal
+
+-- | Load a workspace into the editor: the text goes over as a
+-- JavaScript string, and the glue's boolean comes back.
+loadWorkspaceIntoEditor :: Text -> IO Bool
+loadWorkspaceIntoEditor workspaceJson = do
+  argument <- toJSVal workspaceJson
+  decoded <- fromJSVal =<< loadWorkspaceJson argument
+  pure (fromMaybe False decoded)
+
+-- | Ask a question with the browser's own confirm dialog, and
+-- take its answer: the one question the shell asks this way is
+-- New's, before it clears a workspace (ADR 0021). A dismissed
+-- or unavailable dialog reads as a no - the answer that keeps
+-- the learner's blocks.
+foreign import javascript unsafe
+  "((question) => { return !!window.confirm(question); })"
+  confirmJson :: JSVal -> IO JSVal
+
+-- | 'confirmJson' as a Haskell boolean.
+askConfirm :: Text -> IO Bool
+askConfirm question = do
+  argument <- toJSVal question
+  decoded <- fromJSVal =<< confirmJson argument
+  pure (fromMaybe False decoded)
