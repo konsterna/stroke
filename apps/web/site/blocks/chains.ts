@@ -1,27 +1,29 @@
-// The over chain: one container for the composition that
-// stacks in practice. Five pictures overlaid with the
-// two-operand overlay block would be five outlines deep; the
-// chain is one outline whose rows are the pictures, each row
-// after the first led by "over", the way the overlay block
-// leads its second row (ADR 0022). It belongs to the Pictures
-// category, wears that category's colour, and stands in its
-// toolbox beside the overlay block it extends.
+// The chains: one container each for the compositions that
+// stack. Five pictures overlaid with the two-operand overlay
+// block would be five outlines deep; the over chain is one
+// outline whose rows are the pictures, each row after the
+// first led by "over", the way the overlay block leads its
+// second row (ADR 0022). A melody or a chord of many sounds
+// nests the same way, so Sound's two compositions wear the
+// same shape: the sequence chain's rows are led by "then",
+// the together chain's by "with", each standing in the Sound
+// toolbox beside the two-operand block it extends (ADR 0023).
 //
 // A chain is sugar, and its meaning is its expansion: the core
 // parser folds the rows from the left into the two-operand
 // form - rows a, b, c parse as (a over b) over c - so the
 // language, the evaluator, and the laws never learn that
-// chains exist. Issue #49 specified chains for the other
-// associative combinators too (then, with, and, or); the
-// maintainer cut them from this change, because pictures are
-// what actually stacks deep - melodies and chords are built
-// two at a time, and a long and is rarer than a tall picture.
-// The mechanism here could extend to them later; no other
-// chain ships now, and ADR 0022 records the narrowing with the
-// standing exclusions (an arbitrary function as the combinator
-// would be a second spelling of fold; the non-associative
-// operations would import a left-or-right question a chain
-// cannot answer honestly).
+// chains exist. Issue #49 specified chains for the boolean
+// combinators too (and, or); the maintainer has approved
+// those as well, and they follow as their own change after
+// this one (ADR 0023). ADR 0022 records the
+// original narrowing to over alone, and ADR 0023 the extension
+// to Sound that the maintainer decided once the over chain
+// had shipped; the standing exclusions are unchanged (an
+// arbitrary function as the combinator would be a second
+// spelling of fold; the non-associative operations would
+// import a left-or-right question a chain cannot answer
+// honestly).
 //
 // Like the list block, the chain's shape is state: its gear
 // dialog (Blockly's mutator) adds and removes rows, so the
@@ -309,6 +311,25 @@ Blockly.Blocks['stroke_over_chain'] = makeChainBlock({
   tooltip:
     'Draw the pictures in the rows, each on top of the ones above ' +
     'it: one picture made of them all. The gear adds and removes rows.',
+});
+
+Blockly.Blocks['stroke_sequence_chain'] = makeChainBlock({
+  colour: soundColor,
+  check: 'Sound',
+  leader: 'then',
+  tooltip:
+    'A melody of the sounds in the rows: each one starts when ' +
+    'the one above it ends. The gear adds and removes rows.',
+});
+
+Blockly.Blocks['stroke_together_chain'] = makeChainBlock({
+  colour: soundColor,
+  check: 'Sound',
+  leader: 'with',
+  tooltip:
+    'The sounds in the rows, all starting together: one sound ' +
+    'made of them all, lasting as long as the longest row. ' +
+    'The gear adds and removes rows.',
 });
 
 Blockly.Blocks['stroke_chain_container'] = strokeChainContainerBlock;
