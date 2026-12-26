@@ -77,8 +77,18 @@ and the evaluator; any other block type is refused by name.
     a sound with no notes in it, only time (Sound).
   - `stroke_sequence` - two sounds in sequence, the second
     starting when the first ends: a melody (Sound).
+  - `stroke_sequence_chain` - a chain of sounds under one
+    container, each row starting when the rows above it end;
+    the gear dialog adds and removes rows. Sugar for the
+    sequence block: its rows fold from the top into nested
+    sequences (Sound, ADR 0023).
   - `stroke_together` - two sounds starting together, the
     whole lasting as long as the longer of them: a chord
     (Sound).
+  - `stroke_together_chain` - a chain of sounds under one
+    container, every row starting together; the gear dialog
+    adds and removes rows. Sugar for the together block: its
+    rows fold from the top into nested togethers (Sound,
+    ADR 0023).
   - `stroke_transpose` - a sound with every pitch shifted
     by the given number of semitones (Sound).

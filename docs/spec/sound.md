@@ -8,7 +8,11 @@ A sound is a value (ADR 0020). It is built from a note - a
 pitch and a length in beats - and a rest, a length of
 silence, and composed two ways: in sequence, where the
 second sound starts when the first ends (a melody), and
-together, where both sounds start at once (a chord). A
+together, where both sounds start at once (a chord). Each
+composition also has a chain block - one container whose
+rows fold from the top into the nested two-operand form, so
+a melody or a chord of any length is one outline rather
+than a nesting of containers (ADR 0023). A
 sound is also transposed: every pitch shifted by a number
 of semitones, starts and lengths untouched. A pitch is a
 MIDI note number - 60 is middle C, each whole number one
