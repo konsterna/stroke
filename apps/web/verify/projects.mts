@@ -8,11 +8,13 @@
 import type {WorkspaceSvg} from 'blockly';
 import {
   harnessStorageData,
+  harnessAlerts,
   downloadedBlobs,
   openPage,
   sleep,
   waitFor,
   expectConsole,
+  expectAlert,
   expectCondition,
   checkNow,
   binaryBlock,
@@ -83,6 +85,14 @@ export async function runProjectChecks(
     ),
   );
   secondWindow.close();
+  outcomes.push(
+    checkNow(
+      'the restore showed no alert',
+      harnessAlerts.length === 0,
+      'the autosave came back silently, as it should - a ' +
+        'reload is not a refusal, and no dialog answered it',
+    ),
+  );
 
   // Save to your computer: the downloaded bytes are the project
   // file the core renders - the format name, version 1, and
@@ -161,17 +171,26 @@ export async function runProjectChecks(
       'the add of 4 and 5 stands where 1 + 2 stood',
     ),
   );
+  outcomes.push(
+    checkNow(
+      'a successful load shows no alert',
+      harnessAlerts.length === 0,
+      'no dialog answered the load - the console did, with "= 9"',
+    ),
+  );
 
-  // The refusals: each names itself in the console, and none
-  // of them touches the workspace - the loaded program (three
-  // blocks) stands behind every message.
+  // The refusals: each is shown as an alert, Scratch's way
+  // (issue #43) - a learner who just picked a file is looking
+  // at the dialog, not at the console pane - and none of them
+  // touches the workspace: the loaded program (three blocks)
+  // stands behind every dialog.
   const workspaceSurvived = (): boolean =>
     workspace.getAllBlocks(false).length === 3;
   await pickFileWith(
     '{"format":"someone-elses-project","version":1,"workspace":{"blocks":{"blocks":[]}}}',
   );
   outcomes.push(
-    await expectConsole(
+    await expectAlert(
       'a file of another format is refused by name',
       'That file is not a Stroke project.',
     ),
@@ -185,7 +204,7 @@ export async function runProjectChecks(
   );
   await pickFileWith('these are just words, not a project');
   outcomes.push(
-    await expectConsole(
+    await expectAlert(
       'a file that is not JSON is refused the same way',
       'That file is not a Stroke project.',
     ),
@@ -201,7 +220,7 @@ export async function runProjectChecks(
     '{"format":"stroke-project","version":99,"workspace":{"blocks":{"languageVersion":0,"blocks":[]}}}',
   );
   outcomes.push(
-    await expectConsole(
+    await expectAlert(
       'a file from a newer Stroke is refused by name',
       'That project was made by a newer Stroke, and this Stroke cannot open it yet.',
     ),
@@ -217,7 +236,7 @@ export async function runProjectChecks(
     '{"format":"stroke-project","version":1,"workspace":42}',
   );
   outcomes.push(
-    await expectConsole(
+    await expectAlert(
       'a file whose workspace cannot be read is refused by name',
       "That project's blocks could not be read.",
     ),
@@ -233,7 +252,7 @@ export async function runProjectChecks(
     '{"format":"stroke-project","version":1,"workspace":{"blocks":{"languageVersion":0,"blocks":[{"type":"stroke_teleport"}]}}}',
   );
   outcomes.push(
-    await expectConsole(
+    await expectAlert(
       'a file whose blocks the editor cannot build is refused by name',
       "That project's blocks could not be loaded into the workspace.",
     ),
