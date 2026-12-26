@@ -46,17 +46,18 @@ What exists today, stated against its evidence:
   homage layout: a category palette, a workspace, and a stage.
   Every core expression form has a block; programs evaluate live
   as they are built, pictures draw on the stage, and sounds play
-  from it. The site is fully static and deploys on every merge
-  (ADR 0005, ADR 0013).
+  from it. Programs autosave in the browser as they are built,
+  and travel as downloaded project files through the toolbar's
+  File menu (ADR 0021). The site is fully static and deploys on
+  every merge (ADR 0005, ADR 0013).
 - **The toolchain record.** [docs/toolchain.md](docs/toolchain.md)
   states exactly what is installed and verified on the development
   machine, and what is still an open item. Nothing is claimed there
   that was not run.
 
 Not built yet: pattern matching, the activity skeleton
-(`init` / `update` / `view`) as blocks, the monad layer, saving
-and loading projects, tutorials, and any language other than
-English.
+(`init` / `update` / `view`) as blocks, the monad layer,
+tutorials, and any language other than English.
 
 ## The shape of every program
 

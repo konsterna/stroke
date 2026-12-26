@@ -26,7 +26,9 @@ executable stroke-web
   default-language: GHC2021
   ghc-options:      -Wall
   build-depends:
+    aeson >= 2.2 && < 3,
     base >= 4.19 && < 5,
+    bytestring >= 0.11 && < 0.13,
     miso >= 1.15 && < 1.16,
     stroke-core,
     stroke-style,
