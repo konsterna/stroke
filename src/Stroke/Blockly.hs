@@ -21,11 +21,12 @@
 -- - the empty picture, Memo, overlay, color, and the three
 -- transforms), the sound blocks (a note, a rest, the two
 -- compositions - sequence and together - and transposition),
--- and the chain blocks (ADR 0022, ADR 0023): containers whose
--- rows this module folds from the left into exactly the nested
--- two-operand form - the over chain into overlays, the sequence
--- and together chains into Sound's two compositions - so a
--- chain adds no AST of its own,
+-- and the chain blocks (ADR 0022, ADR 0023, ADR 0024):
+-- containers whose rows this module folds from the left into
+-- exactly the nested two-operand form - the over chain into
+-- overlays, the sequence and together chains into Sound's two
+-- compositions, the and and or chains into the logic forms -
+-- so a chain adds no AST of its own,
 -- matching what the evaluator supports -
 -- and names any other block type in an 'UnsupportedBlock' error
 -- rather than ignoring it. A
@@ -217,6 +218,8 @@ parseBlock value = case value of
       "stroke_over_chain" -> chain blockType block OverlayExpr
       "stroke_sequence_chain" -> chain blockType block SequenceExpr
       "stroke_together_chain" -> chain blockType block TogetherExpr
+      "stroke_and_chain" -> chain blockType block (Logic And)
+      "stroke_or_chain" -> chain blockType block (Logic Or)
       unsupported -> Left (UnsupportedBlock unsupported)
   _ -> Left (MalformedWorkspace "a block is not a JSON object")
 
@@ -308,12 +311,16 @@ listLiteral :: Text -> KeyMap.KeyMap Value -> Either BlocklyError Expr
 listLiteral blockType block =
   ListLit <$> indexedInputExprs blockType block "ITEM"
 
--- | A chain block (ADR 0022, ADR 0023): a container whose
--- rows are read in row order and folded from the left into
--- the two-operand form the caller names - a chain of @a@,
--- @b@, @c@ under @over@ is 'OverlayExpr' applied as
--- @(a over b) over c@, and the sequence and together chains
--- expand the same way into 'SequenceExpr' and 'TogetherExpr'.
+-- | A chain block (ADR 0022, ADR 0023, ADR 0024): a container
+-- whose rows are read in row order and folded from the left
+-- into the two-operand form the caller names - a chain of
+-- @a@, @b@, @c@ under @over@ is 'OverlayExpr' applied as
+-- @(a over b) over c@, the sequence and together chains
+-- expand the same way into 'SequenceExpr' and 'TogetherExpr',
+-- and the and and or chains into the 'Logic' forms - whose
+-- left-nested expansion is what keeps the logic short
+-- circuit: the deciding row is the fold's leftmost operand,
+-- exactly where the binary form decides.
 -- A chain is sugar with no AST of its own; its expansion is
 -- the binary form, so the evaluator never learns that chains
 -- exist. A chain is a fold over at least two rows: fewer rows

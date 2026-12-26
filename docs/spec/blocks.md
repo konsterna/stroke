@@ -14,6 +14,16 @@ and the evaluator; any other block type is refused by name.
     =, ≠, <, ≤, >, ≥ (Choice).
   - `stroke_logic` - a combination of two booleans, one of
     and, or; short-circuiting (Choice).
+  - `stroke_and_chain` - a chain of booleans under one
+    container, true only when every row is true; the gear
+    dialog adds and removes rows. Sugar for the logic block:
+    its rows fold from the top into nested ands, and the
+    short circuit survives the fold (Choice, ADR 0024).
+  - `stroke_or_chain` - a chain of booleans under one
+    container, true when any row is true; the gear dialog
+    adds and removes rows. Sugar for the logic block: its
+    rows fold from the top into nested ors, and the short
+    circuit survives the fold (Choice, ADR 0024).
   - `stroke_not` - a negation of a boolean (Choice).
   - `stroke_if` - a choice between two values (Choice).
   - `stroke_let` - an immutable binding (Binding).
