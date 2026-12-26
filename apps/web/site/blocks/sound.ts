@@ -141,9 +141,35 @@ const soundToolbox: ToolboxCategory = {
       inputs: {FIRST: shadowNote(60, 1), SECOND: shadowNote(62, 1)},
     },
     {
+      // The sequence chain (chains.ts, ADR 0023): the
+      // sequence's rows, three to start with, the gear adding
+      // and removing from there.
+      kind: 'block',
+      type: 'stroke_sequence_chain',
+      extraState: {rowCount: 3},
+      inputs: {
+        ROW0: shadowNote(60, 1),
+        ROW1: shadowNote(62, 1),
+        ROW2: shadowNote(64, 1),
+      },
+    },
+    {
       kind: 'block',
       type: 'stroke_together',
       inputs: {FIRST: shadowNote(60, 2), SECOND: shadowNote(64, 2)},
+    },
+    {
+      // The together chain (chains.ts, ADR 0023): the
+      // together's rows, three to start with - a triad - the
+      // gear adding and removing from there.
+      kind: 'block',
+      type: 'stroke_together_chain',
+      extraState: {rowCount: 3},
+      inputs: {
+        ROW0: shadowNote(60, 2),
+        ROW1: shadowNote(64, 2),
+        ROW2: shadowNote(67, 2),
+      },
     },
     {
       kind: 'block',

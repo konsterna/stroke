@@ -1,6 +1,6 @@
 # ADR 0022: The over chain - a chain container for one combinator, as sugar for its expansion
 
-Status: accepted, 2026-12-26. Scope: the `stroke_over_chain` block in the web editor (`apps/web/site/blocks/chains.ts`), its toolbox entry in the Pictures category, and its reading in the core parser (`Stroke.Blockly`).
+Status: accepted, 2026-12-26. Scope: the `stroke_over_chain` block in the web editor (`apps/web/site/blocks/chains.ts`), its toolbox entry in the Pictures category, and its reading in the core parser (`Stroke.Blockly`). The narrowing recorded in this ADR - chains for `over` only - was reversed for Sound by ADR 0023, which extends the chain to `then` and `with` and records the boolean chains as approved to follow separately; what this ADR decided for `over` is unchanged.
 
 ## Context
 
