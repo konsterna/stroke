@@ -28,3 +28,4 @@ in [../SPEC.md](../SPEC.md); ADRs record why it is that way.
 | [0019](0019-line-triangle-text.md) | Three more picture leaves: the stroked line, the triangle, and text (never mirrored) |
 | [0020](0020-sound-values.md) | Sound as a value: the performance model, two monoids on one identity, and playback as shell rendering |
 | [0021](0021-project-files-and-the-file-menu.md) | Project files and the File menu: the format, the autosave, and a menu modelled on Scratch's |
+| [0022](0022-over-chain.md) | The over chain: one chain container, as sugar for its left-nested expansion |
