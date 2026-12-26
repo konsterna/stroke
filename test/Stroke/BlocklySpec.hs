@@ -469,3 +469,42 @@ spec = do
           _ -> False
       )
         `shouldBe` True
+    -- The over chain (ADR 0022): one container whose rows the
+    -- parser folds from the left into exactly the nested
+    -- overlay form. The chain is sugar: the AST it produces is
+    -- the binary block's AST, so these examples state the
+    -- expansion itself.
+    it "parses a three-row over chain as left-nested overlays" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_over_chain\",\"extraState\":{\"rowCount\":3},\"inputs\":{\"ROW0\":{\"block\":{\"type\":\"stroke_circle\",\"inputs\":{\"RADIUS\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":50}}}}}},\"ROW1\":{\"block\":{\"type\":\"stroke_rectangle\",\"inputs\":{\"WIDTH\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":80}}},\"HEIGHT\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":50}}}}}},\"ROW2\":{\"block\":{\"type\":\"stroke_blank\"}}}}]}}"
+        `shouldBe` Right
+          ( OverlayExpr
+              (OverlayExpr (CircleExpr (num 50)) (RectangleExpr (num 80) (num 50)))
+              BlankExpr
+          )
+    it "parses a four-row over chain as left-nested overlays" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_over_chain\",\"extraState\":{\"rowCount\":4},\"inputs\":{\"ROW0\":{\"block\":{\"type\":\"stroke_circle\",\"inputs\":{\"RADIUS\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":50}}}}}},\"ROW1\":{\"block\":{\"type\":\"stroke_blank\"}},\"ROW2\":{\"block\":{\"type\":\"stroke_memo\"}},\"ROW3\":{\"block\":{\"type\":\"stroke_rectangle\",\"inputs\":{\"WIDTH\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":80}}},\"HEIGHT\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":50}}}}}}}}]}}"
+        `shouldBe` Right
+          ( OverlayExpr
+              ( OverlayExpr
+                  (OverlayExpr (CircleExpr (num 50)) BlankExpr)
+                  MemoExpr
+              )
+              (RectangleExpr (num 80) (num 50))
+          )
+    it "parses a two-row over chain as exactly the overlay block" $ do
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_over_chain\",\"extraState\":{\"rowCount\":2},\"inputs\":{\"ROW0\":{\"block\":{\"type\":\"stroke_circle\",\"inputs\":{\"RADIUS\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":50}}}}}},\"ROW1\":{\"block\":{\"type\":\"stroke_rectangle\",\"inputs\":{\"WIDTH\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":80}}},\"HEIGHT\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":50}}}}}}}}]}}"
+        `shouldBe` Right (OverlayExpr (CircleExpr (num 50)) (RectangleExpr (num 80) (num 50)))
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_over_chain\",\"extraState\":{\"rowCount\":2},\"inputs\":{\"ROW0\":{\"block\":{\"type\":\"stroke_circle\",\"inputs\":{\"RADIUS\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":50}}}}}},\"ROW1\":{\"block\":{\"type\":\"stroke_rectangle\",\"inputs\":{\"WIDTH\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":80}}},\"HEIGHT\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":50}}}}}}}}]}}"
+        `shouldBe` parseWorkspaceJson
+          "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_overlay\",\"inputs\":{\"FIRST\":{\"block\":{\"type\":\"stroke_circle\",\"inputs\":{\"RADIUS\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":50}}}}}},\"SECOND\":{\"block\":{\"type\":\"stroke_rectangle\",\"inputs\":{\"WIDTH\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":80}}},\"HEIGHT\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":50}}}}}}}}]}}"
+    it "reports an over chain with fewer than two rows by name" $ do
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_over_chain\",\"extraState\":{\"rowCount\":1},\"inputs\":{\"ROW0\":{\"block\":{\"type\":\"stroke_blank\"}}}}]}}"
+        `shouldBe` Left (MissingInput "stroke_over_chain" "ROW1")
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_over_chain\",\"extraState\":{\"rowCount\":2}}]}}"
+        `shouldBe` Left (MissingInput "stroke_over_chain" "ROW0")

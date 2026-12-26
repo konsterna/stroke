@@ -52,6 +52,11 @@ and the evaluator; any other block type is refused by name.
   - `stroke_memo` - Memo himself, as a picture (Pictures).
   - `stroke_overlay` - two pictures drawn one over the other,
     the second on top of the first (Pictures).
+  - `stroke_over_chain` - a chain of pictures under one
+    container, each row drawn on top of the ones above it; the
+    gear dialog adds and removes rows. Sugar for the overlay
+    block: its rows fold from the top into nested overlays
+    (Pictures, ADR 0022).
   - `stroke_color` - a picture painted in a color: the color
     is a block of its own, in the block's first input
     (Pictures).

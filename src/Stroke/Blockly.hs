@@ -19,8 +19,11 @@
 -- functions (lambda and application blocks), the picture
 -- blocks (shapes - circle, rectangle, line, triangle, and text
 -- - the empty picture, Memo, overlay, color, and the three
--- transforms), and the sound blocks (a note, a rest, the two
+-- transforms), the sound blocks (a note, a rest, the two
 -- compositions - sequence and together - and transposition),
+-- and the over chain block (ADR 0022): one container whose
+-- rows this module folds from the left into exactly the nested
+-- overlay form above, so the chain adds no AST of its own,
 -- matching what the evaluator supports -
 -- and names any other block type in an 'UnsupportedBlock' error
 -- rather than ignoring it. A
@@ -209,6 +212,7 @@ parseBlock value = case value of
         TransposeExpr
           <$> inputExpr blockType block "SOUND"
           <*> inputExpr blockType block "SEMITONES"
+      "stroke_over_chain" -> chain blockType block OverlayExpr
       unsupported -> Left (UnsupportedBlock unsupported)
   _ -> Left (MalformedWorkspace "a block is not a JSON object")
 
@@ -296,38 +300,71 @@ folding blockType block =
 -- but the parser does not need it: the items are the inputs, and
 -- a list whose items were all removed in the gear dialog has no
 -- inputs at all - the empty list, a value rather than a refusal.
--- Inputs that are not items (the editor never makes one) are
--- ignored, exactly as the other block readers pass over inputs
--- they do not know.
 listLiteral :: Text -> KeyMap.KeyMap Value -> Either BlocklyError Expr
-listLiteral blockType block = case KeyMap.lookup "inputs" block of
-  Nothing -> Right (ListLit [])
+listLiteral blockType block =
+  ListLit <$> indexedInputExprs blockType block "ITEM"
+
+-- | The over chain block (ADR 0022): a container whose rows
+-- are read in row order and folded from the left into the
+-- two-operand overlay form - a chain of @a@, @b@, @c@ is
+-- 'OverlayExpr' applied as @(a over b) over c@. The chain is
+-- sugar with no AST of its own; its expansion is the binary
+-- form, so the evaluator never learns that chains exist. A
+-- chain is a fold over at least two rows: fewer rows names no
+-- application of @over@ at all, so a chain with no rows, or
+-- one, is refused as missing the row that would complete it -
+-- unlike the list above, whose empty case is a value.
+chain ::
+  Text ->
+  KeyMap.KeyMap Value ->
+  (Expr -> Expr -> Expr) ->
+  Either BlocklyError Expr
+chain blockType block combine = do
+  operands <- indexedInputExprs blockType block "ROW"
+  case operands of
+    [] -> Left (MissingInput blockType (indexedInputName "ROW" 0))
+    [_] -> Left (MissingInput blockType (indexedInputName "ROW" 1))
+    first : rest -> Right (foldl' combine first rest)
+
+-- | The expressions held by a block's indexed inputs - the
+-- inputs whose names are a prefix and a number, @ITEM0@,
+-- @ITEM1@, ... for a list, @ROW0@, @ROW1@, ... for a chain -
+-- read in index order. The block's saved state records the
+-- count, but the parser does not need it: the rows are the
+-- inputs. Inputs that are not indexed by the prefix (the editor
+-- never makes one) are ignored, exactly as the other block
+-- readers pass over inputs they do not know.
+indexedInputExprs ::
+  Text -> KeyMap.KeyMap Value -> Text -> Either BlocklyError [Expr]
+indexedInputExprs blockType block prefix = case KeyMap.lookup "inputs" block of
+  Nothing -> Right []
   Just (Object inputs) -> do
     let indices =
           sort
             [ index
             | key <- KeyMap.keys inputs
-            , Just index <- [itemInputIndex (Key.toText key)]
+            , Just index <- [indexedInputIndex prefix (Key.toText key)]
             ]
-    ListLit
-      <$> traverse
-        (inputExpr blockType block . itemInputName)
-        indices
+    traverse
+      (inputExpr blockType block . indexedInputName prefix)
+      indices
   Just _ -> Left (MalformedWorkspace "a block's \"inputs\" is not an object")
 
--- | The name of a list block's item input at an index: @ITEM0@,
--- @ITEM1@, and so on - the names the editor gives them.
-itemInputName :: Int -> Text
-itemInputName index = "ITEM" <> Text.pack (show index)
+-- | The name of an indexed input at an index: the prefix and
+-- the number - @ITEM0@, @ITEM1@, and so on for a list's items,
+-- @ROW0@, @ROW1@, and so on for a chain's rows - the names the
+-- editor gives them.
+indexedInputName :: Text -> Int -> Text
+indexedInputName prefix index = prefix <> Text.pack (show index)
 
--- | The index of an item input's name, if the name is one: the
--- mirror of 'itemInputName'. Read structurally - the prefix,
--- then nothing but digits - rather than by pattern, and with no
--- partial reads: a name that is not an item input is 'Nothing',
--- never an error.
-itemInputIndex :: Text -> Maybe Int
-itemInputIndex name = do
-  digits <- Text.stripPrefix "ITEM" name
+-- | The index of an indexed input's name, if the name is one:
+-- the mirror of 'indexedInputName'. Read structurally - the
+-- prefix, then nothing but digits - rather than by pattern, and
+-- with no partial reads: a name that is not an indexed input is
+-- 'Nothing', never an error.
+indexedInputIndex :: Text -> Text -> Maybe Int
+indexedInputIndex prefix name = do
+  digits <- Text.stripPrefix prefix name
   if Text.null digits || not (Text.all isDigit digits)
     then Nothing
     else
