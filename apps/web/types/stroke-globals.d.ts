@@ -40,6 +40,25 @@ declare global {
     // on pages the glue may not have reached; the call site
     // checks for it before calling.
     strokePlaySound?: (eventsJson: string) => void;
+    // Installed by the Haskell shell when it starts; the glue
+    // calls it with the contents of a project file the learner
+    // picked, read as text (ADR 0021). The core parses the
+    // text; the glue never interprets the format.
+    strokeOnProjectFile?: (fileText: string) => void;
+    // Installed by the glue when it loads; the Haskell shell
+    // calls it to open the file picker for the File menu's
+    // Load from your computer (ADR 0021).
+    strokePickProjectFile?: () => void;
+    // Installed by the glue when it loads; the Haskell shell
+    // calls it with a rendered project file's text, which the
+    // glue downloads as project.stroke.json (ADR 0021).
+    strokeDownloadProject?: (fileText: string) => void;
+    // Installed by the glue when it loads; the Haskell shell
+    // calls it with a workspace serialization to load into the
+    // editor, and reads its boolean answer: false means the
+    // editor could not build that workspace, in which case the
+    // glue has restored the workspace it replaced (ADR 0021).
+    strokeLoadWorkspace?: (stateJson: string) => boolean;
     // Published by the glue after Blockly injection, for the
     // verification harness.
     strokeWorkspace?: WorkspaceSvg;
