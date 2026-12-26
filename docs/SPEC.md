@@ -189,6 +189,11 @@ Full reasoning lives in the ADRs; this is the settled shape:
   The catalogue is in [spec/blocks.md](spec/blocks.md).
 - Fully static web: no backend, no accounts, no sharing server.
   Sharing is by exported project files, done by the user (ADR 0005).
+- Project files: a program autosaves in the browser as it is
+  built, and travels as a downloaded `.stroke.json` file - a
+  named, versioned wrapper around the workspace serialization -
+  through the toolbar's File menu, which is modelled on
+  Scratch's screen menu (ADR 0021).
 - The UI reads as a Scratch homage at a glance, with original assets
   only (ADR 0006).
 - English first; labels are translation keys and the AST stores
