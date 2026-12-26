@@ -112,6 +112,10 @@ export function setNarrowViewport(narrow: boolean): void {
 // - confirm: jsdom's is unimplemented and answers undefined;
 //   the fake answers the variable below, which the New checks
 //   set to yes or no as a learner at the dialog would.
+// - alert: jsdom's is unimplemented; the fake records every
+//   message it is shown, in order, so the load-refusal checks
+//   can read exactly what a learner would be told, and count
+//   how many times they were told it.
 // - URL.createObjectURL: jsdom has none; the fake records the
 //   blob it is handed, so the download check can read the exact
 //   bytes the glue offered the browser, and answers a harmless
@@ -125,6 +129,11 @@ let harnessConfirmAnswer = true;
 export function setHarnessConfirmAnswer(answer: boolean): void {
   harnessConfirmAnswer = answer;
 }
+
+// Every alert the page has shown, in the order it showed
+// them, recorded by the fake below: the refusal checks read
+// this the way a learner reads the dialog.
+export const harnessAlerts: string[] = [];
 export const downloadedBlobs: Blob[] = [];
 
 function fakeLocalStorage(): Storage {
@@ -223,14 +232,20 @@ export function openPage(): JSDOM {
       });
       // The project-file fakes above, installed the same way:
       // the storage as an own property (jsdom's own localStorage
-      // is a throwing getter for this origin), the confirm as a
-      // shadowing own property, and the object-URL pair as
-      // statics on the page's URL constructor.
+      // is a throwing getter for this origin), the confirm and
+      // the alert as shadowing own properties, and the
+      // object-URL pair as statics on the page's URL
+      // constructor.
       Object.defineProperty(window, 'localStorage', {
         value: fakeLocalStorage(),
         configurable: true,
       });
-      Object.assign(window, {confirm: () => harnessConfirmAnswer});
+      Object.assign(window, {
+        confirm: () => harnessConfirmAnswer,
+        alert: (message: string) => {
+          harnessAlerts.push(message);
+        },
+      });
       Object.assign(window.URL, {
         createObjectURL: (blob: Blob) => {
           downloadedBlobs.push(blob);
@@ -283,6 +298,41 @@ export async function expectConsole(step: string, expected: string): Promise<boo
     console.log(
       `FAIL ${step}: expected console ${JSON.stringify(expected)}, ` +
         `last seen ${JSON.stringify(consoleText())}`,
+    );
+    return false;
+  }
+}
+
+// An alert the page should show: the load refusals are
+// answered with the browser's alert dialog, Scratch's way
+// (issue #43) - a learner who just picked a file is looking
+// at the dialog, not at the console pane. The check waits for
+// exactly one new alert since it began, reading exactly the
+// expected words. Exactly one matters: a refusal is one
+// dialog, not a chorus - and a short settle after the first
+// arrival keeps the count honest rather than first-arrival
+// only.
+export async function expectAlert(
+  step: string,
+  expected: string,
+): Promise<boolean> {
+  const before = harnessAlerts.length;
+  try {
+    await waitFor(step, () => harnessAlerts.length > before);
+    await sleep(250);
+    const fresh = harnessAlerts.slice(before);
+    if (fresh.length === 1 && fresh[0] === expected) {
+      console.log(`PASS ${step}: one alert shows ${JSON.stringify(expected)}`);
+      return true;
+    }
+    console.log(
+      `FAIL ${step}: expected exactly one alert ${JSON.stringify(expected)}, ` +
+        `saw ${fresh.length}: ${JSON.stringify(fresh)}`,
+    );
+    return false;
+  } catch {
+    console.log(
+      `FAIL ${step}: expected an alert ${JSON.stringify(expected)}, none arrived`,
     );
     return false;
   }

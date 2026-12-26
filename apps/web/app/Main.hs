@@ -245,15 +245,11 @@ updateModel action = case action of
     io_ pickProjectFile
   ProjectFileRead fileText ->
     case parseProjectFile (encodeUtf8 fileText) of
-      Left refusal -> do
-        model <- use this
-        this .= model {display = ShowingError (describeProjectError refusal)}
+      Left refusal -> io_ (showAlert (describeProjectError refusal))
       Right project -> io (loadProjectIntoEditor project)
   ProjectLoadFinished loaded
     | loaded -> pure ()
-    | otherwise -> do
-        model <- use this
-        this .= model {display = ShowingError projectLoadFailedMessage}
+    | otherwise -> io_ (showAlert projectLoadFailedMessage)
   DownloadProject -> do
     model <- use this
     this .= model {fileMenu = FileMenuClosed}
@@ -296,7 +292,7 @@ workspaceIsEmpty workspaceJson =
 -- loads the workspace and reports it back through the usual
 -- channel, so a successful load needs no further state here; a
 -- failed one is answered by 'ProjectLoadFinished' with the
--- refusal the console shows.
+-- refusal the alert shows.
 loadProjectIntoEditor :: ProjectFile -> IO Action
 loadProjectIntoEditor project = do
   loaded <-
@@ -308,7 +304,7 @@ loadProjectIntoEditor project = do
 -- load, after the file parsed: the workspace the file carried
 -- was not one this editor can build. The glue restores the
 -- workspace it replaced, so the learner's program is still
--- there behind the message.
+-- there behind the alert.
 projectLoadFailedMessage :: Text
 projectLoadFailedMessage =
   "That project's blocks could not be loaded into the workspace."
@@ -1031,3 +1027,22 @@ askConfirm question = do
   argument <- toJSVal question
   decoded <- fromJSVal =<< confirmJson argument
   pure (fromMaybe False decoded)
+
+-- | Announce a message with the browser's own alert dialog:
+-- the one-way counterpart of 'askConfirm', and the way a
+-- project load's refusal is shown (ADR 0021, issue #43). A
+-- learner who just picked a file is looking at the dialog -
+-- Scratch shows its load failures the same way - not at the
+-- console pane, which keeps its one job: what the program
+-- evaluates to. The words themselves are the shell's, worded
+-- where the refusals are described ('describeProjectError',
+-- 'projectLoadFailedMessage'); this call only presents them.
+foreign import javascript unsafe
+  "((message) => { window.alert(message); })"
+  alertJson :: JSVal -> IO ()
+
+-- | 'alertJson' with its message as text.
+showAlert :: Text -> IO ()
+showAlert message = do
+  argument <- toJSVal message
+  alertJson argument
