@@ -30,3 +30,4 @@ in [../SPEC.md](../SPEC.md); ADRs record why it is that way.
 | [0021](0021-project-files-and-the-file-menu.md) | Project files and the File menu: the format, the autosave, and a menu modelled on Scratch's |
 | [0022](0022-over-chain.md) | The over chain: one chain container, as sugar for its left-nested expansion |
 | [0023](0023-sound-chains.md) | The sound chains: the chain container extended to sequence and together |
+| [0024](0024-boolean-chains.md) | The boolean chains: the chain container completed at and and or, short circuit intact |

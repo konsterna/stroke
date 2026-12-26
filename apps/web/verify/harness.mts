@@ -915,6 +915,43 @@ export function togetherChainBlock(
   return block;
 }
 
+// The and chain block (chains.ts, ADR 0024) holding the
+// given booleans as its rows: the chain shape for the logic
+// block's "and". The row-count handling is the over chain's,
+// in overChainBlock above: two rows need no state call, any
+// other count goes through the block's saved-state entry
+// point.
+export function andChainBlock(
+  workspace: WorkspaceSvg,
+  rows: readonly BlockSvg[],
+): BlockSvg {
+  const block = freshBlock(workspace, 'stroke_and_chain');
+  if (rows.length !== 2) {
+    block.loadExtraState?.({rowCount: rows.length});
+  }
+  rows.forEach((row, index) => {
+    connect(block, `ROW${index}`, row);
+  });
+  return block;
+}
+
+// The or chain block (chains.ts, ADR 0024) holding the given
+// booleans as its rows: the chain shape for the logic block's
+// "or", with the same row-count handling.
+export function orChainBlock(
+  workspace: WorkspaceSvg,
+  rows: readonly BlockSvg[],
+): BlockSvg {
+  const block = freshBlock(workspace, 'stroke_or_chain');
+  if (rows.length !== 2) {
+    block.loadExtraState?.({rowCount: rows.length});
+  }
+  rows.forEach((row, index) => {
+    connect(block, `ROW${index}`, row);
+  });
+  return block;
+}
+
 // An if block whose condition is a logic block.
 export function ifLogicBlock(
   workspace: WorkspaceSvg,
