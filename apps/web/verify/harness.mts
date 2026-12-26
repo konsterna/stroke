@@ -857,6 +857,27 @@ export function listBlock(
   return block;
 }
 
+// The over chain block (chains.ts, ADR 0022) holding the
+// given pictures as its rows. A fresh chain arrives with two
+// rows - the two-operand form it extends - so the two-row case
+// needs no state call; any other count is applied through the
+// block's own saved-state entry point, the same call
+// deserialization makes (the list block's precedent, in
+// listBlock above).
+export function overChainBlock(
+  workspace: WorkspaceSvg,
+  rows: readonly BlockSvg[],
+): BlockSvg {
+  const block = freshBlock(workspace, 'stroke_over_chain');
+  if (rows.length !== 2) {
+    block.loadExtraState?.({rowCount: rows.length});
+  }
+  rows.forEach((row, index) => {
+    connect(block, `ROW${index}`, row);
+  });
+  return block;
+}
+
 // An if block whose condition is a logic block.
 export function ifLogicBlock(
   workspace: WorkspaceSvg,

@@ -13,6 +13,11 @@ import {
   circleBlock,
   rectangleBlock,
   overlayBlock,
+  overChainBlock,
+  connect,
+  canonicalJson,
+  pageBlockly,
+  window,
   namedColorBlock,
   rgbBlock,
   colorWithBlock,
@@ -323,6 +328,126 @@ export async function runPictureChecks(
         'light-teal shell circle',
       () =>
         stagePicture()?.querySelector('g.memo circle[fill="#3FBFB2"]') != null,
+    ),
+  );
+
+  // The over chain (ADR 0022): one container whose rows are
+  // the pictures, folded from the top - the same drawing the
+  // nested overlays make, in the order the rows stand. Its
+  // shape is state, so the checks below also walk the rows up
+  // and down through the block's own saved-state entry point
+  // and read the workspace serialization at each step: the row
+  // count and the row inputs are what a saved program carries.
+  interface SavedChain {
+    readonly extraState?: {readonly rowCount?: number};
+    readonly inputs?: Readonly<Record<string, unknown>>;
+  }
+  const savedChain = (): SavedChain => {
+    const saved = pageBlockly(window).serialization.workspaces.save(
+      workspace,
+    ) as {blocks: {blocks: SavedChain[]}};
+    const top = saved.blocks.blocks[0];
+    if (top === undefined) {
+      throw new Error('The workspace saved no top block.');
+    }
+    return top;
+  };
+  const savedRowNames = (): string[] =>
+    Object.keys(savedChain().inputs ?? {}).sort();
+
+  workspace.clear();
+  const chain = overChainBlock(workspace, [
+    circleBlock(workspace, 50),
+    rectangleBlock(workspace, 80, 50),
+    circleBlock(workspace, 25),
+  ]);
+  outcomes.push(await expectConsole('an over chain of three pictures', '= <picture>'));
+  outcomes.push(
+    await expectCondition(
+      'the chain draws its rows in order, each on top of the last',
+      'three shapes in row order: the circle of radius 50, the ' +
+        'rectangle, then the circle of radius 25 on top',
+      () => {
+        const shapes = stageShapes();
+        return (
+          shapes.length === 3 &&
+          shapes[0]?.tagName === 'circle' &&
+          shapes[0]?.getAttribute('r') === '50' &&
+          shapes[1]?.tagName === 'rect' &&
+          shapes[2]?.tagName === 'circle' &&
+          shapes[2]?.getAttribute('r') === '25'
+        );
+      },
+    ),
+  );
+  outcomes.push(
+    await expectCondition(
+      'the chain serializes its row count and its rows',
+      'extraState rowCount 3, with ROW0, ROW1, ROW2 inputs - the ' +
+        'shape a saved program carries and the core reads back',
+      () =>
+        savedChain().extraState?.rowCount === 3 &&
+        savedRowNames().join(',') === 'ROW0,ROW1,ROW2',
+    ),
+  );
+
+  // Rows added through the saved-state entry point - the call
+  // the gear dialog's compose makes, and deserialization: two
+  // more rows, filled, and the serialization follows.
+  chain.loadExtraState?.({rowCount: 5});
+  connect(chain, 'ROW3', triangleBlock(workspace, 60, 50));
+  connect(chain, 'ROW4', freshBlock(workspace, 'stroke_blank'));
+  outcomes.push(
+    await expectConsole('the chain grown to five rows', '= <picture>'),
+  );
+  outcomes.push(
+    await expectCondition(
+      'the grown chain serializes five rows',
+      'extraState rowCount 5, with ROW0 through ROW4 inputs',
+      () =>
+        savedChain().extraState?.rowCount === 5 &&
+        savedRowNames().join(',') === 'ROW0,ROW1,ROW2,ROW3,ROW4',
+    ),
+  );
+
+  // Rows removed the same way: the values in the rows past the
+  // new count are disposed of first, as a learner emptying the
+  // rows would leave them out, and the serialization shrinks
+  // to the two rows that remain - the two-operand form.
+  for (const name of ['ROW4', 'ROW3', 'ROW2']) {
+    chain.getInput(name)?.connection?.targetBlock()?.dispose(false);
+  }
+  chain.loadExtraState?.({rowCount: 2});
+  outcomes.push(
+    await expectConsole('the chain shrunk back to two rows', '= <picture>'),
+  );
+  outcomes.push(
+    await expectCondition(
+      'the shrunk chain serializes two rows',
+      'extraState rowCount 2, with ROW0 and ROW1 inputs only',
+      () =>
+        savedChain().extraState?.rowCount === 2 &&
+        savedRowNames().join(',') === 'ROW0,ROW1',
+    ),
+  );
+
+  // The round trip itself: the saved workspace loads back into
+  // a cleared workspace and saves to the same serialization -
+  // the shape survives being a file and coming back.
+  const savedOnce = pageBlockly(window).serialization.workspaces.save(workspace);
+  workspace.clear();
+  pageBlockly(window).serialization.workspaces.load(savedOnce, workspace);
+  outcomes.push(
+    await expectConsole('the chain after a save and load round trip', '= <picture>'),
+  );
+  outcomes.push(
+    await expectCondition(
+      'the round trip saves to the same serialization',
+      'the reloaded workspace serializes exactly as the saved one did',
+      () =>
+        canonicalJson(
+          pageBlockly(window).serialization.workspaces.save(workspace),
+        ) === canonicalJson(savedOnce),
     ),
   );
 
