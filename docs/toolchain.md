@@ -166,7 +166,12 @@ on 2026-12-23:
   `pnpm verify` from `apps/web`, after `build-site.sh`) loads the
   assembled site into jsdom 31.3.0, waits for the shell and the
   injected editor, and builds programs from real blocks in the
-  rendered workspace. All six checks passed on 2026-12-23:
+  rendered workspace. The runner is small: the shared plumbing
+  (the page, its faked browser APIs, the check primitives, the
+  block builders) lives in `verify/harness.mts`, and the checks
+  live in per-area modules beside it - `shell.mts`, `blocks.mts`,
+  `pictures.mts`, `sound.mts`, `projects.mts` - which the runner
+  calls in the order the checks have always run. All six checks passed on 2026-12-23:
   the empty workspace reports "The workspace is empty - there is
   no program yet."; `1 + 2` shows `= 3`; `1 ÷ 3` shows `= 1/3`
   (exact, as designed); `let x = 1 ÷ 3 in 42` shows `= 42`;

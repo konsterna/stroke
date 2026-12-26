@@ -1,6 +1,7 @@
 {
-  // The verification harness target: run.mts is typechecked here
-  // (noEmit, inherited) and executed directly by Node's type
+  // The verification harness target: the harness modules (the
+  // runner run.mts and the per-area modules it calls) are
+  // typechecked here (noEmit, inherited) and executed directly by Node's type
   // stripping - which is why the base configuration's
   // erasableSyntaxOnly is load-bearing. Adaptations from the base
   // (ADR 0011):
@@ -8,10 +9,16 @@
   //   types are the DOM types.
   // - types is node only: the harness is a Node program; jsdom's
   //   types arrive through its module import, not ambiently.
+  // - allowImportingTsExtensions: the harness is split into
+  //   modules that import each other by their real .mts paths,
+  //   which is the specifier Node's type stripping resolves at
+  //   run time; the flag (which requires noEmit, inherited)
+  //   lets the typechecker accept the same specifiers.
   "extends": "../tsconfig.json",
   "compilerOptions": {
+    "allowImportingTsExtensions": true,
     "lib": ["ES2024", "DOM"],
     "types": ["node"]
   },
-  "include": ["run.mts", "../types/**/*.d.ts"]
+  "include": ["*.mts", "../types/**/*.d.ts"]
 }
