@@ -9,6 +9,7 @@
 import type {WorkspaceSvg} from 'blockly';
 import {
   expectConsole,
+  expectCondition,
   freshBlock,
   numberBlock,
   boolBlock,
@@ -26,9 +27,14 @@ import {
   ifNotBlock,
   shortCircuitBlock,
   ifCompareBlock,
+  andChainBlock,
+  orChainBlock,
   connect,
   binaryBlock,
   workspaceChangedCallback,
+  pageBlockly,
+  canonicalJson,
+  window,
 } from './harness.mts';
 
 export async function runOpeningChecks(
@@ -328,6 +334,131 @@ export async function runExpressionChecks(
     await expectConsole(
       'a name with no binding (a named refusal)',
       'The name "y" has no value yet.',
+    ),
+  );
+
+  // The boolean chains (ADR 0024): the chain shape for the
+  // logic block's two operators - one container whose rows
+  // fold into the nested logic forms. Their shape is state,
+  // so the and chain's checks also walk its rows up and down
+  // through the block's saved-state entry point and read the
+  // workspace serialization at each step, as the sound
+  // chains' checks do.
+  interface SavedChain {
+    readonly extraState?: {readonly rowCount?: number};
+    readonly inputs?: Readonly<Record<string, unknown>>;
+  }
+  const savedChain = (): SavedChain => {
+    const saved = pageBlockly(window).serialization.workspaces.save(
+      workspace,
+    ) as {blocks: {blocks: SavedChain[]}};
+    const top = saved.blocks.blocks[0];
+    if (top === undefined) {
+      throw new Error('The workspace saved no top block.');
+    }
+    return top;
+  };
+  const savedRowNames = (): string[] =>
+    Object.keys(savedChain().inputs ?? {}).sort();
+
+  workspace.clear();
+  const andChain = andChainBlock(workspace, [
+    boolBlock(workspace, 'TRUE'),
+    boolBlock(workspace, 'TRUE'),
+    boolBlock(workspace, 'TRUE'),
+  ]);
+  outcomes.push(
+    await expectConsole('an and chain of three true rows', '= true'),
+  );
+  outcomes.push(
+    await expectCondition(
+      'the and chain serializes its row count and its rows',
+      'extraState rowCount 3, with ROW0, ROW1, ROW2 inputs - the ' +
+        'shape a saved program carries and the core reads back',
+      () =>
+        savedChain().extraState?.rowCount === 3 &&
+        savedRowNames().join(',') === 'ROW0,ROW1,ROW2',
+    ),
+  );
+
+  // Rows added through the saved-state entry point: the
+  // chain's answer follows the new rows.
+  andChain.loadExtraState?.({rowCount: 5});
+  connect(andChain, 'ROW3', boolBlock(workspace, 'TRUE'));
+  connect(andChain, 'ROW4', boolBlock(workspace, 'FALSE'));
+  outcomes.push(
+    await expectConsole('the and chain grown to five rows', '= false'),
+  );
+  outcomes.push(
+    await expectCondition(
+      'the grown and chain serializes five rows',
+      'extraState rowCount 5, with ROW0 through ROW4 inputs',
+      () =>
+        savedChain().extraState?.rowCount === 5 &&
+        savedRowNames().join(',') === 'ROW0,ROW1,ROW2,ROW3,ROW4',
+    ),
+  );
+
+  // Rows removed the same way, down to the two-operand form.
+  for (const name of ['ROW4', 'ROW3', 'ROW2']) {
+    andChain.getInput(name)?.connection?.targetBlock()?.dispose(false);
+  }
+  andChain.loadExtraState?.({rowCount: 2});
+  outcomes.push(
+    await expectConsole('the and chain shrunk back to two rows', '= true'),
+  );
+  outcomes.push(
+    await expectCondition(
+      'the shrunk and chain serializes two rows',
+      'extraState rowCount 2, with ROW0 and ROW1 inputs only',
+      () =>
+        savedChain().extraState?.rowCount === 2 &&
+        savedRowNames().join(',') === 'ROW0,ROW1',
+    ),
+  );
+
+  // The round trip itself: the saved workspace loads back into
+  // a cleared workspace and saves to the same serialization.
+  const savedOnce = pageBlockly(window).serialization.workspaces.save(workspace);
+  workspace.clear();
+  pageBlockly(window).serialization.workspaces.load(savedOnce, workspace);
+  outcomes.push(
+    await expectConsole('the and chain after a save and load round trip', '= true'),
+  );
+  outcomes.push(
+    await expectCondition(
+      'the round trip saves to the same serialization',
+      'the reloaded workspace serializes exactly as the saved one did',
+      () =>
+        canonicalJson(
+          pageBlockly(window).serialization.workspaces.save(workspace),
+        ) === canonicalJson(savedOnce),
+    ),
+  );
+
+  // The or chain's rows are all false, so its answer is a
+  // text no program above shows: the check below then waits
+  // for this program's own report, not the and chain's
+  // leftover "= true" - the same care the sound checks take
+  // wherever a console text could duplicate the program
+  // before it, and the callback checks after this section
+  // depend on the workspace's reports being drained.
+  workspace.clear();
+  orChainBlock(workspace, [
+    boolBlock(workspace, 'FALSE'),
+    boolBlock(workspace, 'FALSE'),
+    boolBlock(workspace, 'FALSE'),
+  ]);
+  outcomes.push(
+    await expectConsole('an or chain of three false rows', '= false'),
+  );
+  outcomes.push(
+    await expectCondition(
+      'the or chain serializes its row count and its rows',
+      'extraState rowCount 3, with ROW0, ROW1, ROW2 inputs',
+      () =>
+        savedChain().extraState?.rowCount === 3 &&
+        savedRowNames().join(',') === 'ROW0,ROW1,ROW2',
     ),
   );
 

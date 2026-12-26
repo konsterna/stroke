@@ -6,6 +6,12 @@
 // the categories in palette order. The types are in defs.ts,
 // loaded before this file.
 
+// The category's colour, named once: the JSON definitions
+// below carry it as their colour, and the chain blocks in
+// chains.ts - which are code, not JSON - read it from here,
+// as they read picturesColor and soundColor from their files.
+const choiceColor = 40;
+
 const choiceBlocks: readonly JsonBlockDefinition[] = [
   {
     type: 'stroke_compare',
@@ -80,6 +86,32 @@ const choiceToolbox: ToolboxCategory = {
   contents: [
     {kind: 'block', type: 'stroke_compare', inputs: {A: shadowNumber(1), B: shadowNumber(2)}},
     {kind: 'block', type: 'stroke_logic', inputs: {A: shadowBool(true), B: shadowBool(false)}},
+    {
+      // The and chain (chains.ts, ADR 0024): the logic
+      // block's "and" as rows, three to start with, the gear
+      // adding and removing from there.
+      kind: 'block',
+      type: 'stroke_and_chain',
+      extraState: {rowCount: 3},
+      inputs: {
+        ROW0: shadowBool(true),
+        ROW1: shadowBool(true),
+        ROW2: shadowBool(false),
+      },
+    },
+    {
+      // The or chain (chains.ts, ADR 0024): the logic
+      // block's "or" as rows, three to start with, the gear
+      // adding and removing from there.
+      kind: 'block',
+      type: 'stroke_or_chain',
+      extraState: {rowCount: 3},
+      inputs: {
+        ROW0: shadowBool(false),
+        ROW1: shadowBool(false),
+        ROW2: shadowBool(true),
+      },
+    },
     {kind: 'block', type: 'stroke_not', inputs: {A: shadowBool(false)}},
     {kind: 'block', type: 'stroke_if'},
   ],

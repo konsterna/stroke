@@ -8,15 +8,22 @@
 // same shape: the sequence chain's rows are led by "then",
 // the together chain's by "with", each standing in the Sound
 // toolbox beside the two-operand block it extends (ADR 0023).
+// A long condition stacks the same way, so the logic block's
+// two operators wear the shape too, in the Choice toolbox:
+// the and chain's rows are led by "and", the or chain's by
+// "or" (ADR 0024).
 //
 // A chain is sugar, and its meaning is its expansion: the core
 // parser folds the rows from the left into the two-operand
 // form - rows a, b, c parse as (a over b) over c - so the
 // language, the evaluator, and the laws never learn that
 // chains exist. Issue #49 specified chains for the boolean
-// combinators too (and, or); the maintainer has approved
-// those as well, and they follow as their own change after
-// this one (ADR 0023). ADR 0022 records the
+// combinators too (and, or); the maintainer approved those
+// as well, and they complete the set as their own change
+// (ADR 0024): a long condition stacks like a picture does,
+// and the chains' left-nested expansion keeps the logic
+// blocks' short circuit, the deciding row standing where the
+// binary form's left operand stands. ADR 0022 records the
 // original narrowing to over alone, and ADR 0023 the extension
 // to Sound that the maintainer decided once the over chain
 // had shipped; the standing exclusions are unchanged (an
@@ -330,6 +337,28 @@ Blockly.Blocks['stroke_together_chain'] = makeChainBlock({
     'The sounds in the rows, all starting together: one sound ' +
     'made of them all, lasting as long as the longest row. ' +
     'The gear adds and removes rows.',
+});
+
+Blockly.Blocks['stroke_and_chain'] = makeChainBlock({
+  colour: choiceColor,
+  check: 'Boolean',
+  leader: 'and',
+  tooltip:
+    'True only when every row is true. The rows are asked ' +
+    'from the top, and the first false row decides the ' +
+    'answer, so the rows below it are never asked. The gear ' +
+    'adds and removes rows.',
+});
+
+Blockly.Blocks['stroke_or_chain'] = makeChainBlock({
+  colour: choiceColor,
+  check: 'Boolean',
+  leader: 'or',
+  tooltip:
+    'True when any row is true. The rows are asked from the ' +
+    'top, and the first true row decides the answer, so the ' +
+    'rows below it are never asked. The gear adds and ' +
+    'removes rows.',
 });
 
 Blockly.Blocks['stroke_chain_container'] = strokeChainContainerBlock;
