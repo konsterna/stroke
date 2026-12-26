@@ -13,7 +13,12 @@ import {
   sequenceBlock,
   togetherBlock,
   transposeBlock,
+  sequenceChainBlock,
+  togetherChainBlock,
   binaryBlock,
+  connect,
+  pageBlockly,
+  canonicalJson,
   playControl,
   window,
 } from './harness.mts';
@@ -131,6 +136,162 @@ export async function runSoundChecks(
       () =>
         playedPerformances.length === 4 &&
         playedEvents(3) === JSON.stringify([{start: 0, pitch: 72, beats: 1}]),
+    ),
+  );
+
+  // The sound chains (ADR 0023): the over chain's shape for
+  // Sound's two compositions - one container whose rows fold
+  // into the nested two-operand forms. Their shape is state,
+  // so the sequence chain's checks also walk its rows up and
+  // down through the block's saved-state entry point and read
+  // the workspace serialization at each step, as the picture
+  // chain's checks do.
+  interface SavedChain {
+    readonly extraState?: {readonly rowCount?: number};
+    readonly inputs?: Readonly<Record<string, unknown>>;
+  }
+  const savedChain = (): SavedChain => {
+    const saved = pageBlockly(window).serialization.workspaces.save(
+      workspace,
+    ) as {blocks: {blocks: SavedChain[]}};
+    const top = saved.blocks.blocks[0];
+    if (top === undefined) {
+      throw new Error('The workspace saved no top block.');
+    }
+    return top;
+  };
+  const savedRowNames = (): string[] =>
+    Object.keys(savedChain().inputs ?? {}).sort();
+
+  workspace.clear();
+  const melody = sequenceChainBlock(workspace, [
+    noteBlock(workspace, 60, 1),
+    noteBlock(workspace, 62, 1),
+    noteBlock(workspace, 64, 2),
+  ]);
+  outcomes.push(
+    await expectConsole('a melody of three notes in a sequence chain', '= <sound: 4 beats>'),
+  );
+  playControl()?.click();
+  outcomes.push(
+    await expectCondition(
+      'the sequence chain\'s performance shifts each row\'s start',
+      'three events: note 60 at 0, note 62 at 1, note 64 at 2 - ' +
+        'each row starting when the rows above it have sounded, ' +
+        'the nested sequences\' flattening, exactly',
+      () =>
+        playedPerformances.length === 5 &&
+        playedEvents(4) ===
+          JSON.stringify([
+            {start: 0, pitch: 60, beats: 1},
+            {start: 1, pitch: 62, beats: 1},
+            {start: 2, pitch: 64, beats: 2},
+          ]),
+    ),
+  );
+  outcomes.push(
+    await expectCondition(
+      'the sequence chain serializes its row count and its rows',
+      'extraState rowCount 3, with ROW0, ROW1, ROW2 inputs - the ' +
+        'shape a saved program carries and the core reads back',
+      () =>
+        savedChain().extraState?.rowCount === 3 &&
+        savedRowNames().join(',') === 'ROW0,ROW1,ROW2',
+    ),
+  );
+
+  // Rows added through the saved-state entry point: two more
+  // rows, filled, and the serialization follows.
+  melody.loadExtraState?.({rowCount: 5});
+  connect(melody, 'ROW3', noteBlock(workspace, 65, 1));
+  connect(melody, 'ROW4', restBlock(workspace, 1));
+  outcomes.push(
+    await expectConsole('the sequence chain grown to five rows', '= <sound: 6 beats>'),
+  );
+  outcomes.push(
+    await expectCondition(
+      'the grown sequence chain serializes five rows',
+      'extraState rowCount 5, with ROW0 through ROW4 inputs',
+      () =>
+        savedChain().extraState?.rowCount === 5 &&
+        savedRowNames().join(',') === 'ROW0,ROW1,ROW2,ROW3,ROW4',
+    ),
+  );
+
+  // Rows removed the same way, down to the two-operand form.
+  for (const name of ['ROW4', 'ROW3', 'ROW2']) {
+    melody.getInput(name)?.connection?.targetBlock()?.dispose(false);
+  }
+  melody.loadExtraState?.({rowCount: 2});
+  outcomes.push(
+    await expectConsole('the sequence chain shrunk back to two rows', '= <sound: 2 beats>'),
+  );
+  outcomes.push(
+    await expectCondition(
+      'the shrunk sequence chain serializes two rows',
+      'extraState rowCount 2, with ROW0 and ROW1 inputs only',
+      () =>
+        savedChain().extraState?.rowCount === 2 &&
+        savedRowNames().join(',') === 'ROW0,ROW1',
+    ),
+  );
+
+  // The round trip itself: the saved workspace loads back into
+  // a cleared workspace and saves to the same serialization.
+  const savedOnce = pageBlockly(window).serialization.workspaces.save(workspace);
+  workspace.clear();
+  pageBlockly(window).serialization.workspaces.load(savedOnce, workspace);
+  outcomes.push(
+    await expectConsole('the sequence chain after a save and load round trip', '= <sound: 2 beats>'),
+  );
+  outcomes.push(
+    await expectCondition(
+      'the round trip saves to the same serialization',
+      'the reloaded workspace serializes exactly as the saved one did',
+      () =>
+        canonicalJson(
+          pageBlockly(window).serialization.workspaces.save(workspace),
+        ) === canonicalJson(savedOnce),
+    ),
+  );
+
+  // The chord lasts three beats, a length no earlier program
+  // here shows: the console text is then this program's own,
+  // so the Play press below is known to offer this chord and
+  // not the two-beat program before it - the same care the
+  // checks above take wherever a press depends on the text.
+  workspace.clear();
+  togetherChainBlock(workspace, [
+    noteBlock(workspace, 60, 3),
+    noteBlock(workspace, 64, 3),
+    noteBlock(workspace, 67, 3),
+  ]);
+  outcomes.push(
+    await expectConsole('a chord of three notes in a together chain', '= <sound: 3 beats>'),
+  );
+  playControl()?.click();
+  outcomes.push(
+    await expectCondition(
+      'the together chain\'s events all start at beat 0',
+      'three events, every one at start 0 - the rows sound at ' +
+        'once, the nested togethers\' flattening, exactly',
+      () =>
+        playedPerformances.length === 6 &&
+        playedEvents(5) ===
+          JSON.stringify([
+            {start: 0, pitch: 60, beats: 3},
+            {start: 0, pitch: 64, beats: 3},
+            {start: 0, pitch: 67, beats: 3},
+          ]),
+    ),
+  );
+  outcomes.push(
+    await expectCondition(
+      'the together chain serializes its row count and its rows',
+      'extraState rowCount 3, with ROW0, ROW1, ROW2 inputs',
+      () =>
+        savedChain().extraState?.rowCount === 3 &&
+        savedRowNames().join(',') === 'ROW0,ROW1,ROW2',
     ),
   );
 

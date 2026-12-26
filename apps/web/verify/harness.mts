@@ -878,6 +878,43 @@ export function overChainBlock(
   return block;
 }
 
+// The sequence chain block (chains.ts, ADR 0023) holding the
+// given sounds as its rows: the over chain's shape for Sound's
+// melody composition. The row-count handling is the over
+// chain's, in overChainBlock above: two rows need no state
+// call, any other count goes through the block's saved-state
+// entry point.
+export function sequenceChainBlock(
+  workspace: WorkspaceSvg,
+  rows: readonly BlockSvg[],
+): BlockSvg {
+  const block = freshBlock(workspace, 'stroke_sequence_chain');
+  if (rows.length !== 2) {
+    block.loadExtraState?.({rowCount: rows.length});
+  }
+  rows.forEach((row, index) => {
+    connect(block, `ROW${index}`, row);
+  });
+  return block;
+}
+
+// The together chain block (chains.ts, ADR 0023) holding the
+// given sounds as its rows: the over chain's shape for Sound's
+// chord composition, with the same row-count handling.
+export function togetherChainBlock(
+  workspace: WorkspaceSvg,
+  rows: readonly BlockSvg[],
+): BlockSvg {
+  const block = freshBlock(workspace, 'stroke_together_chain');
+  if (rows.length !== 2) {
+    block.loadExtraState?.({rowCount: rows.length});
+  }
+  rows.forEach((row, index) => {
+    connect(block, `ROW${index}`, row);
+  });
+  return block;
+}
+
 // An if block whose condition is a logic block.
 export function ifLogicBlock(
   workspace: WorkspaceSvg,

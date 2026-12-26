@@ -508,3 +508,81 @@ spec = do
       parseWorkspaceJson
         "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_over_chain\",\"extraState\":{\"rowCount\":2}}]}}"
         `shouldBe` Left (MissingInput "stroke_over_chain" "ROW0")
+    -- The sound chains (ADR 0023): the over chain's treatment
+    -- extended to Sound's two compositions. Each chain's rows
+    -- fold from the left into exactly the nested two-operand
+    -- form, so these examples state the expansions themselves.
+    it "parses a three-row sequence chain as left-nested sequences" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_sequence_chain\",\"extraState\":{\"rowCount\":3},\"inputs\":{\"ROW0\":{\"block\":{\"type\":\"stroke_note\",\"inputs\":{\"PITCH\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":60}}},\"BEATS\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":1}}}}}},\"ROW1\":{\"block\":{\"type\":\"stroke_note\",\"inputs\":{\"PITCH\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":62}}},\"BEATS\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":1}}}}}},\"ROW2\":{\"block\":{\"type\":\"stroke_note\",\"inputs\":{\"PITCH\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":64}}},\"BEATS\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":2}}}}}}}}]}}"
+        `shouldBe` Right
+          ( SequenceExpr
+              (SequenceExpr (NoteExpr (num 60) (num 1)) (NoteExpr (num 62) (num 1)))
+              (NoteExpr (num 64) (num 2))
+          )
+    it "parses a four-row sequence chain as left-nested sequences" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_sequence_chain\",\"extraState\":{\"rowCount\":4},\"inputs\":{\"ROW0\":{\"block\":{\"type\":\"stroke_note\",\"inputs\":{\"PITCH\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":60}}},\"BEATS\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":1}}}}}},\"ROW1\":{\"block\":{\"type\":\"stroke_note\",\"inputs\":{\"PITCH\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":62}}},\"BEATS\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":2}}}}}},\"ROW2\":{\"block\":{\"type\":\"stroke_rest\",\"inputs\":{\"BEATS\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":1}}}}}},\"ROW3\":{\"block\":{\"type\":\"stroke_note\",\"inputs\":{\"PITCH\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":65}}},\"BEATS\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":1}}}}}}}}]}}"
+        `shouldBe` Right
+          ( SequenceExpr
+              ( SequenceExpr
+                  ( SequenceExpr
+                      (NoteExpr (num 60) (num 1))
+                      (NoteExpr (num 62) (num 2))
+                  )
+                  (RestExpr (num 1))
+              )
+              (NoteExpr (num 65) (num 1))
+          )
+    it "parses a two-row sequence chain as exactly the sequence block" $ do
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_sequence_chain\",\"extraState\":{\"rowCount\":2},\"inputs\":{\"ROW0\":{\"block\":{\"type\":\"stroke_note\",\"inputs\":{\"PITCH\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":60}}},\"BEATS\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":1}}}}}},\"ROW1\":{\"block\":{\"type\":\"stroke_note\",\"inputs\":{\"PITCH\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":62}}},\"BEATS\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":1}}}}}}}}]}}"
+        `shouldBe` Right (SequenceExpr (NoteExpr (num 60) (num 1)) (NoteExpr (num 62) (num 1)))
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_sequence_chain\",\"extraState\":{\"rowCount\":2},\"inputs\":{\"ROW0\":{\"block\":{\"type\":\"stroke_note\",\"inputs\":{\"PITCH\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":60}}},\"BEATS\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":1}}}}}},\"ROW1\":{\"block\":{\"type\":\"stroke_note\",\"inputs\":{\"PITCH\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":62}}},\"BEATS\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":1}}}}}}}}]}}"
+        `shouldBe` parseWorkspaceJson
+          "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_sequence\",\"inputs\":{\"FIRST\":{\"block\":{\"type\":\"stroke_note\",\"inputs\":{\"PITCH\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":60}}},\"BEATS\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":1}}}}}},\"SECOND\":{\"block\":{\"type\":\"stroke_note\",\"inputs\":{\"PITCH\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":62}}},\"BEATS\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":1}}}}}}}}]}}"
+    it "reports a sequence chain with fewer than two rows by name" $ do
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_sequence_chain\",\"extraState\":{\"rowCount\":1},\"inputs\":{\"ROW0\":{\"block\":{\"type\":\"stroke_rest\",\"inputs\":{\"BEATS\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":1}}}}}}}}]}}"
+        `shouldBe` Left (MissingInput "stroke_sequence_chain" "ROW1")
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_sequence_chain\",\"extraState\":{\"rowCount\":2}}]}}"
+        `shouldBe` Left (MissingInput "stroke_sequence_chain" "ROW0")
+    it "parses a three-row together chain as left-nested togethers" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_together_chain\",\"extraState\":{\"rowCount\":3},\"inputs\":{\"ROW0\":{\"block\":{\"type\":\"stroke_note\",\"inputs\":{\"PITCH\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":60}}},\"BEATS\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":2}}}}}},\"ROW1\":{\"block\":{\"type\":\"stroke_note\",\"inputs\":{\"PITCH\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":64}}},\"BEATS\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":2}}}}}},\"ROW2\":{\"block\":{\"type\":\"stroke_note\",\"inputs\":{\"PITCH\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":67}}},\"BEATS\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":2}}}}}}}}]}}"
+        `shouldBe` Right
+          ( TogetherExpr
+              (TogetherExpr (NoteExpr (num 60) (num 2)) (NoteExpr (num 64) (num 2)))
+              (NoteExpr (num 67) (num 2))
+          )
+    it "parses a four-row together chain as left-nested togethers" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_together_chain\",\"extraState\":{\"rowCount\":4},\"inputs\":{\"ROW0\":{\"block\":{\"type\":\"stroke_note\",\"inputs\":{\"PITCH\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":60}}},\"BEATS\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":2}}}}}},\"ROW1\":{\"block\":{\"type\":\"stroke_note\",\"inputs\":{\"PITCH\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":64}}},\"BEATS\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":2}}}}}},\"ROW2\":{\"block\":{\"type\":\"stroke_note\",\"inputs\":{\"PITCH\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":67}}},\"BEATS\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":2}}}}}},\"ROW3\":{\"block\":{\"type\":\"stroke_note\",\"inputs\":{\"PITCH\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":72}}},\"BEATS\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":1}}}}}}}}]}}"
+        `shouldBe` Right
+          ( TogetherExpr
+              ( TogetherExpr
+                  ( TogetherExpr
+                      (NoteExpr (num 60) (num 2))
+                      (NoteExpr (num 64) (num 2))
+                  )
+                  (NoteExpr (num 67) (num 2))
+              )
+              (NoteExpr (num 72) (num 1))
+          )
+    it "parses a two-row together chain as exactly the together block" $ do
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_together_chain\",\"extraState\":{\"rowCount\":2},\"inputs\":{\"ROW0\":{\"block\":{\"type\":\"stroke_note\",\"inputs\":{\"PITCH\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":60}}},\"BEATS\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":2}}}}}},\"ROW1\":{\"block\":{\"type\":\"stroke_note\",\"inputs\":{\"PITCH\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":67}}},\"BEATS\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":2}}}}}}}}]}}"
+        `shouldBe` Right (TogetherExpr (NoteExpr (num 60) (num 2)) (NoteExpr (num 67) (num 2)))
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_together_chain\",\"extraState\":{\"rowCount\":2},\"inputs\":{\"ROW0\":{\"block\":{\"type\":\"stroke_note\",\"inputs\":{\"PITCH\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":60}}},\"BEATS\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":2}}}}}},\"ROW1\":{\"block\":{\"type\":\"stroke_note\",\"inputs\":{\"PITCH\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":67}}},\"BEATS\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":2}}}}}}}}]}}"
+        `shouldBe` parseWorkspaceJson
+          "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_together\",\"inputs\":{\"FIRST\":{\"block\":{\"type\":\"stroke_note\",\"inputs\":{\"PITCH\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":60}}},\"BEATS\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":2}}}}}},\"SECOND\":{\"block\":{\"type\":\"stroke_note\",\"inputs\":{\"PITCH\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":67}}},\"BEATS\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":2}}}}}}}}]}}"
+    it "reports a together chain with fewer than two rows by name" $ do
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_together_chain\",\"extraState\":{\"rowCount\":1},\"inputs\":{\"ROW0\":{\"block\":{\"type\":\"stroke_rest\",\"inputs\":{\"BEATS\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":1}}}}}}}}]}}"
+        `shouldBe` Left (MissingInput "stroke_together_chain" "ROW1")
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_together_chain\",\"extraState\":{\"rowCount\":2}}]}}"
+        `shouldBe` Left (MissingInput "stroke_together_chain" "ROW0")

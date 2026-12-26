@@ -21,9 +21,11 @@
 -- - the empty picture, Memo, overlay, color, and the three
 -- transforms), the sound blocks (a note, a rest, the two
 -- compositions - sequence and together - and transposition),
--- and the over chain block (ADR 0022): one container whose
+-- and the chain blocks (ADR 0022, ADR 0023): containers whose
 -- rows this module folds from the left into exactly the nested
--- overlay form above, so the chain adds no AST of its own,
+-- two-operand form - the over chain into overlays, the sequence
+-- and together chains into Sound's two compositions - so a
+-- chain adds no AST of its own,
 -- matching what the evaluator supports -
 -- and names any other block type in an 'UnsupportedBlock' error
 -- rather than ignoring it. A
@@ -213,6 +215,8 @@ parseBlock value = case value of
           <$> inputExpr blockType block "SOUND"
           <*> inputExpr blockType block "SEMITONES"
       "stroke_over_chain" -> chain blockType block OverlayExpr
+      "stroke_sequence_chain" -> chain blockType block SequenceExpr
+      "stroke_together_chain" -> chain blockType block TogetherExpr
       unsupported -> Left (UnsupportedBlock unsupported)
   _ -> Left (MalformedWorkspace "a block is not a JSON object")
 
@@ -304,16 +308,19 @@ listLiteral :: Text -> KeyMap.KeyMap Value -> Either BlocklyError Expr
 listLiteral blockType block =
   ListLit <$> indexedInputExprs blockType block "ITEM"
 
--- | The over chain block (ADR 0022): a container whose rows
--- are read in row order and folded from the left into the
--- two-operand overlay form - a chain of @a@, @b@, @c@ is
--- 'OverlayExpr' applied as @(a over b) over c@. The chain is
--- sugar with no AST of its own; its expansion is the binary
--- form, so the evaluator never learns that chains exist. A
--- chain is a fold over at least two rows: fewer rows names no
--- application of @over@ at all, so a chain with no rows, or
--- one, is refused as missing the row that would complete it -
--- unlike the list above, whose empty case is a value.
+-- | A chain block (ADR 0022, ADR 0023): a container whose
+-- rows are read in row order and folded from the left into
+-- the two-operand form the caller names - a chain of @a@,
+-- @b@, @c@ under @over@ is 'OverlayExpr' applied as
+-- @(a over b) over c@, and the sequence and together chains
+-- expand the same way into 'SequenceExpr' and 'TogetherExpr'.
+-- A chain is sugar with no AST of its own; its expansion is
+-- the binary form, so the evaluator never learns that chains
+-- exist. A chain is a fold over at least two rows: fewer rows
+-- names no application of its combinator at all, so a chain
+-- with no rows, or one, is refused as missing the row that
+-- would complete it - unlike the list above, whose empty case
+-- is a value.
 chain ::
   Text ->
   KeyMap.KeyMap Value ->
