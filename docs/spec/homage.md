@@ -41,7 +41,15 @@ mark, with the wordmark as live text - and at its right a build
 stamp naming the release and the commit the page was built
 from, so the build's freshness is visible at a glance. The
 bar's ground is the complement of Scratch's purple, #ADD65C;
-Scratch's purple itself is never used.
+Scratch's purple itself is never used. Beside the logo stands
+the File menu (ADR 0021), modelled on Scratch's screen menu:
+a menu button with an original document glyph, the word File,
+and a caret, opening a list of exactly the three things a
+learner can do with a project - New, Load from your computer,
+Save to your computer. The modelling is of structure, idiom,
+and behaviour; the glyph and the words are ours, and the bar
+carries no other menus and no project title, as the modelled
+bar carries none that this phase can honour.
 
 The layout adapts to narrow screens (a viewport at most 720 px
 wide). The stage becomes a strip across the top, with the console

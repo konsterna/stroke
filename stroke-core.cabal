@@ -25,6 +25,7 @@ library
     Stroke.Eval
     Stroke.Name
     Stroke.Picture
+    Stroke.Project
     Stroke.Sound
     Stroke.Value
   hs-source-dirs:   src
@@ -50,6 +51,7 @@ test-suite stroke-core-tests
     Stroke.EvalSpec
     Stroke.LawsSpec
     Stroke.PictureSpec
+    Stroke.ProjectSpec
     Stroke.SoundSpec
     Stroke.TestHelpers
   hs-source-dirs:   test
@@ -57,7 +59,9 @@ test-suite stroke-core-tests
   default-extensions:
     OverloadedStrings
   build-depends:
+    aeson >= 2.2 && < 3,
     base >= 4.19 && < 5,
+    bytestring >= 0.11 && < 0.13,
     QuickCheck >= 2.14 && < 3,
     hspec >= 2.11 && < 3,
     stroke-core,
