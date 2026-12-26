@@ -586,3 +586,73 @@ spec = do
       parseWorkspaceJson
         "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_together_chain\",\"extraState\":{\"rowCount\":2}}]}}"
         `shouldBe` Left (MissingInput "stroke_together_chain" "ROW0")
+    -- The boolean chains (ADR 0024): the chain shape for the
+    -- logic block's two operators. Each chain's rows fold from
+    -- the left into the nested Logic form, and the fold keeps
+    -- the binary form's short circuit, as the last examples
+    -- here witness by evaluating what the parser produced.
+    it "parses a three-row and chain as left-nested ands" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_and_chain\",\"extraState\":{\"rowCount\":3},\"inputs\":{\"ROW0\":{\"block\":{\"type\":\"stroke_bool\",\"fields\":{\"BOOL\":\"TRUE\"}}},\"ROW1\":{\"block\":{\"type\":\"stroke_bool\",\"fields\":{\"BOOL\":\"FALSE\"}}},\"ROW2\":{\"block\":{\"type\":\"stroke_bool\",\"fields\":{\"BOOL\":\"TRUE\"}}}}}]}}"
+        `shouldBe` Right (Logic And (Logic And (BoolLit True) (BoolLit False)) (BoolLit True))
+    it "parses a four-row and chain as left-nested ands" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_and_chain\",\"extraState\":{\"rowCount\":4},\"inputs\":{\"ROW0\":{\"block\":{\"type\":\"stroke_bool\",\"fields\":{\"BOOL\":\"TRUE\"}}},\"ROW1\":{\"block\":{\"type\":\"stroke_bool\",\"fields\":{\"BOOL\":\"TRUE\"}}},\"ROW2\":{\"block\":{\"type\":\"stroke_bool\",\"fields\":{\"BOOL\":\"FALSE\"}}},\"ROW3\":{\"block\":{\"type\":\"stroke_bool\",\"fields\":{\"BOOL\":\"TRUE\"}}}}}]}}"
+        `shouldBe` Right (Logic And (Logic And (Logic And (BoolLit True) (BoolLit True)) (BoolLit False)) (BoolLit True))
+    it "parses a two-row and chain as exactly the logic block" $ do
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_and_chain\",\"extraState\":{\"rowCount\":2},\"inputs\":{\"ROW0\":{\"block\":{\"type\":\"stroke_bool\",\"fields\":{\"BOOL\":\"TRUE\"}}},\"ROW1\":{\"block\":{\"type\":\"stroke_bool\",\"fields\":{\"BOOL\":\"FALSE\"}}}}}]}}"
+        `shouldBe` Right (Logic And (BoolLit True) (BoolLit False))
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_and_chain\",\"extraState\":{\"rowCount\":2},\"inputs\":{\"ROW0\":{\"block\":{\"type\":\"stroke_bool\",\"fields\":{\"BOOL\":\"TRUE\"}}},\"ROW1\":{\"block\":{\"type\":\"stroke_bool\",\"fields\":{\"BOOL\":\"FALSE\"}}}}}]}}"
+        `shouldBe` parseWorkspaceJson
+          "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_logic\",\"fields\":{\"OP\":\"AND\"},\"inputs\":{\"A\":{\"block\":{\"type\":\"stroke_bool\",\"fields\":{\"BOOL\":\"TRUE\"}}},\"B\":{\"block\":{\"type\":\"stroke_bool\",\"fields\":{\"BOOL\":\"FALSE\"}}}}}]}}"
+    it "reports an and chain with fewer than two rows by name" $ do
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_and_chain\",\"extraState\":{\"rowCount\":1},\"inputs\":{\"ROW0\":{\"block\":{\"type\":\"stroke_bool\",\"fields\":{\"BOOL\":\"TRUE\"}}}}}]}}"
+        `shouldBe` Left (MissingInput "stroke_and_chain" "ROW1")
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_and_chain\",\"extraState\":{\"rowCount\":2}}]}}"
+        `shouldBe` Left (MissingInput "stroke_and_chain" "ROW0")
+    it "parses a three-row or chain as left-nested ors" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_or_chain\",\"extraState\":{\"rowCount\":3},\"inputs\":{\"ROW0\":{\"block\":{\"type\":\"stroke_bool\",\"fields\":{\"BOOL\":\"FALSE\"}}},\"ROW1\":{\"block\":{\"type\":\"stroke_bool\",\"fields\":{\"BOOL\":\"TRUE\"}}},\"ROW2\":{\"block\":{\"type\":\"stroke_bool\",\"fields\":{\"BOOL\":\"FALSE\"}}}}}]}}"
+        `shouldBe` Right (Logic Or (Logic Or (BoolLit False) (BoolLit True)) (BoolLit False))
+    it "parses a four-row or chain as left-nested ors" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_or_chain\",\"extraState\":{\"rowCount\":4},\"inputs\":{\"ROW0\":{\"block\":{\"type\":\"stroke_bool\",\"fields\":{\"BOOL\":\"FALSE\"}}},\"ROW1\":{\"block\":{\"type\":\"stroke_bool\",\"fields\":{\"BOOL\":\"FALSE\"}}},\"ROW2\":{\"block\":{\"type\":\"stroke_bool\",\"fields\":{\"BOOL\":\"TRUE\"}}},\"ROW3\":{\"block\":{\"type\":\"stroke_bool\",\"fields\":{\"BOOL\":\"FALSE\"}}}}}]}}"
+        `shouldBe` Right (Logic Or (Logic Or (Logic Or (BoolLit False) (BoolLit False)) (BoolLit True)) (BoolLit False))
+    it "parses a two-row or chain as exactly the logic block" $ do
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_or_chain\",\"extraState\":{\"rowCount\":2},\"inputs\":{\"ROW0\":{\"block\":{\"type\":\"stroke_bool\",\"fields\":{\"BOOL\":\"FALSE\"}}},\"ROW1\":{\"block\":{\"type\":\"stroke_bool\",\"fields\":{\"BOOL\":\"TRUE\"}}}}}]}}"
+        `shouldBe` Right (Logic Or (BoolLit False) (BoolLit True))
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_or_chain\",\"extraState\":{\"rowCount\":2},\"inputs\":{\"ROW0\":{\"block\":{\"type\":\"stroke_bool\",\"fields\":{\"BOOL\":\"FALSE\"}}},\"ROW1\":{\"block\":{\"type\":\"stroke_bool\",\"fields\":{\"BOOL\":\"TRUE\"}}}}}]}}"
+        `shouldBe` parseWorkspaceJson
+          "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_logic\",\"fields\":{\"OP\":\"OR\"},\"inputs\":{\"A\":{\"block\":{\"type\":\"stroke_bool\",\"fields\":{\"BOOL\":\"FALSE\"}}},\"B\":{\"block\":{\"type\":\"stroke_bool\",\"fields\":{\"BOOL\":\"TRUE\"}}}}}]}}"
+    it "reports an or chain with fewer than two rows by name" $ do
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_or_chain\",\"extraState\":{\"rowCount\":1},\"inputs\":{\"ROW0\":{\"block\":{\"type\":\"stroke_bool\",\"fields\":{\"BOOL\":\"FALSE\"}}}}}]}}"
+        `shouldBe` Left (MissingInput "stroke_or_chain" "ROW1")
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_or_chain\",\"extraState\":{\"rowCount\":2}}]}}"
+        `shouldBe` Left (MissingInput "stroke_or_chain" "ROW0")
+    -- The short circuit survives the fold: in each chain the
+    -- deciding row comes first and the row behind it is
+    -- (1 / 0) = 0, the comparison the evaluator must never
+    -- reach - if the chain's expansion evaluated it, the
+    -- answer would be the division-by-zero refusal instead.
+    it "evaluates an and chain decided by its first row without reaching the rest" $
+      fmap
+        eval
+        ( parseWorkspaceJson
+            "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_and_chain\",\"extraState\":{\"rowCount\":2},\"inputs\":{\"ROW0\":{\"block\":{\"type\":\"stroke_bool\",\"fields\":{\"BOOL\":\"FALSE\"}}},\"ROW1\":{\"block\":{\"type\":\"stroke_compare\",\"fields\":{\"OP\":\"EQ\"},\"inputs\":{\"A\":{\"block\":{\"type\":\"stroke_divide\",\"inputs\":{\"A\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":1}}},\"B\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":0}}}}}},\"B\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":0}}}}}}}}]}}"
+        )
+        `shouldBe` Right (Right (VBool False))
+    it "evaluates an or chain decided by its first row without reaching the rest" $
+      fmap
+        eval
+        ( parseWorkspaceJson
+            "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_or_chain\",\"extraState\":{\"rowCount\":2},\"inputs\":{\"ROW0\":{\"block\":{\"type\":\"stroke_bool\",\"fields\":{\"BOOL\":\"TRUE\"}}},\"ROW1\":{\"block\":{\"type\":\"stroke_compare\",\"fields\":{\"OP\":\"EQ\"},\"inputs\":{\"A\":{\"block\":{\"type\":\"stroke_divide\",\"inputs\":{\"A\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":1}}},\"B\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":0}}}}}},\"B\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":0}}}}}}}}]}}"
+        )
+        `shouldBe` Right (Right (VBool True))
