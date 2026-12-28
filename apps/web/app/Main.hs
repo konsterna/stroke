@@ -415,6 +415,8 @@ describeBlocklyError err = case err of
     "The " <> fieldName <> " of the block \"" <> blockType <> "\" is not usable."
   NotAPatternBlock blockType ->
     "The block \"" <> blockType <> "\" is not a pattern."
+  NotAMatchCaseBlock blockType ->
+    "The block \"" <> blockType <> "\" is not a match case."
   DuplicatePatternBinding blockType (Name name) ->
     "The block \""
       <> blockType
