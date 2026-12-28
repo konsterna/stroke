@@ -1,0 +1,42 @@
+{
+  "format": "stroke-project",
+  "version": 1,
+  "workspace": {
+    "blocks": {
+      "languageVersion": 0,
+      "blocks": [
+        {
+          "type": "stroke_overlay",
+          "id": ";Z,iU~vKmkWO:%nT5~g[",
+          "x": 60,
+          "y": 40,
+          "inputs": {
+            "FIRST": {
+              "block": {
+                "type": "stroke_memo",
+                "id": "^ser$O_wu[}JY{DSOq_v"
+              }
+            },
+            "SECOND": {
+              "block": {
+                "type": "stroke_circle",
+                "id": "pW;_-=.u`?fdHiE-JHz$",
+                "inputs": {
+                  "RADIUS": {
+                    "block": {
+                      "type": "stroke_number",
+                      "id": "?a`RFCcczv5TY![B$l3R",
+                      "fields": {
+                        "NUM": 25
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}
