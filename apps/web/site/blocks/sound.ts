@@ -45,6 +45,18 @@
 // semitones - an octave up, the shift a learner hears most
 // clearly - so a freshly dragged-out block is already a
 // program the core can evaluate and the stage can play.
+//
+// Two refinements of the phase after (ADR 0020, as amended)
+// stand at the category's two ends. The pitch block is a
+// number literal in named clothing: its two dropdowns - a
+// note name and an octave - name the MIDI number a learner
+// who does not yet read numbers as pitches can choose by
+// name, and the core parses it to exactly that number; its
+// output carries the Number check, because a number is what
+// it is. The wave block is the transpose's sibling, a
+// sandwich whose header carries a dropdown instead of a
+// number: it gives the sound inside a waveform - a timbre -
+// and where waves nest, the outer one wins.
 
 const soundColor = 85;
 
@@ -62,6 +74,48 @@ const soundBlocks: readonly JsonBlockDefinition[] = [
     tooltip:
       'A note: the first number is its pitch (a MIDI note number - ' +
       '60 is middle C), the second how many beats it sounds for.',
+  },
+  {
+    type: 'stroke_pitch',
+    message0: 'pitch %1 %2',
+    args0: [
+      {
+        type: 'field_dropdown',
+        name: 'NAME',
+        options: [
+          ['C', 'C'],
+          ['C#', 'C#'],
+          ['D', 'D'],
+          ['D#', 'D#'],
+          ['E', 'E'],
+          ['F', 'F'],
+          ['F#', 'F#'],
+          ['G', 'G'],
+          ['G#', 'G#'],
+          ['A', 'A'],
+          ['A#', 'A#'],
+          ['B', 'B'],
+        ],
+      },
+      {
+        type: 'field_dropdown',
+        name: 'OCTAVE',
+        options: [
+          ['2', '2'],
+          ['3', '3'],
+          ['4', '4'],
+          ['5', '5'],
+          ['6', '6'],
+        ],
+      },
+    ],
+    inputsInline: true,
+    output: 'Number',
+    colour: soundColor,
+    tooltip:
+      'A pitch chosen by name: the note name and its octave. ' +
+      'It is the MIDI number of that name - C4, middle C, is 60 - ' +
+      'so it fits anywhere a number fits.',
   },
   {
     type: 'stroke_rest',
@@ -118,6 +172,32 @@ const soundBlocks: readonly JsonBlockDefinition[] = [
       'Shift every pitch of a sound by the number of semitones: ' +
       'up for a positive number, down for a negative one.',
   },
+  {
+    type: 'stroke_wave',
+    message0: 'in a %1 wave',
+    args0: [
+      {
+        type: 'field_dropdown',
+        name: 'WAVE',
+        options: [
+          ['sine', 'SINE'],
+          ['triangle', 'TRIANGLE'],
+          ['square', 'SQUARE'],
+        ],
+      },
+    ],
+    message1: '%1',
+    args1: [{type: 'input_value', name: 'SOUND', check: 'Sound'}],
+    // The closing row, as on the sequence block above.
+    message2: '',
+    args2: [],
+    output: 'Sound',
+    colour: soundColor,
+    tooltip:
+      'Hear the sound inside in the chosen waveform - its timbre: ' +
+      'sine is smooth and plain, triangle soft, square bright. ' +
+      'A wave inside a wave: the outer one wins.',
+  },
 ];
 
 const soundToolbox: ToolboxCategory = {
@@ -129,6 +209,14 @@ const soundToolbox: ToolboxCategory = {
       kind: 'block',
       type: 'stroke_note',
       inputs: {PITCH: shadowNumber(60), BEATS: shadowNumber(1)},
+    },
+    {
+      // The pitch block arrives naming middle C: the entry
+      // states the fields, rather than leaving the arrival
+      // to the octave dropdown's first option (defs.ts).
+      kind: 'block',
+      type: 'stroke_pitch',
+      fields: {NAME: 'C', OCTAVE: '4'},
     },
     {
       kind: 'block',
@@ -175,6 +263,15 @@ const soundToolbox: ToolboxCategory = {
       kind: 'block',
       type: 'stroke_transpose',
       inputs: {SOUND: shadowNote(60, 1), SEMITONES: shadowNumber(12)},
+    },
+    {
+      // The wave block arrives in the triangle waveform, the
+      // waveform every unwaved sound already sounds in, so
+      // dragging it out changes nothing until it is changed.
+      kind: 'block',
+      type: 'stroke_wave',
+      fields: {WAVE: 'TRIANGLE'},
+      inputs: {SOUND: shadowNote(60, 1)},
     },
   ],
 };

@@ -73,16 +73,21 @@ const toolbox = {
 // section installs. Playing is rendering, not language: the
 // performance is already decided by the core, and everything
 // here is the boundary work of sounding it - beats become
-// seconds at the one fixed tempo, MIDI note numbers become
-// frequencies, and each event becomes one oscillator with a
-// short attack and a decay, so notes begin cleanly and end
-// without a click.
+// seconds at the tempo the shell hands over with the
+// performance, MIDI note numbers become frequencies, and each
+// event becomes one oscillator of the event's own waveform,
+// with a short attack and a decay, so notes begin cleanly and
+// end without a click.
 //
-// The tempo is fixed at 120 beats per minute: a learner's
-// sound plays at the speed the program says, every time, and
-// a program that wants another speed composes one - tempo as
-// a program input is a language decision for a later ADR, not
-// a knob on the player.
+// The tempo is the shell's, not the program's (ADR 0020, as
+// amended): a sound value states how many beats it lasts and
+// never how fast they go, so the stage's tempo control - the
+// shell's own state, kept on the Haskell side - sets the
+// speed of every playing, and the current tempo arrives with
+// each performance it is to sound. A program that wants a
+// different speed for one of its sounds cannot say so; tempo
+// as a program input would put two clocks inside one chord,
+// and the amendment records the refusal.
 //
 // Pressing Play again restarts cleanly: the notes still
 // sounding are stopped before the new performance is
@@ -93,16 +98,23 @@ const toolbox = {
 // which is why the harness asserts here, at the data, and not
 // at the speakers.
 
-// The one tempo, in beats per minute (ADR 0020).
-const SOUND_TEMPO_BEATS_PER_MINUTE = 120;
+// The tempo a playing falls back to, in beats per minute:
+// the tempo the shell starts at, used when a call arrives
+// without a usable one - a caller from before the tempo
+// control existed, above all. The shell's own calls always
+// carry the current tempo.
+const SOUND_DEFAULT_TEMPO_BEATS_PER_MINUTE = 120;
 
 // One note event of a performance, as the shell's JSON states
 // it: the beat it starts on, its pitch as a MIDI note number,
-// and its length in beats.
+// its length in beats, and the waveform it sounds in - one of
+// the three the core names, spelled as Web Audio spells its
+// oscillator types.
 interface SoundEventData {
   readonly start: number;
   readonly pitch: number;
   readonly beats: number;
+  readonly wave: OscillatorType;
 }
 
 // The audio context is the page's one instrument, created at
@@ -148,19 +160,24 @@ function readSoundEvents(eventsJson: string): SoundEventData[] | null {
     const start = fields.get('start');
     const pitch = fields.get('pitch');
     const beats = fields.get('beats');
+    const wave = fields.get('wave');
     if (
       typeof start !== 'number' ||
       typeof pitch !== 'number' ||
-      typeof beats !== 'number'
+      typeof beats !== 'number' ||
+      (wave !== 'sine' && wave !== 'triangle' && wave !== 'square')
     ) {
       return null;
     }
-    events.push({start, pitch, beats});
+    events.push({start, pitch, beats, wave});
   }
   return events;
 }
 
-function playSoundEvents(eventsJson: string): void {
+function playSoundEvents(
+  eventsJson: string,
+  tempoBeatsPerMinute: number,
+): void {
   const events = readSoundEvents(eventsJson);
   if (events === null) return;
   stopSoundingNotes();
@@ -170,13 +187,27 @@ function playSoundEvents(eventsJson: string): void {
   }
   const context = audioContext;
   void context.resume();
-  const secondsPerBeat = 60 / SOUND_TEMPO_BEATS_PER_MINUTE;
+  // The tempo the performance sounds at: the one the shell
+  // handed over, or the starting tempo when the call carried
+  // none a player can use - the shell's calls always carry
+  // one, so the fallback serves callers from before the
+  // tempo control, and nothing else.
+  const tempo =
+    typeof tempoBeatsPerMinute === 'number' &&
+    Number.isFinite(tempoBeatsPerMinute) &&
+    tempoBeatsPerMinute > 0
+      ? tempoBeatsPerMinute
+      : SOUND_DEFAULT_TEMPO_BEATS_PER_MINUTE;
+  const secondsPerBeat = 60 / tempo;
   // A breath between the press and the first note, so the
   // scheduling below starts from a settled clock.
   const beginsAt = context.currentTime + 0.05;
   for (const event of events) {
     const oscillator = context.createOscillator();
-    oscillator.type = 'triangle';
+    // The event's own waveform: timbre is part of the
+    // performance the core decided, so each note sounds in
+    // the shape its program gave it.
+    oscillator.type = event.wave;
     // The MIDI numbering, turned into a frequency: note 69 is
     // the A above middle C, 440 Hz, and each semitone is a
     // twelfth of an octave.
