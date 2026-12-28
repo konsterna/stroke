@@ -89,6 +89,19 @@ data Pattern
     -- own, so patterns nest: @1 : rest@ is a cons pattern whose
     -- head is a number pattern and whose tail is a name.
     ConsPattern Pattern Pattern
+  | -- | @TickPattern inner@ fits a tick event (ADR 0026):
+    -- the pattern it holds fits the seconds the tick carries,
+    -- as a number. The first constructor pattern of the
+    -- language: 'Stroke.Event.Event' is a built-in algebraic
+    -- type, and its constructors are patterns the way the
+    -- list's two shapes are.
+    TickPattern Pattern
+  | -- | @ClickPattern horizontal vertical@ fits a click
+    -- event: the first pattern fits the click's @x@ and the
+    -- second its @y@, each as a number - so a case can take a
+    -- click at one exact place, or name the coordinates and
+    -- use them, or ignore them with anything patterns.
+    ClickPattern Pattern Pattern
   deriving (Eq, Show)
 
 -- | A pure Stroke expression.
