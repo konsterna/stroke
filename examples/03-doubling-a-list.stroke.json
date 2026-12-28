@@ -1,0 +1,103 @@
+{
+  "format": "stroke-project",
+  "version": 1,
+  "workspace": {
+    "blocks": {
+      "languageVersion": 0,
+      "blocks": [
+        {
+          "type": "stroke_map",
+          "id": "dXOMkwEOU2`sRF^JC!28",
+          "x": 60,
+          "y": 40,
+          "inputs": {
+            "FUN": {
+              "block": {
+                "type": "stroke_lambda",
+                "id": "[;}/zY|@{|lCW~Z6mtaq",
+                "fields": {
+                  "PARAM": "x"
+                },
+                "inputs": {
+                  "BODY": {
+                    "block": {
+                      "type": "stroke_multiply",
+                      "id": "$92/]-n,+$gaIVd]m_8y",
+                      "inputs": {
+                        "A": {
+                          "block": {
+                            "type": "stroke_var",
+                            "id": ",bX~BEiC/vVI#3%~`_Kp",
+                            "fields": {
+                              "NAME": "x"
+                            }
+                          }
+                        },
+                        "B": {
+                          "block": {
+                            "type": "stroke_number",
+                            "id": "~T+m{U{C,lqG4gF/t8WP",
+                            "fields": {
+                              "NUM": 2
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "LIST": {
+              "block": {
+                "type": "stroke_list",
+                "id": "A!j#=_G,g%KVQL3UR-1K",
+                "extraState": {
+                  "itemCount": 4
+                },
+                "inputs": {
+                  "ITEM0": {
+                    "block": {
+                      "type": "stroke_number",
+                      "id": "Ko*gFLfWa^Y3|8g@QgR2",
+                      "fields": {
+                        "NUM": 1
+                      }
+                    }
+                  },
+                  "ITEM1": {
+                    "block": {
+                      "type": "stroke_number",
+                      "id": "#,|4jcx6d~@.L^w0V%T+",
+                      "fields": {
+                        "NUM": 2
+                      }
+                    }
+                  },
+                  "ITEM2": {
+                    "block": {
+                      "type": "stroke_number",
+                      "id": "3b,A49^WVF/!7/V7gI28",
+                      "fields": {
+                        "NUM": 3
+                      }
+                    }
+                  },
+                  "ITEM3": {
+                    "block": {
+                      "type": "stroke_number",
+                      "id": "wA_OGa2PR0v$lk(`!VBW",
+                      "fields": {
+                        "NUM": 4
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

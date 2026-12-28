@@ -1,0 +1,139 @@
+{
+  "format": "stroke-project",
+  "version": 1,
+  "workspace": {
+    "blocks": {
+      "languageVersion": 0,
+      "blocks": [
+        {
+          "type": "stroke_sequence",
+          "id": "@zCTNpQ;lT8N4)bqX~7H",
+          "x": 60,
+          "y": 40,
+          "inputs": {
+            "FIRST": {
+              "block": {
+                "type": "stroke_note",
+                "id": "MnBYz~L!V@_k}kv@U:/O",
+                "inputs": {
+                  "PITCH": {
+                    "block": {
+                      "type": "stroke_number",
+                      "id": "ybxK-elnbT$N(DWaMA)v",
+                      "fields": {
+                        "NUM": 60
+                      }
+                    }
+                  },
+                  "BEATS": {
+                    "block": {
+                      "type": "stroke_number",
+                      "id": "rzi]EODQq3mahap^yR/q",
+                      "fields": {
+                        "NUM": 1
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "SECOND": {
+              "block": {
+                "type": "stroke_sequence",
+                "id": "QLmXx#^9+9FaDMWn91U$",
+                "inputs": {
+                  "FIRST": {
+                    "block": {
+                      "type": "stroke_note",
+                      "id": "S~g.^K%~Ss6+.9r|%6|g",
+                      "inputs": {
+                        "PITCH": {
+                          "block": {
+                            "type": "stroke_number",
+                            "id": "UX|dB=0zw:Mc6Z8N@2w.",
+                            "fields": {
+                              "NUM": 62
+                            }
+                          }
+                        },
+                        "BEATS": {
+                          "block": {
+                            "type": "stroke_number",
+                            "id": "z}d2?/96Hl=C-O@cp:IQ",
+                            "fields": {
+                              "NUM": 1
+                            }
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "SECOND": {
+                    "block": {
+                      "type": "stroke_together",
+                      "id": "g*cDR8Ngdq,C1E1VcbiF",
+                      "inputs": {
+                        "FIRST": {
+                          "block": {
+                            "type": "stroke_note",
+                            "id": "aN[uNmdOP5dF):jA[tZ/",
+                            "inputs": {
+                              "PITCH": {
+                                "block": {
+                                  "type": "stroke_number",
+                                  "id": "I,@16Zh/m1HKQ#hIP|m/",
+                                  "fields": {
+                                    "NUM": 64
+                                  }
+                                }
+                              },
+                              "BEATS": {
+                                "block": {
+                                  "type": "stroke_number",
+                                  "id": "lw%1$uf|AFZa?Kj%9ZN5",
+                                  "fields": {
+                                    "NUM": 2
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "SECOND": {
+                          "block": {
+                            "type": "stroke_note",
+                            "id": "9F-@DJbqgi2EDly^qSZS",
+                            "inputs": {
+                              "PITCH": {
+                                "block": {
+                                  "type": "stroke_number",
+                                  "id": "ee%P/KGj_`$18]g.oE7+",
+                                  "fields": {
+                                    "NUM": 67
+                                  }
+                                }
+                              },
+                              "BEATS": {
+                                "block": {
+                                  "type": "stroke_number",
+                                  "id": "vxb2L~jp.R17,?Mu1F7t",
+                                  "fields": {
+                                    "NUM": 2
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}
