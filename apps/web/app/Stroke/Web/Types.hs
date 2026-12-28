@@ -1,0 +1,147 @@
+-- | The Stroke web shell's state, as data: the types the
+-- shell's modules share.
+--
+-- The functional concept this module demonstrates is the
+-- Elm-architecture model made of algebraic data types. The
+-- shell's whole state is one record ('Model') whose fields
+-- are themselves small sum types - 'Display', 'ActivityState',
+-- 'FileMenuState' - each constructor one situation the shell
+-- can be in, so a state the shell cannot mean (a run live in
+-- a workspace with no frame, a menu both open and closed)
+-- has no value to be. Everything that can happen is likewise
+-- data: 'Action' names every event the update function
+-- answers. The types stand in their own module because every
+-- other shell module speaks them - the view draws them, the
+-- wire delivers them, the update steps them - and a type
+-- family with that many readers is a vocabulary, not a
+-- detail of one file.
+module Stroke.Web.Types
+  ( Display (..)
+  , ActivityState (..)
+  , FileMenuState (..)
+  , Model (..)
+  , Action (..)
+  )
+where
+
+import Data.Text (Text)
+import Stroke.Picture (Picture)
+import Stroke.Program (Program)
+import Stroke.Sound (Sound)
+import Stroke.Value (Value)
+
+-- | What the stage is showing, as data: a learner either has
+-- no complete program yet, is looking at a value in the
+-- console, is looking at a picture on the stage (the console
+-- names it, like any value), is looking at a sound (the
+-- console names it, and the stage offers its Play control),
+-- is looking at a running activity (the stage draws its
+-- view, and the console names its model - the one display
+-- that pairs a picture with another value's name, because an
+-- activity's picture is its model's portrait, not the model
+-- itself), or is looking at the reason the program was
+-- refused. Six different situations, six constructors -
+-- never a flag.
+data Display
+  = WaitingForProgram
+  | ShowingValue Text
+  | ShowingPicture Picture
+  | ShowingSound Sound
+  | ShowingActivity Picture Text
+  | ShowingError Text
+  deriving (Eq, Show)
+
+-- | The shell's half of an activity (ADR 0026): whether the
+-- workspace holds a frame at all, and if it does, whether a
+-- run is live, and what the run has reached. The program
+-- itself is the core's 'Program'; the running state is the
+-- current model - a value, carried from step to step the way
+-- the core's runner carries it - and the count of ticks the
+-- run has delivered, from which the next tick's event is
+-- made. Three situations, three constructors.
+data ActivityState
+  = -- | The workspace holds no frame: the shell is in its
+    -- expression mode, evaluating live.
+    NoActivity
+  | -- | The workspace holds a frame, and no run is live:
+    -- the stage shows the starting state, and Run stands
+    -- ready.
+    ActivityIdle Program
+  | -- | A run is live: its program, its current model, and
+    -- the ticks it has delivered so far.
+    ActivityRunning Program Value Int
+  deriving (Eq, Show)
+
+-- | Whether the toolbar's File menu stands open. A menu is
+-- open or it is not - two situations, two constructors, in the
+-- house style.
+data FileMenuState
+  = FileMenuClosed
+  | FileMenuOpen
+  deriving (Eq, Show)
+
+-- | The shell's model: what the console shows, whether the
+-- File menu stands open, the workspace itself, as the JSON
+-- text the editor last reported, the activity the
+-- workspace holds, if it holds one, and the tempo sound
+-- playback runs at, in beats per minute. The program lives in the
+-- workspace (a view, ADR 0004), but the shell keeps the latest
+-- report because the File menu's work is done on it: a download
+-- wraps it as a project file, and New asks whether it holds
+-- anything before clearing it. The tempo is the shell's own
+-- state, not the program's (ADR 0020, as amended): a sound
+-- value says how many beats it lasts, never how fast they go,
+-- so the tempo stands apart from the workspace - editing the
+-- program does not touch it, and only the tempo control does.
+data Model = Model
+  { display :: Display
+  , fileMenu :: FileMenuState
+  , currentWorkspace :: Text
+  , activity :: ActivityState
+  , tempo :: Int
+  }
+  deriving (Eq, Show)
+
+-- | Everything that can happen in the shell, as data. The
+-- editor reports a changed workspace; the learner can press
+-- the stage's Play control to hear the sound on offer, and
+-- step the tempo beside it slower or faster; and the
+-- File menu (ADR 0021) can be opened, closed, and chosen from -
+-- a new project, a project file read from the learner's
+-- computer (whose contents arrive as their own action, through
+-- the glue's file picker), a finished or failed loading of that
+-- file into the editor, and a download of the current project.
+-- An activity (ADR 0026) adds its own happenings: the three
+-- controls pressed, the clock's tick arriving, and the stage
+-- clicked - the shell's own events, named apart from the
+-- program's, which the core's 'Stroke.Event.Event' names.
+data Action
+  = WorkspaceChanged Text
+  | PlaySound Sound
+  | -- | Slow the stage's tempo by one step (ADR 0020, as
+    -- amended): the tempo control beside Play, pressed down.
+    SlowerTempo
+  | -- | Speed the stage's tempo by one step.
+    FasterTempo
+  | ToggleFileMenu
+  | CloseFileMenu
+  | NewProject
+  | LoadProjectFromComputer
+  | ProjectFileRead Text
+  | ProjectLoadFinished Bool
+  | DownloadProject
+  | -- | Start the workspace's activity (ADR 0026).
+    RunActivity
+  | -- | Halt a run where it stands.
+    StopActivity
+  | -- | Stop, and start again from init.
+    ResetActivity
+  | -- | One tick of the activity clock: the shell's timer
+    -- reports at the fixed step whether or not a run is
+    -- live, and a report with no run behind it is ignored.
+    ActivityTick
+  | -- | A click on the stage, in the stage's own
+    -- coordinates, measured exactly by the shell (see
+    -- 'measuredCoordinate').
+    StageClicked Rational Rational
+  deriving (Eq, Show)
