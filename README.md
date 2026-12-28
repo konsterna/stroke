@@ -28,7 +28,7 @@ agent.
 > to try out, not as the only home for a project you care about: keep
 > an exported copy of anything that matters somewhere else.
 
-## Status: the expression layer, with pictures and sounds
+## Status: expressions, pattern matching, and running activities
 
 What exists today, stated against its evidence:
 
@@ -40,13 +40,21 @@ What exists today, stated against its evidence:
   `stroke-core`: the expression AST, the value type, and a pure
   evaluator returning `Either EvalError Value`, with hspec and
   QuickCheck tests. Every expression form in the SPEC has a core
-  implementation, including pictures and sounds as values.
+  implementation, including pictures and sounds as values,
+  pattern matching over values, and the pure stepping of whole
+  activities - a starting model folded through a sequence of
+  events.
 - **The block editor, live.** Blockly with the Zelos renderer
   (ADR 0004) and a Miso front end (ADR 0003), in the three-pane
   homage layout: a category palette, a workspace, and a stage.
-  Every core expression form has a block; programs evaluate live
-  as they are built, pictures draw on the stage, and sounds play
-  from it. Programs autosave in the browser as they are built,
+  Every core expression form has a block; expressions evaluate
+  live as they are built, pictures draw on the stage, and sounds
+  play from it. A workspace holding an activity frame runs as a
+  program instead - the frame's three slots, labelled
+  Initialize, Update Model, and Draw Updated Model, hold its
+  `init`, `update`, and `view` (ADR 0026) - while a workspace
+  without a frame keeps the live expression playground,
+  unchanged. Programs autosave in the browser as they are built,
   and travel as downloaded project files through the toolbar's
   File menu (ADR 0021). The site is fully static and deploys on
   every merge (ADR 0005, ADR 0013).
@@ -59,15 +67,9 @@ What exists today, stated against its evidence:
   a first picture to running activities; the verify harness loads
   and checks every one.
 
-Not built yet: the monad layer, tutorials, and any language
+Not built yet: the monad layer, keyboard events, the sound
+refinements recorded in issue #48, tutorials, and any language
 other than English.
-
-Built since: the activity skeleton (ADR 0026) - one frame
-block holding an activity's `init`, `update`, and `view`,
-events as data (a fixed thirty-ticks-a-second clock and stage
-clicks) received by pattern matching, and a shell that runs
-the frame's program from its Run control while a workspace
-without a frame keeps evaluating live, exactly as before.
 
 ## The shape of every program
 
