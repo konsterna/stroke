@@ -55,7 +55,7 @@ What exists today, stated against its evidence:
   machine, and what is still an open item. Nothing is claimed there
   that was not run.
 
-Not built yet: pattern matching, the activity skeleton
+Not built yet: the activity skeleton
 (`init` / `update` / `view`) as blocks, the monad layer,
 tutorials, and any language other than English.
 
