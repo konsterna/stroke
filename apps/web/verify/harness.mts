@@ -689,6 +689,36 @@ export function transposeBlock(
   return block;
 }
 
+// A pitch block: a pitch chosen by name - the note name in
+// its NAME field and the octave in its OCTAVE field, the two
+// dropdown choices the block's definition offers (ADR 0020,
+// as amended). The block is a number: the MIDI number of the
+// name it carries.
+export function pitchBlock(
+  workspace: WorkspaceSvg,
+  name: string,
+  octave: string,
+): BlockSvg {
+  const block = freshBlock(workspace, 'stroke_pitch');
+  block.setFieldValue(name, 'NAME');
+  block.setFieldValue(octave, 'OCTAVE');
+  return block;
+}
+
+// A wave block: the sound in SOUND, given the waveform its
+// WAVE field names - the serialized dropdown value the core
+// parser reads ('SINE', 'TRIANGLE', or 'SQUARE').
+export function waveBlock(
+  workspace: WorkspaceSvg,
+  sound: BlockSvg,
+  waveform: string,
+): BlockSvg {
+  const block = freshBlock(workspace, 'stroke_wave');
+  block.setFieldValue(waveform, 'WAVE');
+  connect(block, 'SOUND', sound);
+  return block;
+}
+
 // A line block: the point the line runs to, in its X and Y
 // inputs - the end of a segment that starts at the origin.
 export function lineBlock(workspace: WorkspaceSvg, x: number, y: number): BlockSvg {
@@ -738,6 +768,24 @@ export const stageShapes = (): Element[] => {
 // (ADR 0020). Absent for every other value.
 export const playControl = (): HTMLElement | null =>
   document.querySelector<HTMLElement>('.stage .play-sound');
+
+// The stage's tempo control, when the program's value is a
+// sound: the stepper that stands beside Play in the sound
+// controls row (ADR 0020, as amended), and its statement -
+// the tempo in beats per minute, in the control's own words.
+// Absent for every other value, like Play.
+export const tempoControl = (): HTMLElement | null =>
+  document.querySelector<HTMLElement>('.stage .tempo');
+
+export const tempoStatement = (): string =>
+  tempoControl()?.textContent?.replace(/[−+]/g, '').trim() ?? '';
+
+// One of the tempo control's step buttons, by the sign it
+// wears: '−' steps slower, '+' steps faster.
+export const tempoStepButton = (sign: string): HTMLElement | null =>
+  Array.from(
+    document.querySelectorAll<HTMLElement>('.stage .tempo-button'),
+  ).find((button) => button.textContent === sign) ?? null;
 
 // The File menu (ADR 0021): the toolbar's menu button, the
 // scrim behind its open list, the list itself, and one item by

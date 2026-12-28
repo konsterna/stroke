@@ -17,9 +17,16 @@ import {
   togetherChainBlock,
   binaryBlock,
   connect,
+  freshBlock,
+  numberBlock,
   pageBlockly,
   canonicalJson,
+  pitchBlock,
   playControl,
+  tempoControl,
+  tempoStatement,
+  tempoStepButton,
+  waveBlock,
   window,
 } from './harness.mts';
 
@@ -35,20 +42,37 @@ export async function runSoundChecks(
   // recorder below stands in for the glue's audio layer at
   // window.strokePlaySound, and the performance JSON the shell
   // hands over on a press must be exactly the flattened
-  // performance of the program on the workspace. The DOM
-  // checks wait for their condition, not the console, for the
-  // picture checks' reason: consecutive sound programs can
+  // performance of the program on the workspace - with the
+  // tempo beside it, never inside it: the tempo is the
+  // shell's own (ADR 0020, as amended), so a press records
+  // the pair, and the checks below read the two apart. The
+  // DOM checks wait for their condition, not the console, for
+  // the picture checks' reason: consecutive sound programs can
   // show the same console text, so only the stage itself says
   // which program it is offering.
-  const playedPerformances: string[] = [];
-  window.strokePlaySound = (eventsJson: string): void => {
-    playedPerformances.push(eventsJson);
+  interface PlayedPerformance {
+    readonly eventsJson: string;
+    readonly tempo: number;
+  }
+  const playedPerformances: PlayedPerformance[] = [];
+  window.strokePlaySound = (
+    eventsJson: string,
+    tempoBeatsPerMinute: number,
+  ): void => {
+    playedPerformances.push({eventsJson, tempo: tempoBeatsPerMinute});
   };
   // A recorded performance, parsed and re-serialized, so the
   // comparison is of the data - events, numbers, and all - and
   // not of the JSON text's spacing.
   const playedEvents = (index: number): string =>
-    JSON.stringify(JSON.parse(playedPerformances[index] ?? 'null'));
+    JSON.stringify(
+      JSON.parse(playedPerformances[index]?.eventsJson ?? 'null'),
+    );
+  // The tempo a recorded press was handed: the shell's tempo
+  // at the moment of the press, asserted apart from the
+  // performance it sounded.
+  const playedTempo = (index: number): number | undefined =>
+    playedPerformances[index]?.tempo;
 
   workspace.clear();
   noteBlock(workspace, 60, 1);
@@ -80,8 +104,8 @@ export async function runSoundChecks(
         playedPerformances.length === 1 &&
         playedEvents(0) ===
           JSON.stringify([
-            {start: 0, pitch: 60, beats: 1},
-            {start: 1, pitch: 62, beats: 2},
+            {start: 0, pitch: 60, beats: 1, wave: 'triangle'},
+            {start: 1, pitch: 62, beats: 2, wave: 'triangle'},
           ]),
     ),
   );
@@ -109,7 +133,8 @@ export async function runSoundChecks(
         'performance, not an event in it',
       () =>
         playedPerformances.length === 3 &&
-        playedEvents(2) === JSON.stringify([{start: 1, pitch: 60, beats: 1}]),
+        playedEvents(2) ===
+          JSON.stringify([{start: 1, pitch: 60, beats: 1, wave: 'triangle'}]),
     ),
   );
 
@@ -135,7 +160,8 @@ export async function runSoundChecks(
         'the written 60',
       () =>
         playedPerformances.length === 4 &&
-        playedEvents(3) === JSON.stringify([{start: 0, pitch: 72, beats: 1}]),
+        playedEvents(3) ===
+          JSON.stringify([{start: 0, pitch: 72, beats: 1, wave: 'triangle'}]),
     ),
   );
 
@@ -183,9 +209,9 @@ export async function runSoundChecks(
         playedPerformances.length === 5 &&
         playedEvents(4) ===
           JSON.stringify([
-            {start: 0, pitch: 60, beats: 1},
-            {start: 1, pitch: 62, beats: 1},
-            {start: 2, pitch: 64, beats: 2},
+            {start: 0, pitch: 60, beats: 1, wave: 'triangle'},
+            {start: 1, pitch: 62, beats: 1, wave: 'triangle'},
+            {start: 2, pitch: 64, beats: 2, wave: 'triangle'},
           ]),
     ),
   );
@@ -279,9 +305,9 @@ export async function runSoundChecks(
         playedPerformances.length === 6 &&
         playedEvents(5) ===
           JSON.stringify([
-            {start: 0, pitch: 60, beats: 3},
-            {start: 0, pitch: 64, beats: 3},
-            {start: 0, pitch: 67, beats: 3},
+            {start: 0, pitch: 60, beats: 3, wave: 'triangle'},
+            {start: 0, pitch: 64, beats: 3, wave: 'triangle'},
+            {start: 0, pitch: 67, beats: 3, wave: 'triangle'},
           ]),
     ),
   );
@@ -305,6 +331,14 @@ export async function runSoundChecks(
       () => playControl() === null,
     ),
   );
+  outcomes.push(
+    await expectCondition(
+      'a non-sound value offers no tempo control either',
+      'the stage holds no .tempo for a number; the tempo stands ' +
+        'with Play, and Play is not offered',
+      () => tempoControl() === null,
+    ),
+  );
 
   workspace.clear();
   circleBlock(workspace, 50);
@@ -316,6 +350,157 @@ export async function runSoundChecks(
       'a picture offers no Play control either',
       'the stage holds no .play-sound for a picture',
       () => playControl() === null,
+    ),
+  );
+
+  // The pitch block (ADR 0020, as amended): a number literal
+  // in named clothing. On its own the console reads it as the
+  // number it names - middle C is 60 - and a note built on it
+  // plays the performance the same note built on the number
+  // plays, because there is only the one number underneath.
+  workspace.clear();
+  pitchBlock(workspace, 'C', '4');
+  outcomes.push(
+    await expectConsole('a pitch block on its own is its number', '= 60'),
+  );
+
+  workspace.clear();
+  const noteOnPitch = freshBlock(workspace, 'stroke_note');
+  connect(noteOnPitch, 'PITCH', pitchBlock(workspace, 'C', '4'));
+  connect(noteOnPitch, 'BEATS', numberBlock(workspace, 1));
+  outcomes.push(
+    await expectConsole('a note built on a pitch block', '= <sound: 1 beat>'),
+  );
+  playControl()?.click();
+  outcomes.push(
+    await expectCondition(
+      'the note on a pitch block plays pitch 60, as the number does',
+      'the one event is note 60 for 1 beat at 0, in the triangle ' +
+        'wave - the performance of the note on the number 60, exactly',
+      () =>
+        playedPerformances.length === 7 &&
+        playedEvents(6) ===
+          JSON.stringify([{start: 0, pitch: 60, beats: 1, wave: 'triangle'}]),
+    ),
+  );
+  outcomes.push(
+    await expectCondition(
+      'the press is handed the starting tempo, 120',
+      'the tempo beside the performance is 120 beats per minute - ' +
+        'the shell\'s starting tempo, untouched so far',
+      () => playedTempo(6) === 120,
+    ),
+  );
+  outcomes.push(
+    await expectCondition(
+      'the stage offers a tempo control beside Play',
+      'a .tempo stands in the stage, stating 120 beats per minute',
+      () =>
+        tempoControl() !== null &&
+        tempoStatement() === '120 beats per minute',
+    ),
+  );
+
+  // The wave block: timbre as a value operation. Over a
+  // sequence it reaches every event the sequence flattens
+  // to; over a together, every voice of the chord.
+  workspace.clear();
+  waveBlock(
+    workspace,
+    sequenceBlock(workspace, noteBlock(workspace, 60, 1), noteBlock(workspace, 62, 1)),
+    'SQUARE',
+  );
+  outcomes.push(
+    await expectConsole('a sequence in a square wave', '= <sound: 2 beats>'),
+  );
+  playControl()?.click();
+  outcomes.push(
+    await expectCondition(
+      'the wave sets every event of the sequence',
+      'both events carry the square wave - the operation covers ' +
+        'the whole sound it wraps, not its first note',
+      () =>
+        playedPerformances.length === 8 &&
+        playedEvents(7) ===
+          JSON.stringify([
+            {start: 0, pitch: 60, beats: 1, wave: 'square'},
+            {start: 1, pitch: 62, beats: 1, wave: 'square'},
+          ]),
+    ),
+  );
+
+  // The chord lasts three beats, a length the program before
+  // it does not show: the console text is then this program's
+  // own, so the press below is known to offer this chord and
+  // not the two-beat sequence before it - the care the chain
+  // checks above take wherever a press depends on the text.
+  workspace.clear();
+  waveBlock(
+    workspace,
+    togetherBlock(workspace, noteBlock(workspace, 60, 3), noteBlock(workspace, 64, 3)),
+    'SINE',
+  );
+  outcomes.push(
+    await expectConsole('a chord in a sine wave', '= <sound: 3 beats>'),
+  );
+  playControl()?.click();
+  outcomes.push(
+    await expectCondition(
+      'the wave sets every voice of the chord',
+      'both events carry the sine wave - together\'s voices are ' +
+        'the wave\'s whole subtree too',
+      () =>
+        playedPerformances.length === 9 &&
+        playedEvents(8) ===
+          JSON.stringify([
+            {start: 0, pitch: 60, beats: 3, wave: 'sine'},
+            {start: 0, pitch: 64, beats: 3, wave: 'sine'},
+          ]),
+    ),
+  );
+
+  // The tempo control: one step faster, and the next press
+  // carries the new tempo beside the very same performance -
+  // the tempo changes the call, never the data. The tempo
+  // then survives an edit of the workspace: it is the
+  // shell's state, not the program's.
+  tempoStepButton('+')?.click();
+  outcomes.push(
+    await expectCondition(
+      'one step faster states 125 beats per minute',
+      'the tempo control\'s statement follows the step',
+      () => tempoStatement() === '125 beats per minute',
+    ),
+  );
+  playControl()?.click();
+  outcomes.push(
+    await expectCondition(
+      'the faster press hands the same performance at tempo 125',
+      'the events are the chord\'s, unchanged, and the tempo ' +
+        'beside them is 125 - tempo is performance, not content',
+      () =>
+        playedPerformances.length === 10 &&
+        playedEvents(9) === playedEvents(8) &&
+        playedTempo(9) === 125,
+    ),
+  );
+
+  workspace.clear();
+  noteBlock(workspace, 64, 1);
+  outcomes.push(
+    await expectConsole('a new program after the tempo step', '= <sound: 1 beat>'),
+  );
+  playControl()?.click();
+  outcomes.push(
+    await expectCondition(
+      'the tempo survives an edit of the workspace',
+      'the new program\'s press still carries tempo 125: editing ' +
+        'the program does not reset the shell\'s tempo',
+      () =>
+        playedPerformances.length === 11 &&
+        playedEvents(10) ===
+          JSON.stringify([{start: 0, pitch: 64, beats: 1, wave: 'triangle'}]) &&
+        playedTempo(10) === 125,
     ),
   );
 }

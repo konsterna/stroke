@@ -69,6 +69,7 @@ import Stroke.Ast (ArithOp (..), CompareOp (..), Expr (..), LogicOp (..), Patter
 import Stroke.Name (Name (..))
 import Stroke.Picture (Color (..))
 import Stroke.Program (Program (..))
+import Stroke.Sound (Waveform (..))
 
 -- | Everything that can go wrong while reading a workspace, as
 -- data: one constructor per refusal, each carrying exactly what a
@@ -356,6 +357,11 @@ parseBlock value = case value of
         TransposeExpr
           <$> inputExpr blockType block "SOUND"
           <*> inputExpr blockType block "SEMITONES"
+      "stroke_pitch" -> NumberLit <$> pitchNumber blockType block
+      "stroke_wave" ->
+        WaveExpr
+          <$> waveformField blockType block "WAVE"
+          <*> inputExpr blockType block "SOUND"
       "stroke_over_chain" -> chain blockType block OverlayExpr
       "stroke_sequence_chain" -> chain blockType block SequenceExpr
       "stroke_together_chain" -> chain blockType block TogetherExpr
@@ -809,6 +815,80 @@ colorField blockType block fieldName = do
     String "BLACK" -> Right Black
     String "WHITE" -> Right White
     String "TEAL" -> Right Teal
+    _ -> Left (InvalidField blockType fieldName)
+
+-- | The waveform of a wave block's dropdown field, read the
+-- same way as the other dropdowns: the definition pairs each
+-- waveform's name with the same name in capitals (@"SINE"@
+-- for sine, @"TRIANGLE"@ for triangle, @"SQUARE"@ for
+-- square), and the parser accepts exactly the waveforms of
+-- 'Stroke.Sound.Waveform' - a name outside them, or a field
+-- that is not a string at all, is an invalid field, never a
+-- guess.
+waveformField :: Text -> KeyMap.KeyMap Value -> Text -> Either BlocklyError Waveform
+waveformField blockType block fieldName = do
+  field <- fieldValue blockType block fieldName
+  case field of
+    String "SINE" -> Right Sine
+    String "TRIANGLE" -> Right Triangle
+    String "SQUARE" -> Right Square
+    _ -> Left (InvalidField blockType fieldName)
+
+-- | The number a pitch block names, read from its two
+-- dropdowns together, because neither means a pitch alone:
+-- the name gives the semitone within its octave, the octave
+-- gives which octave it sits in, and the MIDI number is
+-- @12 * (octave + 1) + semitone@ - so C4, middle C, is 60,
+-- and A4, the tuning A, is 69. The pitch block is a number
+-- literal in named clothing (ADR 0020, as amended): it
+-- parses to exactly the 'Stroke.Ast.NumberLit' the number
+-- block holding that value parses to, and means nothing the
+-- number does not.
+pitchNumber :: Text -> KeyMap.KeyMap Value -> Either BlocklyError Rational
+pitchNumber blockType block = do
+  semitone <- pitchNameField blockType block "NAME"
+  octave <- pitchOctaveField blockType block "OCTAVE"
+  Right (12 * (octave + 1) + semitone)
+
+-- | The semitone a pitch block's name names: C is 0, and
+-- each name stands one semitone above the one before it, up
+-- the chromatic scale to B at 11. The definition's labels
+-- and values are the names themselves (@"C#\"@ is both), so
+-- the parser accepts exactly the twelve names - a name
+-- outside them, or a field that is not a string at all, is
+-- an invalid field, never a guess.
+pitchNameField :: Text -> KeyMap.KeyMap Value -> Text -> Either BlocklyError Rational
+pitchNameField blockType block fieldName = do
+  field <- fieldValue blockType block fieldName
+  case field of
+    String "C" -> Right 0
+    String "C#" -> Right 1
+    String "D" -> Right 2
+    String "D#" -> Right 3
+    String "E" -> Right 4
+    String "F" -> Right 5
+    String "F#" -> Right 6
+    String "G" -> Right 7
+    String "G#" -> Right 8
+    String "A" -> Right 9
+    String "A#" -> Right 10
+    String "B" -> Right 11
+    _ -> Left (InvalidField blockType fieldName)
+
+-- | The octave a pitch block's octave dropdown names: the
+-- definition offers the five octaves 2 through 6, low
+-- enough for a bass line and high enough for a whistle, and
+-- serializes each as its digit. Anything else is an invalid
+-- field, never a guess.
+pitchOctaveField :: Text -> KeyMap.KeyMap Value -> Text -> Either BlocklyError Rational
+pitchOctaveField blockType block fieldName = do
+  field <- fieldValue blockType block fieldName
+  case field of
+    String "2" -> Right 2
+    String "3" -> Right 3
+    String "4" -> Right 4
+    String "5" -> Right 5
+    String "6" -> Right 6
     _ -> Left (InvalidField blockType fieldName)
 
 -- | The binding name of a @let@ block: a text field that may not

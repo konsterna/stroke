@@ -138,3 +138,10 @@ and the evaluator; any other block type is refused by name.
     ADR 0023).
   - `stroke_transpose` - a sound with every pitch shifted
     by the given number of semitones (Sound).
+  - `stroke_pitch` - a pitch chosen by name: a note name
+    and an octave, standing for its MIDI note number (C in
+    octave 4 is 60). A number, spelled the way music is
+    read (Sound, ADR 0020 as amended).
+  - `stroke_wave` - a sound with every note given the one
+    waveform - sine, triangle, or square; where wave blocks
+    nest, the outer one wins (Sound, ADR 0020 as amended).

@@ -15,7 +15,7 @@ import Stroke.Eval (EvalError (..), eval)
 import Stroke.Name (Name (..))
 import Stroke.Picture (Color (..), Picture (..))
 import Stroke.Program (Program (..))
-import Stroke.Sound (Sound (..))
+import Stroke.Sound (Sound (..), Waveform (..))
 import Stroke.TestHelpers (num, vnum)
 import Stroke.Value (Value (..))
 import Test.Hspec (Spec, describe, it, shouldBe)
@@ -412,6 +412,50 @@ spec = do
       parseWorkspaceJson
         "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_transpose\",\"inputs\":{\"SOUND\":{\"block\":{\"type\":\"stroke_rest\",\"inputs\":{\"BEATS\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":1}}}}}}}}]}}"
         `shouldBe` Left (MissingInput "stroke_transpose" "SEMITONES")
+    it "parses a pitch block as the number it names: C4 is 60" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_pitch\",\"fields\":{\"NAME\":\"C\",\"OCTAVE\":\"4\"}}]}}"
+        `shouldBe` Right (num 60)
+    it "parses a pitch block as the number it names: A4 is 69" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_pitch\",\"fields\":{\"NAME\":\"A\",\"OCTAVE\":\"4\"}}]}}"
+        `shouldBe` Right (num 69)
+    it "parses a pitch block with a sharp in its name" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_pitch\",\"fields\":{\"NAME\":\"F#\",\"OCTAVE\":\"3\"}}]}}"
+        `shouldBe` Right (num 54)
+    it "parses the lowest pitch the pitch block offers: C2 is 36" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_pitch\",\"fields\":{\"NAME\":\"C\",\"OCTAVE\":\"2\"}}]}}"
+        `shouldBe` Right (num 36)
+    it "parses the highest pitch the pitch block offers: B6 is 95" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_pitch\",\"fields\":{\"NAME\":\"B\",\"OCTAVE\":\"6\"}}]}}"
+        `shouldBe` Right (num 95)
+    it "refuses a pitch block whose name is not a note name" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_pitch\",\"fields\":{\"NAME\":\"H\",\"OCTAVE\":\"4\"}}]}}"
+        `shouldBe` Left (InvalidField "stroke_pitch" "NAME")
+    it "refuses a pitch block whose octave is not an offered octave" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_pitch\",\"fields\":{\"NAME\":\"C\",\"OCTAVE\":\"7\"}}]}}"
+        `shouldBe` Left (InvalidField "stroke_pitch" "OCTAVE")
+    it "parses a note built on a pitch block as the note on the number" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_note\",\"inputs\":{\"PITCH\":{\"block\":{\"type\":\"stroke_pitch\",\"fields\":{\"NAME\":\"C\",\"OCTAVE\":\"4\"}}},\"BEATS\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":1}}}}}]}}"
+        `shouldBe` Right (NoteExpr (num 60) (num 1))
+    it "parses a wave block into a waving" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_wave\",\"fields\":{\"WAVE\":\"SQUARE\"},\"inputs\":{\"SOUND\":{\"block\":{\"type\":\"stroke_note\",\"inputs\":{\"PITCH\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":60}}},\"BEATS\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":1}}}}}}}}]}}"
+        `shouldBe` Right (WaveExpr Square (NoteExpr (num 60) (num 1)))
+    it "reports a missing sound of a wave block by name" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_wave\",\"fields\":{\"WAVE\":\"SINE\"}}]}}"
+        `shouldBe` Left (MissingInput "stroke_wave" "SOUND")
+    it "refuses a wave block whose waveform is not a waveform" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_wave\",\"fields\":{\"WAVE\":\"SAWTOOTH\"},\"inputs\":{\"SOUND\":{\"block\":{\"type\":\"stroke_rest\",\"inputs\":{\"BEATS\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":1}}}}}}}}]}}"
+        `shouldBe` Left (InvalidField "stroke_wave" "WAVE")
     it "evaluates a parsed sound workspace end to end" $
       case parseWorkspaceJson
         "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_sequence\",\"inputs\":{\"FIRST\":{\"block\":{\"type\":\"stroke_note\",\"inputs\":{\"PITCH\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":60}}},\"BEATS\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":1}}}}}},\"SECOND\":{\"block\":{\"type\":\"stroke_note\",\"inputs\":{\"PITCH\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":62}}},\"BEATS\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":1}}}}}}}}]}}" of

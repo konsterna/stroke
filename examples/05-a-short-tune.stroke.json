@@ -18,10 +18,11 @@
                 "inputs": {
                   "PITCH": {
                     "block": {
-                      "type": "stroke_number",
+                      "type": "stroke_pitch",
                       "id": "ybxK-elnbT$N(DWaMA)v",
                       "fields": {
-                        "NUM": 60
+                        "NAME": "C",
+                        "OCTAVE": "4"
                       }
                     }
                   },

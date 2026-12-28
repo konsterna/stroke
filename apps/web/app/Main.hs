@@ -95,8 +95,11 @@ import Stroke.Web.Classes
   , pictureClass
   , playSoundClass
   , rightColumnClass
+  , soundControlsClass
   , stageClass
   , strokeAppId
+  , tempoButtonClass
+  , tempoClass
   , toolbarClass
   , wordmarkClass
   )
@@ -117,9 +120,11 @@ import Stroke.Sound
   ( NoteEvent (..)
   , Performance (..)
   , Sound
+  , Waveform
   , flattenSound
   , soundLength
   )
+import qualified Stroke.Sound as Sound
 import Stroke.Value (Value (..))
 
 -- | What the stage is showing, as data: a learner either has
@@ -174,23 +179,30 @@ data FileMenuState
 
 -- | The shell's model: what the console shows, whether the
 -- File menu stands open, the workspace itself, as the JSON
--- text the editor last reported, and the activity the
--- workspace holds, if it holds one. The program lives in the
+-- text the editor last reported, the activity the
+-- workspace holds, if it holds one, and the tempo sound
+-- playback runs at, in beats per minute. The program lives in the
 -- workspace (a view, ADR 0004), but the shell keeps the latest
 -- report because the File menu's work is done on it: a download
 -- wraps it as a project file, and New asks whether it holds
--- anything before clearing it.
+-- anything before clearing it. The tempo is the shell's own
+-- state, not the program's (ADR 0020, as amended): a sound
+-- value says how many beats it lasts, never how fast they go,
+-- so the tempo stands apart from the workspace - editing the
+-- program does not touch it, and only the tempo control does.
 data Model = Model
   { display :: Display
   , fileMenu :: FileMenuState
   , currentWorkspace :: Text
   , activity :: ActivityState
+  , tempo :: Int
   }
   deriving (Eq, Show)
 
 -- | Everything that can happen in the shell, as data. The
 -- editor reports a changed workspace; the learner can press
--- the stage's Play control to hear the sound on offer; and the
+-- the stage's Play control to hear the sound on offer, and
+-- step the tempo beside it slower or faster; and the
 -- File menu (ADR 0021) can be opened, closed, and chosen from -
 -- a new project, a project file read from the learner's
 -- computer (whose contents arrive as their own action, through
@@ -203,6 +215,11 @@ data Model = Model
 data Action
   = WorkspaceChanged Text
   | PlaySound Sound
+  | -- | Slow the stage's tempo by one step (ADR 0020, as
+    -- amended): the tempo control beside Play, pressed down.
+    SlowerTempo
+  | -- | Speed the stage's tempo by one step.
+    FasterTempo
   | ToggleFileMenu
   | CloseFileMenu
   | NewProject
@@ -252,8 +269,8 @@ app stamp =
     }
 
 -- | The starting model: no program has been reported yet, the
--- menu is closed, and the workspace on record is the empty one
--- the editor starts with.
+-- menu is closed, the workspace on record is the empty one
+-- the editor starts with, and the tempo is the starting one.
 initialModel :: Model
 initialModel =
   Model
@@ -261,6 +278,7 @@ initialModel =
     , fileMenu = FileMenuClosed
     , currentWorkspace = emptyWorkspaceJson
     , activity = NoActivity
+    , tempo = defaultTempo
     }
 
 -- | The workspace serialization of no blocks at all, in the
@@ -298,7 +316,15 @@ updateModel action = case action of
         , currentWorkspace = workspaceJson
         , activity = activityState
         }
-  PlaySound sound -> io_ (playSound sound)
+  PlaySound sound -> do
+    model <- use this
+    io_ (playSound (tempo model) sound)
+  SlowerTempo -> do
+    model <- use this
+    this .= model {tempo = max slowestTempo (tempo model - tempoStep)}
+  FasterTempo -> do
+    model <- use this
+    this .= model {tempo = min fastestTempo (tempo model + tempoStep)}
   ToggleFileMenu -> do
     model <- use this
     this
@@ -693,7 +719,7 @@ viewModel stamp model =
                 [class_ (ms stageClass)]
                 ( stagePictureViews (display model)
                     ++ [memoSvg]
-                    ++ stageSoundViews (display model)
+                    ++ stageSoundViews (display model) (tempo model)
                     ++ stageActivityViews (activity model)
                     ++ [ H.div_
                            [id_ (ms consoleId), class_ (ms consoleClass)]
@@ -813,22 +839,87 @@ stagePictureViews shown = case shown of
   ShowingActivity picture _ -> [pictureSvg picture]
   _ -> []
 
--- | The stage's Play control, when the program's value is a
--- sound: the button that hears the value on offer. The button
--- carries the sound itself, so pressing it always plays the
--- sound the console is naming - a new evaluation replaces the
--- display, and with it the sound the button offers. Any other
--- display has no control: there is nothing to hear.
-stageSoundViews :: Display -> [View context props Model Action]
-stageSoundViews shown = case shown of
+-- | The stage's sound controls, when the program's value is
+-- a sound: the Play control that hears the value on offer,
+-- and beside it the tempo control. The button carries the
+-- sound itself, so pressing it always plays the sound the
+-- console is naming - a new evaluation replaces the
+-- display, and with it the sound the button offers. The
+-- tempo beside it is the shell's own (ADR 0020, as
+-- amended): it sets how fast a performance sounds, never
+-- what the sound is, so it stands with the rendering
+-- controls and not in the program. Any other display has
+-- no controls: there is nothing to hear.
+stageSoundViews :: Display -> Int -> [View context props Model Action]
+stageSoundViews shown tempoBpm = case shown of
   ShowingSound sound ->
-    [ H.button_
-        [ class_ (ms playSoundClass)
-        , onClick (PlaySound sound)
+    [ H.div_
+        [class_ (ms soundControlsClass)]
+        [ H.button_
+            [ class_ (ms playSoundClass)
+            , onClick (PlaySound sound)
+            ]
+            [text "▶ Play"]
+        , tempoControlView tempoBpm
         ]
-        [text "▶ Play"]
     ]
   _ -> []
+
+-- | The tempo control: a step down, the tempo itself stated
+-- in the words a learner reads - a number of beats per
+-- minute - and a step up. The steps are the shell's own
+-- bounds made visible: at the slowest tempo the down step
+-- still stands (pressing it there changes nothing, the way
+-- the update bounds it), because a control that vanishes at
+-- its end would move the row it stands in.
+tempoControlView :: Int -> View context props Model Action
+tempoControlView tempoBpm =
+  H.span_
+    [class_ (ms tempoClass)]
+    [ H.button_
+        [ class_ (ms tempoButtonClass)
+        , onClick SlowerTempo
+        ]
+        [text "−"]
+    , H.span_ [] [text (ms (tempoLabel tempoBpm))]
+    , H.button_
+        [ class_ (ms tempoButtonClass)
+        , onClick FasterTempo
+        ]
+        [text "+"]
+    ]
+
+-- | A tempo stated for a learner: the number, and what it
+-- counts - "120 beats per minute". The control's own words,
+-- so the number on the stage is never a bare figure whose
+-- unit lives in a document.
+tempoLabel :: Int -> Text
+tempoLabel tempoBpm =
+  Text.pack (show tempoBpm) <> " beats per minute"
+
+-- | The tempo a page starts at, in beats per minute: the
+-- tempo phase 1 fixed for every playing (ADR 0020), kept
+-- as the starting point now that the tempo is the shell's
+-- to step.
+defaultTempo :: Int
+defaultTempo = 120
+
+-- | The slowest tempo the control steps to, in beats per
+-- minute: slow enough to hear a melody's notes one by one.
+slowestTempo :: Int
+slowestTempo = 40
+
+-- | The fastest tempo the control steps to: brisk, and no
+-- faster - a learner's tune at twice this is a blur, not a
+-- tempo.
+fastestTempo :: Int
+fastestTempo = 200
+
+-- | One press of the tempo control, in beats per minute:
+-- five at a time, so the change is one a learner hears at
+-- once, and the whole range is a handful of presses.
+tempoStep :: Int
+tempoStep = 5
 
 -- | The stage's activity controls (ADR 0026): the row of
 -- buttons an activity workspace carries and an expression
@@ -867,25 +958,30 @@ activityControlView action label =
     ]
     [text (ms label)]
 
--- | Play a sound value: flatten it to its performance in the
--- core, write the performance as JSON, and hand the text to
+-- | Play a sound value at a tempo: flatten it to its
+-- performance in the core, write the performance as JSON,
+-- and hand the text - and the tempo, the shell's own - to
 -- the glue's audio layer (@window.strokePlaySound@), which
--- sounds one oscillator per event at the fixed tempo
--- (ADR 0020). This function is the whole of playback on the
--- Haskell side - a rendering of a pure value at the boundary,
--- the way 'pictureSvg' renders a picture - and it decides
--- nothing the core has not already decided.
-playSound :: Sound -> IO ()
-playSound sound = do
+-- sounds one oscillator per event (ADR 0020, as amended).
+-- The tempo travels beside the performance, never inside
+-- it: the same performance sounds at any tempo, so the
+-- tempo changes nothing the core decided. This function is
+-- the whole of playback on the Haskell side - a rendering
+-- of a pure value at the boundary, the way 'pictureSvg'
+-- renders a picture.
+playSound :: Int -> Sound -> IO ()
+playSound tempoBpm sound = do
   eventsJson <- toJSVal (performanceJson sound)
-  playSoundJson eventsJson
+  tempoValue <- toJSVal tempoBpm
+  playSoundJson eventsJson tempoValue
 
 -- | A performance as JSON text: an array of event objects,
 -- each with its @start@, @pitch@, and @beats@ - the data the
--- audio layer schedules from. The writing is by hand because
--- the shape is three numbers in a fixed frame; the numbers
--- themselves are the one approximation here (see
--- 'performanceJsonNumber').
+-- audio layer schedules from - and its @wave@, the name of
+-- the waveform the event sounds in. The writing is by hand
+-- because the shape is three numbers and a name in a fixed
+-- frame; the numbers themselves are the one approximation
+-- here (see 'performanceJsonNumber').
 performanceJson :: Sound -> Text
 performanceJson sound =
   "["
@@ -900,7 +996,20 @@ performanceJson sound =
         <> performanceJsonNumber (eventPitch event)
         <> ", \"beats\": "
         <> performanceJsonNumber (eventLength event)
-        <> "}"
+        <> ", \"wave\": \""
+        <> waveformJsonName (eventWaveform event)
+        <> "\"}"
+
+-- | A waveform's name in the performance JSON: the name the
+-- audio layer's oscillators are called by, which is the
+-- waveform's own name in small letters - the boundary's
+-- spelling of the core's value, the way 'colorHex' is a
+-- color's.
+waveformJsonName :: Waveform -> Text
+waveformJsonName waveform = case waveform of
+  Sound.Sine -> "sine"
+  Sound.Triangle -> "triangle"
+  Sound.Square -> "square"
 
 -- | A number for the performance JSON: the decimal the
 -- 'Double' conversion prints. A performance handed to the
@@ -912,7 +1021,8 @@ performanceJsonNumber :: Rational -> Text
 performanceJsonNumber number =
   Text.pack (show (fromRational number :: Double))
 
--- | Hand a performance's JSON to the glue's audio layer,
+-- | Hand a performance's JSON - and the tempo it is to
+-- sound at - to the glue's audio layer,
 -- @window.strokePlaySound@, which the glue installs when it
 -- loads. The call checks for the function first, the way
 -- 'readBuildStamp' checks for the build-info: a partial page
@@ -921,8 +1031,8 @@ performanceJsonNumber number =
 -- an error. The import string is a JavaScript function
 -- expression, as with 'installWorkspaceCallback' below.
 foreign import javascript unsafe
-  "((eventsJson) => { if (window.strokePlaySound) { window.strokePlaySound(eventsJson); } })"
-  playSoundJson :: JSVal -> IO ()
+  "((eventsJson, tempo) => { if (window.strokePlaySound) { window.strokePlaySound(eventsJson, tempo); } })"
+  playSoundJson :: JSVal -> JSVal -> IO ()
 
 -- | The stage's logical canvas (ADR 0017): @x@ from -100 to
 -- 100, @y@ from -75 to 75 - the stage's own 4:3 shape - with

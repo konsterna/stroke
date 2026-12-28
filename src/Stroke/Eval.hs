@@ -199,6 +199,9 @@ evalIn env expr = case expr of
     soundValue <- evalSound env sound
     semitonesValue <- evalNumber env semitones
     Right (VSound (Transposed semitonesValue soundValue))
+  WaveExpr waveform sound -> do
+    soundValue <- evalSound env sound
+    Right (VSound (Waveformed waveform soundValue))
 
 -- | Try a match's cases against a value, from the top: the
 -- first case whose pattern fits is the answer - its body,

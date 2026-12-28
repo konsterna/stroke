@@ -232,6 +232,14 @@ interface ToolboxBlockEntry {
   readonly extraState?:
     | {readonly itemCount: number}
     | {readonly rowCount: number};
+  // The field values the block is created with, for a block
+  // whose arrival choice the entry makes explicitly rather
+  // than leaving it to the definition's first dropdown
+  // option: the pitch block arrives naming middle C (C4),
+  // not the lowest pitch its octave list starts from.
+  // Absent when the definition's first options are the
+  // arrival state, as they are for most blocks.
+  readonly fields?: {readonly [fieldName: string]: string};
   // Shadow blocks pre-placed in the block's inputs, keyed by
   // input name; absent when the block arrives with empty inputs.
   readonly inputs?: {

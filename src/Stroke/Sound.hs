@@ -27,12 +27,13 @@
 -- means its drawing.
 --
 -- A performance's events are canonical: ordered by start,
--- and, for events that start together, by pitch and then by
--- length. The tie-break is what lets parallel composition
--- commute exactly - without it, a chord's performance would
--- remember which side of the chord each note was written on,
--- and @Together a b@ and @Together b a@ would differ in the
--- order of simultaneous notes.
+-- and, for events that start together, by pitch, then by
+-- length, then by waveform. The tie-break is what lets
+-- parallel composition commute exactly - without it, a
+-- chord's performance would remember which side of the
+-- chord each note was written on, and @Together a b@ and
+-- @Together b a@ would differ in the order of simultaneous
+-- notes.
 --
 -- Pitches are MIDI note numbers - 60 is middle C, each whole
 -- number one semitone - because that is the numbering the
@@ -44,8 +45,21 @@
 -- is the renderer's business, at the boundary (the web shell
 -- plays a performance through Web Audio); the core never
 -- speaks seconds or hertz.
+--
+-- Every event also carries a waveform - the note's timbre,
+-- the shape of its vibration. Timbre is part of the sound
+-- itself, the way color is part of a picture (ADR 0018): a
+-- 'Waveformed' wrapper gives a whole sound one waveform, so
+-- two sounds that differ only in timbre are different
+-- sounds, and playing a square-wave melody against a sine
+-- one is a thing a program can say. A note no wave reaches
+-- sounds in the triangle waveform, the one waveform phase 1
+-- played everything in. Tempo, by contrast, is not here at
+-- all: it belongs to the performance's rendering, never to
+-- the sound (ADR 0020, as amended).
 module Stroke.Sound
   ( Sound (..)
+  , Waveform (..)
   , NoteEvent (..)
   , Performance (..)
   , flattenSound
@@ -53,7 +67,24 @@ module Stroke.Sound
   ) where
 
 import Data.List (sortBy)
+import Data.Maybe (fromMaybe)
 import Data.Ord (comparing)
+
+-- | A waveform: the shape of a note's vibration - its
+-- timbre. Three shapes are named, the ones a learner can
+-- tell apart by ear: the sine, smooth and plain; the
+-- triangle, soft and a little hollow; the square, bright
+-- and buzzy. The type is the whole list - a waveform is one
+-- of these, never a name that might not be one - and the
+-- shell's audio layer sounds each with the oscillator of
+-- the same shape. The order of the constructors is the
+-- canonical order 'flattenSound' settles simultaneous
+-- events by (see 'NoteEvent'), nothing more.
+data Waveform
+  = Sine
+  | Triangle
+  | Square
+  deriving (Eq, Ord, Show)
 
 -- | A sound: a value, composed from notes, rests, and other
 -- sounds. There is no playhead, no tempo, and no other hidden
@@ -83,6 +114,14 @@ data Sound
     -- of semitones: up for a positive number, down for a
     -- negative one. Starts and lengths are untouched.
     Transposed Rational Sound
+  | -- | A sound given a waveform: every note in it sounds
+    -- in the given timbre. Where waves nest, the outer wave
+    -- wins for its whole subtree - a wave is read from the
+    -- outside in, so the widest statement a program makes
+    -- about its sound's timbre is the one that sounds; a
+    -- wave around one part of a sequence still governs that
+    -- part, which no outer wave covers.
+    Waveformed Waveform Sound
   deriving (Show)
 
 -- | Playing together is the sound composition the SPEC
@@ -108,20 +147,23 @@ instance Eq Sound where
   left == right = flattenSound left == flattenSound right
 
 -- | One sounded note of a performance: the beat it starts
--- on, its pitch (a MIDI note number), and its length in
--- beats - all exact rationals, as the program wrote them.
+-- on, its pitch (a MIDI note number), its length in
+-- beats - all exact rationals, as the program wrote them -
+-- and the waveform it sounds in, its timbre.
 data NoteEvent = NoteEvent
   { eventStart :: Rational
   , eventPitch :: Rational
   , eventLength :: Rational
+  , eventWaveform :: Waveform
   }
   deriving (Eq, Show)
 
 -- | A sound as its performance: the note events it sounds,
 -- in start order (events that start together ordered by
--- pitch, then by length, so the performance is canonical),
--- and the total length in beats - how long the sound lasts
--- from its first beat to its end, rests included.
+-- pitch, then by length, then by waveform, so the
+-- performance is canonical), and the total length in beats
+-- - how long the sound lasts from its first beat to its
+-- end, rests included.
 data Performance = Performance
   { performanceEvents :: [NoteEvent]
   , performanceLength :: Rational
@@ -135,14 +177,22 @@ data Performance = Performance
 -- before the first sound ends - so the canonical order is
 -- the order 'flattenWithin' already gathers them in, and
 -- the sort below only settles the events a chord starts
--- together.
+-- together. The waveform stands last in that settling for
+-- the same reason the pitch stands in it at all: a chord
+-- that sounds one note in two waveforms must flatten to
+-- the same performance whichever side each wave was
+-- written on, or playing together would not commute.
 flattenSound :: Sound -> Performance
 flattenSound sound =
-  let (events, total) = flattenWithin 0 0 sound
+  let (events, total) = flattenWithin 0 0 Nothing sound
    in Performance (sortBy (comparing eventOrder) events) total
   where
     eventOrder event =
-      (eventStart event, eventPitch event, eventLength event)
+      ( eventStart event
+      , eventPitch event
+      , eventLength event
+      , eventWaveform event
+      )
 
 -- | How long a sound lasts, in beats: its performance's
 -- total length, named because it is the one fact about a
@@ -151,27 +201,51 @@ soundLength :: Sound -> Rational
 soundLength = performanceLength . flattenSound
 
 -- | Flatten under a start offset (the beat this sound begins
--- on, within a sequence around it) and a transposition
--- gathered so far. The result is the sound's events - not
--- yet canonically ordered; 'flattenSound' orders them - and
--- the length the sound itself takes, which is what a
--- sequence adds and a chord takes the longer of. A length
--- a leaf takes is never negative: a note or rest whose
--- length is not positive takes no time at all.
-flattenWithin :: Rational -> Rational -> Sound -> ([NoteEvent], Rational)
-flattenWithin offset shift sound = case sound of
+-- on, within a sequence around it), a transposition
+-- gathered so far, and the waveform in force - the wave of
+-- the outermost 'Waveformed' wrapper around this sound, if
+-- any wave wraps it at all. The result is the sound's
+-- events - not yet canonically ordered; 'flattenSound'
+-- orders them - and the length the sound itself takes,
+-- which is what a sequence adds and a chord takes the
+-- longer of. A length a leaf takes is never negative: a
+-- note or rest whose length is not positive takes no time
+-- at all.
+flattenWithin ::
+  Rational -> Rational -> Maybe Waveform -> Sound -> ([NoteEvent], Rational)
+flattenWithin offset shift waveInForce sound = case sound of
   Note pitch beats
     | beats <= 0 -> ([], 0)
-    | otherwise -> ([NoteEvent offset (pitch + shift) beats], beats)
+    | otherwise ->
+        ( [ NoteEvent
+              offset
+              (pitch + shift)
+              beats
+              (fromMaybe Triangle waveInForce)
+          ]
+        , beats
+        )
   Rest beats -> ([], max 0 beats)
   Sequence first second ->
-    let (firstEvents, firstLength) = flattenWithin offset shift first
+    let (firstEvents, firstLength) =
+          flattenWithin offset shift waveInForce first
         (secondEvents, secondLength) =
-          flattenWithin (offset + firstLength) shift second
+          flattenWithin (offset + firstLength) shift waveInForce second
      in (firstEvents ++ secondEvents, firstLength + secondLength)
   Together first second ->
-    let (firstEvents, firstLength) = flattenWithin offset shift first
-        (secondEvents, secondLength) = flattenWithin offset shift second
+    let (firstEvents, firstLength) =
+          flattenWithin offset shift waveInForce first
+        (secondEvents, secondLength) =
+          flattenWithin offset shift waveInForce second
      in (firstEvents ++ secondEvents, max firstLength secondLength)
   Transposed amount inner ->
-    flattenWithin offset (shift + amount) inner
+    flattenWithin offset (shift + amount) waveInForce inner
+  Waveformed waveform inner ->
+    -- The first wave met on the way in - the outermost -
+    -- is the one in force for the whole subtree; a wave
+    -- already in force is kept, and this one governs only
+    -- where no outer wave does.
+    let inForce = case waveInForce of
+          Just outer -> Just outer
+          Nothing -> Just waveform
+     in flattenWithin offset shift inForce inner

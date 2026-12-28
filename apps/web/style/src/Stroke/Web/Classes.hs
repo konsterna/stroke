@@ -35,6 +35,9 @@ module Stroke.Web.Classes
   , stageClass
   , pictureClass
   , playSoundClass
+  , soundControlsClass
+  , tempoClass
+  , tempoButtonClass
   , activityControlsClass
   , activityControlClass
   , memoClass
@@ -141,6 +144,26 @@ pictureClass = "picture"
 -- the picture's.
 playSoundClass :: Text
 playSoundClass = "play-sound"
+
+-- | The class of the stage's sound controls row (ADR 0020,
+-- as amended): the Play control and the tempo control
+-- standing together on the stage pane, in one row, when the
+-- program's value is a sound.
+soundControlsClass :: Text
+soundControlsClass = "sound-controls"
+
+-- | The class of the tempo control: the stepper and the
+-- tempo's own statement ("120 beats per minute") that stand
+-- beside Play. The tempo is the shell's rendering state,
+-- and its control is the stage's furniture, like Play.
+tempoClass :: Text
+tempoClass = "tempo"
+
+-- | The class of one tempo step button: the slower and
+-- faster steps at the tempo statement's two ends, taking
+-- one class so the pair reads as one control.
+tempoButtonClass :: Text
+tempoButtonClass = "tempo-button"
 
 -- | The class of the activity controls' row (ADR 0026): the
 -- Run, Stop, and Reset buttons of the shell's activity mode,
