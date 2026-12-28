@@ -19,13 +19,16 @@ import Stroke.Ast (ArithOp (..), Expr (..))
 import Stroke.Eval (eval, evalIn)
 import Stroke.Name (Name (..))
 import Stroke.Picture (Color (..), Picture (..), flattenPicture)
+import qualified Stroke.Picture as Picture
 import Stroke.Sound
   ( NoteEvent (..)
   , Performance (..)
   , Sound (..)
+  , Waveform (..)
   , flattenSound
   , soundLength
   )
+import qualified Stroke.Sound as Sound
 import Stroke.TestHelpers
   ( addFn
   , doubleFn
@@ -56,7 +59,11 @@ genColor =
     , Rgb <$> genSmallRational <*> genSmallRational <*> genSmallRational
     ]
 
--- | One drawn thing, with no composition around it.
+-- | One drawn thing, with no composition around it. The
+-- triangle shape is qualified at its one use: this module
+-- also reads 'Stroke.Sound.Triangle', the waveform, and the
+-- bare name here is the waveform's - a sound's timbre is
+-- named far oftener below than a picture's triangle is.
 genLeafPicture :: QC.Gen Picture
 genLeafPicture =
   QC.oneof
@@ -64,7 +71,7 @@ genLeafPicture =
     , Circle <$> genSmallRational
     , Rectangle <$> genSmallRational <*> genSmallRational
     , Line <$> genSmallRational <*> genSmallRational
-    , Triangle <$> genSmallRational <*> genSmallRational
+    , Picture.Triangle <$> genSmallRational <*> genSmallRational
     , TextPicture <$> QC.elements ["", "hi", "hello"]
     , pure MemoPicture
     ]
@@ -106,6 +113,14 @@ genBeats = QC.elements [-1, 0, 1 % 2, 1, 2, 3]
 genSemitones :: QC.Gen Rational
 genSemitones = QC.elements (map fromInteger [-12, -5, 0, 7, 12])
 
+-- | A waveform for a generated sound: the three timbres a
+-- wave can give a sound, so the laws below are stated over
+-- waved sounds too, not only unwaved ones. The triangle is
+-- qualified: 'Stroke.Picture.Triangle' is a shape, and this
+-- module imports both families.
+genWaveform :: QC.Gen Waveform
+genWaveform = QC.elements [Sine, Sound.Triangle, Square]
+
 -- | One sounding thing, with no composition around it: a note
 -- or a rest.
 genLeafSound :: QC.Gen Sound
@@ -116,7 +131,8 @@ genLeafSound =
     ]
 
 -- | Sounds of bounded depth: leaves, the two compositions of
--- smaller sounds, and a transposition around a smaller sound.
+-- smaller sounds, a transposition around a smaller sound,
+-- and a wave around a smaller sound.
 genSound :: QC.Gen Sound
 genSound = QC.sized go
   where
@@ -129,13 +145,16 @@ genSound = QC.sized go
                 , Sequence <$> smaller <*> smaller
                 , Together <$> smaller <*> smaller
                 , Transposed <$> genSemitones <*> smaller
+                , Waveformed <$> genWaveform <*> smaller
                 ]
 
 -- | An event moved later by the given number of beats: the
 -- shift a sequence applies to its second sound's performance.
+-- The event's waveform rides along untouched: a shift moves
+-- an event in time, and time is all it moves.
 shiftEvent :: Rational -> NoteEvent -> NoteEvent
-shiftEvent delay (NoteEvent start pitch beats) =
-  NoteEvent (start + delay) pitch beats
+shiftEvent delay (NoteEvent start pitch beats waveform) =
+  NoteEvent (start + delay) pitch beats waveform
 
 spec :: Spec
 spec = do
@@ -249,6 +268,20 @@ spec = do
               ++ map
                 (shiftEvent (soundLength a))
                 (performanceEvents (flattenSound b))
+    prop "a wave sets every event's waveform, and nothing else about them" $
+      forAll genWaveform $ \waveform ->
+        forAll genSound $ \sound ->
+          let waved = performanceEvents (flattenSound (Waveformed waveform sound))
+              plain = performanceEvents (flattenSound sound)
+           in map eventWaveform waved == replicate (length plain) waveform
+                && map (\e -> (eventStart e, eventPitch e, eventLength e)) waved
+                  == map (\e -> (eventStart e, eventPitch e, eventLength e)) plain
+    prop "an outer wave wins over an inner wave" $
+      forAll genWaveform $ \outer ->
+        forAll genWaveform $ \inner ->
+          forAll genSound $ \sound ->
+            flattenSound (Waveformed outer (Waveformed inner sound))
+              == flattenSound (Waveformed outer sound)
     prop "division by a non-zero rational is exact" $
       forAll genRational $ \a ->
         forAll genRational $ \b ->
