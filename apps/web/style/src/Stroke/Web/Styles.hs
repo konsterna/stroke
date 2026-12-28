@@ -75,7 +75,9 @@ import qualified Clay.Stylesheet as Stylesheet
 import Data.Text (Text)
 import qualified Data.Text.Lazy as LazyText
 import Stroke.Web.Classes
-  ( blocklyWorkspaceId
+  ( activityControlClass
+  , activityControlsClass
+  , blocklyWorkspaceId
   , blocksButtonId
   , buildStampClass
   , charactersClass
@@ -377,6 +379,32 @@ shellStylesheet = do
     fontWeight Font.bold
     Display.cursor Display.pointer
     Geometry.marginTop (Size.rem 0.5)
+
+  -- The activity controls (ADR 0026): the row of Run, Stop,
+  -- and Reset buttons the stage pane carries in activity
+  -- mode, standing where the Play control stands - in the
+  -- stage's column, at its foot - and dressed as the same
+  -- teal pills, so every control a learner can press on the
+  -- stage reads as the same kind of thing. The row is a flex
+  -- row of the buttons; the buttons space themselves with
+  -- their side margins.
+  byOwnClass activityControlsClass ? do
+    display Display.flex
+    flexDirection Flex.row
+    Flex.alignItems Clay.center
+    Geometry.marginTop (Size.rem 0.5)
+
+  byOwnClass activityControlClass ? do
+    Geometry.padding (Size.rem 0.45) (Size.rem 1.1) (Size.rem 0.45) (Size.rem 1.1)
+    border nil Clay.none white
+    Clay.borderRadius (px 999) (px 999) (px 999) (px 999)
+    backgroundColor memoTeal
+    color white
+    "font-family" Stylesheet.-: "inherit"
+    fontSize (Size.rem 1)
+    fontWeight Font.bold
+    Display.cursor Display.pointer
+    margin nil (Size.rem 0.25) nil (Size.rem 0.25)
 
   byOwnClass charactersClass ? do
     margin nil (Size.rem 0.5) (Size.rem 0.5) (Size.rem 0.5)

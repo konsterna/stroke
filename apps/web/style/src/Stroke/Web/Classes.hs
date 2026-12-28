@@ -35,6 +35,8 @@ module Stroke.Web.Classes
   , stageClass
   , pictureClass
   , playSoundClass
+  , activityControlsClass
+  , activityControlClass
   , memoClass
   , consoleClass
   , charactersClass
@@ -139,6 +141,17 @@ pictureClass = "picture"
 -- the picture's.
 playSoundClass :: Text
 playSoundClass = "play-sound"
+
+-- | The class of the activity controls' row (ADR 0026): the
+-- Run, Stop, and Reset buttons of the shell's activity mode,
+-- standing on the stage pane the way the Play control does.
+activityControlsClass :: Text
+activityControlsClass = "activity-controls"
+
+-- | The class of one activity control: each of the row's
+-- buttons takes it, so the three read as one set.
+activityControlClass :: Text
+activityControlClass = "activity-control"
 
 -- | The class of the group that draws Memo inside a picture:
 -- his leaf of the drawing. A hook for readers and checks, not
