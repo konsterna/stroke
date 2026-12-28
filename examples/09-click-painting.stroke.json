@@ -1,0 +1,201 @@
+{
+  "format": "stroke-project",
+  "version": 1,
+  "workspace": {
+    "blocks": {
+      "languageVersion": 0,
+      "blocks": [
+        {
+          "type": "stroke_activity",
+          "id": "w%v_Z]DP%M1bP#,lz^W6",
+          "x": 60,
+          "y": 40,
+          "inputs": {
+            "INIT": {
+              "block": {
+                "type": "stroke_blank",
+                "id": "2nhYC4#qh^wW,PGoNmEg"
+              }
+            },
+            "UPDATE": {
+              "block": {
+                "type": "stroke_lambda",
+                "id": "x:^^L/Yl~9n|t{**,@:e",
+                "fields": {
+                  "PARAM": "event"
+                },
+                "inputs": {
+                  "BODY": {
+                    "block": {
+                      "type": "stroke_lambda",
+                      "id": "1j8#j$.KgQmh4W=IAy3K",
+                      "fields": {
+                        "PARAM": "model"
+                      },
+                      "inputs": {
+                        "BODY": {
+                          "block": {
+                            "type": "stroke_match",
+                            "id": "7teae1G.)kh3=o!`Xp~#",
+                            "inputs": {
+                              "VALUE": {
+                                "block": {
+                                  "type": "stroke_var",
+                                  "id": "7dR$bca?/RSM,S||lhVZ",
+                                  "fields": {
+                                    "NAME": "event"
+                                  }
+                                }
+                              },
+                              "CASES": {
+                                "block": {
+                                  "type": "stroke_match_case",
+                                  "id": "ze1=~rz(:7}Rz^U14G-6",
+                                  "inputs": {
+                                    "PATTERN": {
+                                      "block": {
+                                        "type": "stroke_pattern_click",
+                                        "id": "KChB3Z!O!.*g[bM6,lpe",
+                                        "inputs": {
+                                          "X": {
+                                            "block": {
+                                              "type": "stroke_pattern_name",
+                                              "id": "NLR8BVw.EJx-wL@~s=v7",
+                                              "fields": {
+                                                "NAME": "x"
+                                              }
+                                            }
+                                          },
+                                          "Y": {
+                                            "block": {
+                                              "type": "stroke_pattern_name",
+                                              "id": "F;|WS.t@-V;{/KOLb3E?",
+                                              "fields": {
+                                                "NAME": "y"
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    },
+                                    "BODY": {
+                                      "block": {
+                                        "type": "stroke_overlay",
+                                        "id": "F/*ht~avppBJR._IqpOt",
+                                        "inputs": {
+                                          "FIRST": {
+                                            "block": {
+                                              "type": "stroke_var",
+                                              "id": "/Gf|3n+W]U~L;Sr{u|7E",
+                                              "fields": {
+                                                "NAME": "model"
+                                              }
+                                            }
+                                          },
+                                          "SECOND": {
+                                            "block": {
+                                              "type": "stroke_move",
+                                              "id": "l{y0$11NDitXG9luDBq[",
+                                              "inputs": {
+                                                "DX": {
+                                                  "block": {
+                                                    "type": "stroke_var",
+                                                    "id": "N}}+P2Q{btc8MvPqe8+-",
+                                                    "fields": {
+                                                      "NAME": "x"
+                                                    }
+                                                  }
+                                                },
+                                                "DY": {
+                                                  "block": {
+                                                    "type": "stroke_var",
+                                                    "id": "kP(lCyl|:#L)NkKU!a3%",
+                                                    "fields": {
+                                                      "NAME": "y"
+                                                    }
+                                                  }
+                                                },
+                                                "PIC": {
+                                                  "block": {
+                                                    "type": "stroke_circle",
+                                                    "id": "f36wFljFmvm,rq8f*:Ds",
+                                                    "inputs": {
+                                                      "RADIUS": {
+                                                        "block": {
+                                                          "type": "stroke_number",
+                                                          "id": "k|x}T@t]MnIUC3#~GZIY",
+                                                          "fields": {
+                                                            "NUM": 10
+                                                          }
+                                                        }
+                                                      }
+                                                    }
+                                                  }
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  },
+                                  "next": {
+                                    "block": {
+                                      "type": "stroke_match_case",
+                                      "id": "TSAzQ{{+Ld%T{1RaIN|]",
+                                      "inputs": {
+                                        "PATTERN": {
+                                          "block": {
+                                            "type": "stroke_pattern_any",
+                                            "id": "9%_aIKUd6rt82aC0/BAa"
+                                          }
+                                        },
+                                        "BODY": {
+                                          "block": {
+                                            "type": "stroke_var",
+                                            "id": "bRESzKZ(lZ)x5#)-++dQ",
+                                            "fields": {
+                                              "NAME": "model"
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "VIEW": {
+              "block": {
+                "type": "stroke_lambda",
+                "id": "uebV/]QuI^}?UCaQyrHl",
+                "fields": {
+                  "PARAM": "model"
+                },
+                "inputs": {
+                  "BODY": {
+                    "block": {
+                      "type": "stroke_var",
+                      "id": "UO_/w|Vc(68i[v8B@(;h",
+                      "fields": {
+                        "NAME": "model"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

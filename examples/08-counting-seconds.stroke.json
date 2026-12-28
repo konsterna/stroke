@@ -1,0 +1,215 @@
+{
+  "format": "stroke-project",
+  "version": 1,
+  "workspace": {
+    "blocks": {
+      "languageVersion": 0,
+      "blocks": [
+        {
+          "type": "stroke_activity",
+          "id": "g.s7^/U/}q`q1LS_p,ed",
+          "x": 60,
+          "y": 40,
+          "inputs": {
+            "INIT": {
+              "block": {
+                "type": "stroke_number",
+                "id": "mFrD(1uvccBqA6ZeEIpy",
+                "fields": {
+                  "NUM": 0
+                }
+              }
+            },
+            "UPDATE": {
+              "block": {
+                "type": "stroke_lambda",
+                "id": "=6ahE?mC.O5S(O$,JOg8",
+                "fields": {
+                  "PARAM": "event"
+                },
+                "inputs": {
+                  "BODY": {
+                    "block": {
+                      "type": "stroke_lambda",
+                      "id": "tB@B1|8VLu.Wt}ru7H3l",
+                      "fields": {
+                        "PARAM": "model"
+                      },
+                      "inputs": {
+                        "BODY": {
+                          "block": {
+                            "type": "stroke_match",
+                            "id": "t;VgjKq|CrM!X38YXk?)",
+                            "inputs": {
+                              "VALUE": {
+                                "block": {
+                                  "type": "stroke_var",
+                                  "id": "K(r[8J-IOm9.q/%z!b,F",
+                                  "fields": {
+                                    "NAME": "event"
+                                  }
+                                }
+                              },
+                              "CASES": {
+                                "block": {
+                                  "type": "stroke_match_case",
+                                  "id": "Jrlm)fWSMA4Or(Yz~N~H",
+                                  "inputs": {
+                                    "PATTERN": {
+                                      "block": {
+                                        "type": "stroke_pattern_tick",
+                                        "id": "mn7]_[E}12ziDv2[;%2t",
+                                        "inputs": {
+                                          "SECONDS": {
+                                            "block": {
+                                              "type": "stroke_pattern_name",
+                                              "id": "lZeh`}ML?+/5]@XSR:!=",
+                                              "fields": {
+                                                "NAME": "s"
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    },
+                                    "BODY": {
+                                      "block": {
+                                        "type": "stroke_var",
+                                        "id": "6~_UgQDQFIUR`Sf+Qpx4",
+                                        "fields": {
+                                          "NAME": "s"
+                                        }
+                                      }
+                                    }
+                                  },
+                                  "next": {
+                                    "block": {
+                                      "type": "stroke_match_case",
+                                      "id": "c=2J~Rn]BIPEG,+YmetM",
+                                      "inputs": {
+                                        "PATTERN": {
+                                          "block": {
+                                            "type": "stroke_pattern_any",
+                                            "id": "r{EJkd^44R+{xr14VqaV"
+                                          }
+                                        },
+                                        "BODY": {
+                                          "block": {
+                                            "type": "stroke_var",
+                                            "id": "_:-N_lsd*Dd^6[+%LF;u",
+                                            "fields": {
+                                              "NAME": "model"
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "VIEW": {
+              "block": {
+                "type": "stroke_lambda",
+                "id": "x.r:XjM0Sx=Ff0kF@%p^",
+                "fields": {
+                  "PARAM": "model"
+                },
+                "inputs": {
+                  "BODY": {
+                    "block": {
+                      "type": "stroke_circle",
+                      "id": "Y[0{qQ5?o!Bq1.vLxlEL",
+                      "inputs": {
+                        "RADIUS": {
+                          "block": {
+                            "type": "stroke_if",
+                            "id": "$Ifx^,o2QTOojN`x7|K$",
+                            "inputs": {
+                              "COND": {
+                                "block": {
+                                  "type": "stroke_compare",
+                                  "id": "$!g%YfBSc~}EG8NY#yz?",
+                                  "fields": {
+                                    "OP": "LT"
+                                  },
+                                  "inputs": {
+                                    "A": {
+                                      "block": {
+                                        "type": "stroke_var",
+                                        "id": "A=m;}gLI9_#m1IP)hu2$",
+                                        "fields": {
+                                          "NAME": "model"
+                                        }
+                                      }
+                                    },
+                                    "B": {
+                                      "block": {
+                                        "type": "stroke_number",
+                                        "id": "-I|SOyIiB59K^B(D|~B_",
+                                        "fields": {
+                                          "NUM": 20
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              },
+                              "THEN": {
+                                "block": {
+                                  "type": "stroke_multiply",
+                                  "id": "qiqN24CyW.W*sOlY*5xe",
+                                  "inputs": {
+                                    "A": {
+                                      "block": {
+                                        "type": "stroke_var",
+                                        "id": "y4iCkQbW#nhO3M7LBu~6",
+                                        "fields": {
+                                          "NAME": "model"
+                                        }
+                                      }
+                                    },
+                                    "B": {
+                                      "block": {
+                                        "type": "stroke_number",
+                                        "id": "s((3J4D`jwO?12^usttN",
+                                        "fields": {
+                                          "NUM": 3
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              },
+                              "ELSE": {
+                                "block": {
+                                  "type": "stroke_number",
+                                  "id": "`IL__}1uyn}0}p~}rRGT",
+                                  "fields": {
+                                    "NUM": 60
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

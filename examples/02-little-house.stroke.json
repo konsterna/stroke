@@ -1,0 +1,143 @@
+{
+  "format": "stroke-project",
+  "version": 1,
+  "workspace": {
+    "blocks": {
+      "languageVersion": 0,
+      "blocks": [
+        {
+          "type": "stroke_over_chain",
+          "id": "xG4,.LWa{FGq*CT@t|qr",
+          "x": 60,
+          "y": 40,
+          "extraState": {
+            "rowCount": 3
+          },
+          "inputs": {
+            "ROW0": {
+              "block": {
+                "type": "stroke_rectangle",
+                "id": "2rFucYRj}o)xHo4Z,MR1",
+                "inputs": {
+                  "WIDTH": {
+                    "block": {
+                      "type": "stroke_number",
+                      "id": "N#1mPj?B{~$Tt^_#ULSa",
+                      "fields": {
+                        "NUM": 60
+                      }
+                    }
+                  },
+                  "HEIGHT": {
+                    "block": {
+                      "type": "stroke_number",
+                      "id": "4LF+GCd?AyRU(k:]PIV-",
+                      "fields": {
+                        "NUM": 40
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "ROW1": {
+              "block": {
+                "type": "stroke_move",
+                "id": "N@RhIJcHYk4VIQ65eP_3",
+                "inputs": {
+                  "DX": {
+                    "block": {
+                      "type": "stroke_number",
+                      "id": "4GpLw@q.Df@!pb}L~9H^",
+                      "fields": {
+                        "NUM": 0
+                      }
+                    }
+                  },
+                  "DY": {
+                    "block": {
+                      "type": "stroke_number",
+                      "id": "ILQ@N,!L)2~^(pK1RHr2",
+                      "fields": {
+                        "NUM": 32
+                      }
+                    }
+                  },
+                  "PIC": {
+                    "block": {
+                      "type": "stroke_triangle",
+                      "id": "vMwi-=}.GcXDd?zA$Wg9",
+                      "inputs": {
+                        "WIDTH": {
+                          "block": {
+                            "type": "stroke_number",
+                            "id": "-$/l]dhu((I7z8a:3[FC",
+                            "fields": {
+                              "NUM": 76
+                            }
+                          }
+                        },
+                        "HEIGHT": {
+                          "block": {
+                            "type": "stroke_number",
+                            "id": "u*@a_wQMt{fhDBc$hse#",
+                            "fields": {
+                              "NUM": 24
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "ROW2": {
+              "block": {
+                "type": "stroke_move",
+                "id": "bmX`Xqd3#e@C2p+K~uux",
+                "inputs": {
+                  "DX": {
+                    "block": {
+                      "type": "stroke_number",
+                      "id": "W-iObWM6QgSUgC4DRkRT",
+                      "fields": {
+                        "NUM": 72
+                      }
+                    }
+                  },
+                  "DY": {
+                    "block": {
+                      "type": "stroke_number",
+                      "id": "Qv6E*I!mlAMqI;nfqh.w",
+                      "fields": {
+                        "NUM": 48
+                      }
+                    }
+                  },
+                  "PIC": {
+                    "block": {
+                      "type": "stroke_circle",
+                      "id": "68/4@}b^SRx5J:a74RA5",
+                      "inputs": {
+                        "RADIUS": {
+                          "block": {
+                            "type": "stroke_number",
+                            "id": "q=Tl$LD|7:IN(iH9e[:`",
+                            "fields": {
+                              "NUM": 12
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

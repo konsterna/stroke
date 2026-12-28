@@ -24,9 +24,9 @@
 // check primitives, the block builders) lives in harness.mts,
 // and the checks live in the per-area modules - shell.mts,
 // blocks.mts, pictures.mts, sound.mts, projects.mts,
-// activities.mts - which main calls in the order the checks
-// have always run, because the areas share one page and build
-// on each other's programs.
+// activities.mts, examples.mts - which main calls in the
+// order the checks have always run, because the areas share
+// one page and build on each other's programs.
 //
 // Run from apps/web, after ./build-site.sh:
 //   node verify/run.mts        (or: pnpm verify)
@@ -48,6 +48,7 @@ import {runPictureChecks} from './pictures.mts';
 import {runProjectChecks} from './projects.mts';
 import {runSoundChecks} from './sound.mts';
 import {runActivityChecks} from './activities.mts';
+import {runExampleChecks} from './examples.mts';
 
 async function main(): Promise<void> {
   await waitFor('the Haskell shell to render #console', () => consoleText() !== null);
@@ -70,6 +71,7 @@ async function main(): Promise<void> {
   await runPictureChecks(outcomes, workspace);
   await runSoundChecks(outcomes, workspace);
   await runActivityChecks(outcomes, workspace);
+  await runExampleChecks(outcomes, workspace);
   runCategoryStripChecks(outcomes);
   await runNarrowLayoutChecks(outcomes, workspace);
 

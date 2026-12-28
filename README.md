@@ -54,6 +54,10 @@ What exists today, stated against its evidence:
   states exactly what is installed and verified on the development
   machine, and what is still an open item. Nothing is claimed there
   that was not run.
+- **Sample projects.** Ten small programs that load through the
+  File menu live in [examples/](examples/README.md), ordered from
+  a first picture to running activities; the verify harness loads
+  and checks every one.
 
 Not built yet: the monad layer, tutorials, and any language
 other than English.
