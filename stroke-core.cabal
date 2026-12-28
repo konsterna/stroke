@@ -23,8 +23,10 @@ library
     Stroke.Ast
     Stroke.Blockly
     Stroke.Eval
+    Stroke.Event
     Stroke.Name
     Stroke.Picture
+    Stroke.Program
     Stroke.Project
     Stroke.Sound
     Stroke.Value
@@ -51,6 +53,7 @@ test-suite stroke-core-tests
     Stroke.EvalSpec
     Stroke.LawsSpec
     Stroke.PictureSpec
+    Stroke.ProgramSpec
     Stroke.ProjectSpec
     Stroke.SoundSpec
     Stroke.TestHelpers

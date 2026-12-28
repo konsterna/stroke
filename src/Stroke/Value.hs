@@ -20,6 +20,7 @@ import Data.Map.Strict (Map)
 import qualified Data.Map.Strict as Map
 import Data.Text (Text)
 import Stroke.Ast (Expr)
+import Stroke.Event (Event)
 import Stroke.Name (Name)
 import Stroke.Picture (Color, Picture)
 import Stroke.Sound (Sound)
@@ -53,6 +54,11 @@ data Value
   | VPicture Picture
   | VColor Color
   | VSound Sound
+  | -- | An event, delivered to a running activity (ADR 0026).
+    -- Events are values like any other: an @update@ function
+    -- receives one as an ordinary argument, may store it in
+    -- the model, and takes it apart by pattern matching.
+    VEvent Event
   | VClosure Name Expr Env
   deriving (Eq, Show)
 
@@ -66,6 +72,7 @@ data ValueKind
   | KindPicture
   | KindColor
   | KindSound
+  | KindEvent
   | KindFunction
   deriving (Eq, Show)
 
@@ -79,4 +86,5 @@ kindOf value = case value of
   VPicture _ -> KindPicture
   VColor _ -> KindColor
   VSound _ -> KindSound
+  VEvent _ -> KindEvent
   VClosure {} -> KindFunction
