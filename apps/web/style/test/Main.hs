@@ -17,7 +17,10 @@ import Stroke.Web.Classes
   , pictureClass
   , playSoundClass
   , rightColumnClass
+  , soundControlsClass
   , stageClass
+  , tempoButtonClass
+  , tempoClass
   , toolbarClass
   )
 import Stroke.Web.Styles (shellCss)
@@ -51,6 +54,12 @@ main = do
         , ("the picture canvas is styled", Text.isInfixOf ("." <> pictureClass) shellCss)
         , ("play sound class is the shared constant", playSoundClass == "play-sound")
         , ("the play control is styled", Text.isInfixOf ("." <> playSoundClass) shellCss)
+        , ("sound controls class is the shared constant", soundControlsClass == "sound-controls")
+        , ("the sound controls are styled", Text.isInfixOf ("." <> soundControlsClass) shellCss)
+        , ("tempo class is the shared constant", tempoClass == "tempo")
+        , ("the tempo control is styled", Text.isInfixOf ("." <> tempoClass) shellCss)
+        , ("tempo button class is the shared constant", tempoButtonClass == "tempo-button")
+        , ("the tempo button is styled", Text.isInfixOf ("." <> tempoButtonClass) shellCss)
         , ("activity controls class is the shared constant", activityControlsClass == "activity-controls")
         , ("the activity controls are styled", Text.isInfixOf ("." <> activityControlsClass) shellCss)
         , ("activity control class is the shared constant", activityControlClass == "activity-control")

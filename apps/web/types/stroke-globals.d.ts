@@ -35,11 +35,13 @@ declare global {
     strokeOnWorkspaceChanged?: (workspaceJson: string) => void;
     // Installed by the glue when it loads; the Haskell shell
     // calls it with a sound value's performance as JSON text
+    // and the tempo it is to sound at, in beats per minute,
     // when the learner presses the stage's Play control
-    // (ADR 0020). Optional because the shell's call site runs
-    // on pages the glue may not have reached; the call site
-    // checks for it before calling.
-    strokePlaySound?: (eventsJson: string) => void;
+    // (ADR 0020, as amended - the tempo is the shell's own
+    // state, handed over with each playing). Optional because
+    // the shell's call site runs on pages the glue may not
+    // have reached; the call site checks for it before calling.
+    strokePlaySound?: (eventsJson: string, tempoBeatsPerMinute: number) => void;
     // Installed by the Haskell shell when it starts; the glue
     // calls it with the contents of a project file the learner
     // picked, read as text (ADR 0021). The core parses the

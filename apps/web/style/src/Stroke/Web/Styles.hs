@@ -93,8 +93,11 @@ import Stroke.Web.Classes
   , pictureClass
   , playSoundClass
   , rightColumnClass
+  , soundControlsClass
   , stageClass
   , strokeAppId
+  , tempoButtonClass
+  , tempoClass
   , toolbarClass
   , wordmarkClass
   )
@@ -361,9 +364,8 @@ shellStylesheet = do
   -- a sound value, dressed as the shell's one other button -
   -- the Blocks button's teal pill - so the two controls a
   -- learner can press read as the same kind of thing. It sits
-  -- in the stage's column between Memo's portrait and the
-  -- console, which the console's automatic top margin leaves
-  -- at the stage's foot.
+  -- in the sound controls row (below), in the stage's column
+  -- between Memo's portrait and the console.
   byOwnClass playSoundClass ? do
     Geometry.padding (Size.rem 0.45) (Size.rem 1.1) (Size.rem 0.45) (Size.rem 1.1)
     border nil Clay.none white
@@ -378,7 +380,47 @@ shellStylesheet = do
     fontSize (Size.rem 1)
     fontWeight Font.bold
     Display.cursor Display.pointer
+
+  -- The sound controls row (ADR 0020, as amended): Play and
+  -- the tempo control in one row at the stage's foot, which
+  -- the console's automatic top margin leaves there, as it
+  -- left Play alone before the tempo joined it. The row
+  -- carries the top margin the button carried alone.
+  byOwnClass soundControlsClass ? do
+    display Display.flex
+    flexDirection Flex.row
+    Flex.alignItems Clay.center
     Geometry.marginTop (Size.rem 0.5)
+
+  -- The tempo control (ADR 0020, as amended): its statement
+  -- - the tempo in beats per minute, in words - between its
+  -- two step buttons, standing beside Play in the sound
+  -- controls row. The statement is the stage's own text, in
+  -- the deep teal the character strip writes in; the group
+  -- spaces itself from Play with its left margin.
+  byOwnClass tempoClass ? do
+    display Display.flex
+    flexDirection Flex.row
+    Flex.alignItems Clay.center
+    Geometry.marginLeft (Size.rem 0.75)
+    color deepTeal
+    fontSize (Size.rem 0.95)
+
+  -- The tempo step buttons: Play's teal pill, a step smaller
+  -- - a step is a nudge, not the main act - with the side
+  -- margins that space the pair from the statement between
+  -- them.
+  byOwnClass tempoButtonClass ? do
+    Geometry.padding (Size.rem 0.3) (Size.rem 0.7) (Size.rem 0.3) (Size.rem 0.7)
+    border nil Clay.none white
+    Clay.borderRadius (px 999) (px 999) (px 999) (px 999)
+    backgroundColor memoTeal
+    color white
+    "font-family" Stylesheet.-: "inherit"
+    fontSize (Size.rem 1)
+    fontWeight Font.bold
+    Display.cursor Display.pointer
+    margin nil (Size.rem 0.35) nil (Size.rem 0.35)
 
   -- The activity controls (ADR 0026): the row of Run, Stop,
   -- and Reset buttons the stage pane carries in activity
@@ -482,9 +524,9 @@ narrowStyles =
       Geometry.marginTop nil
       Flex.flex 1 1 (pct 0)
 
-    -- In the strip the Play control keeps its own width in
-    -- the row, like Memo's portrait beside it.
-    byOwnClass playSoundClass ? do
+    -- In the strip the sound controls row keeps its own
+    -- width in the stage's row, as Play did alone.
+    byOwnClass soundControlsClass ? do
       Geometry.marginTop nil
       Flex.flex 0 0 auto
 
