@@ -28,6 +28,7 @@ module Stroke.Ast
 import Data.Text (Text)
 import Stroke.Name (Name)
 import Stroke.Picture (Color)
+import Stroke.Sound (Waveform)
 
 -- | Binary arithmetic operators. Division is by zero-checked at
 -- evaluation time; see 'Stroke.Eval.EvalError'.
@@ -239,4 +240,13 @@ data Expr
   | -- | @TransposeExpr sound semitones@: every pitch of the
     -- sound shifted by the given number of semitones.
     TransposeExpr Expr Expr
+  | -- | @WaveExpr waveform sound@: the sound given a
+    -- waveform - every note in it sounding in that timbre.
+    -- The waveform is carried by the node itself, not by an
+    -- expression: the set of waveforms is a fixed part of
+    -- the language, like the named colors (see
+    -- 'NamedColorExpr'), so there is nothing to compute -
+    -- the block's dropdown chooses it, and the parser reads
+    -- the choice into the node.
+    WaveExpr Waveform Expr
   deriving (Eq, Show)
