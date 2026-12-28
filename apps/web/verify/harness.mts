@@ -952,6 +952,104 @@ export function orChainBlock(
   return block;
 }
 
+// A number pattern block: the number typed into its field,
+// as in the JSON the core parser reads.
+export function numberPatternBlock(
+  workspace: WorkspaceSvg,
+  value: number,
+): BlockSvg {
+  const block = freshBlock(workspace, 'stroke_pattern_number');
+  block.setFieldValue(String(value), 'NUM');
+  return block;
+}
+
+// A text pattern block: the text typed into its field.
+export function textPatternBlock(
+  workspace: WorkspaceSvg,
+  text: string,
+): BlockSvg {
+  const block = freshBlock(workspace, 'stroke_pattern_text');
+  block.setFieldValue(text, 'TEXT');
+  return block;
+}
+
+// A boolean pattern block set through its dropdown field,
+// whose value is the serialized choice ('TRUE' or 'FALSE').
+export function boolPatternBlock(
+  workspace: WorkspaceSvg,
+  value: string,
+): BlockSvg {
+  const block = freshBlock(workspace, 'stroke_pattern_bool');
+  block.setFieldValue(value, 'BOOL');
+  return block;
+}
+
+// A name pattern block: the name typed into its text field,
+// the same field a let's name is typed into.
+export function namePatternBlock(
+  workspace: WorkspaceSvg,
+  name: string,
+): BlockSvg {
+  const block = freshBlock(workspace, 'stroke_pattern_name');
+  block.setFieldValue(name, 'NAME');
+  return block;
+}
+
+// The anything pattern block: no field, no input.
+export function anyPatternBlock(workspace: WorkspaceSvg): BlockSvg {
+  return freshBlock(workspace, 'stroke_pattern_any');
+}
+
+// The empty-list pattern block: no field, no input.
+export function emptyPatternBlock(workspace: WorkspaceSvg): BlockSvg {
+  return freshBlock(workspace, 'stroke_pattern_empty');
+}
+
+// A cons pattern block: the head pattern in its HEAD input
+// and the tail pattern in its TAIL input.
+export function consPatternBlock(
+  workspace: WorkspaceSvg,
+  head: BlockSvg,
+  tail: BlockSvg,
+): BlockSvg {
+  const block = freshBlock(workspace, 'stroke_pattern_cons');
+  connect(block, 'HEAD', head);
+  connect(block, 'TAIL', tail);
+  return block;
+}
+
+// One case of a match, as the matchBlock builder below takes
+// it: the pattern block for the case's PATTERN input and the
+// body block for its BODY input.
+export interface MatchCase {
+  readonly pattern: BlockSvg;
+  readonly body: BlockSvg;
+}
+
+// The match block (choice.ts, ADR 0025) holding the given
+// value and cases. A fresh match arrives with two cases -
+// the smallest match that shows what cases are for - so the
+// two-case program needs no state call; any other count is
+// applied through the block's own saved-state entry point,
+// the same call deserialization makes (the chain blocks'
+// precedent, in andChainBlock above).
+export function matchBlock(
+  workspace: WorkspaceSvg,
+  scrutinee: BlockSvg,
+  cases: readonly MatchCase[],
+): BlockSvg {
+  const block = freshBlock(workspace, 'stroke_match');
+  if (cases.length !== 2) {
+    block.loadExtraState?.({caseCount: cases.length});
+  }
+  connect(block, 'VALUE', scrutinee);
+  cases.forEach((matchCase, index) => {
+    connect(block, `PATTERN${index}`, matchCase.pattern);
+    connect(block, `BODY${index}`, matchCase.body);
+  });
+  return block;
+}
+
 // An if block whose condition is a logic block.
 export function ifLogicBlock(
   workspace: WorkspaceSvg,
