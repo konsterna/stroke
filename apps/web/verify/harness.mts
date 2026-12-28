@@ -31,7 +31,7 @@ import {JSDOM, VirtualConsole} from 'jsdom';
 import {readFileSync, writeFileSync} from 'node:fs';
 import {dirname, join} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
-import type {BlockSvg, WorkspaceSvg} from 'blockly';
+import type {BlockSvg, Connection, WorkspaceSvg} from 'blockly';
 
 // A controllable stand-in for window.matchMedia, installed in
 // beforeParse below. jsdom's own matchMedia always answers "does
@@ -1018,35 +1018,60 @@ export function consPatternBlock(
   return block;
 }
 
-// One case of a match, as the matchBlock builder below takes
-// it: the pattern block for the case's PATTERN input and the
-// body block for its BODY input.
-export interface MatchCase {
-  readonly pattern: BlockSvg;
-  readonly body: BlockSvg;
+// One case of a match: a case block of its own (choice.ts,
+// ADR 0025), holding the given pattern in its PATTERN input
+// and the given body block in its BODY input. Cases stack in
+// a match's CASES input - the stackCases helper below does
+// the stacking, as a learner's dragging would.
+export function matchCaseBlock(
+  workspace: WorkspaceSvg,
+  patternBlock: BlockSvg,
+  body: BlockSvg,
+): BlockSvg {
+  const block = freshBlock(workspace, 'stroke_match_case');
+  connect(block, 'PATTERN', patternBlock);
+  connect(block, 'BODY', body);
+  return block;
+}
+
+// Stack case blocks in a match's CASES input, in the order
+// given: the first case on the input's own connection, each
+// following case on the next connection of the one above it
+// - the connections dragging a case into the mouth makes.
+export function stackCases(
+  match: BlockSvg,
+  cases: readonly BlockSvg[],
+): void {
+  const input = match.getInput('CASES');
+  if (input === null || input.connection === null) {
+    throw new Error(`Block ${match.type} has no CASES input.`);
+  }
+  let connection: Connection = input.connection;
+  for (const caseBlock of cases) {
+    const previous = caseBlock.previousConnection;
+    if (previous === null) {
+      throw new Error(`Block ${caseBlock.type} has no previous connection.`);
+    }
+    connection.connect(previous);
+    const next = caseBlock.nextConnection;
+    if (next === null) {
+      throw new Error(`Block ${caseBlock.type} has no next connection.`);
+    }
+    connection = next;
+  }
 }
 
 // The match block (choice.ts, ADR 0025) holding the given
-// value and cases. A fresh match arrives with two cases -
-// the smallest match that shows what cases are for - so the
-// two-case program needs no state call; any other count is
-// applied through the block's own saved-state entry point,
-// the same call deserialization makes (the chain blocks'
-// precedent, in andChainBlock above).
+// value and cases: the value in its VALUE input, the case
+// blocks stacked in its CASES input, in the order given.
 export function matchBlock(
   workspace: WorkspaceSvg,
   scrutinee: BlockSvg,
-  cases: readonly MatchCase[],
+  cases: readonly BlockSvg[],
 ): BlockSvg {
   const block = freshBlock(workspace, 'stroke_match');
-  if (cases.length !== 2) {
-    block.loadExtraState?.({caseCount: cases.length});
-  }
   connect(block, 'VALUE', scrutinee);
-  cases.forEach((matchCase, index) => {
-    connect(block, `PATTERN${index}`, matchCase.pattern);
-    connect(block, `BODY${index}`, matchCase.body);
-  });
+  stackCases(block, cases);
   return block;
 }
 

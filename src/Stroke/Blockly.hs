@@ -27,10 +27,11 @@
 -- overlays, the sequence and together chains into Sound's two
 -- compositions, the and and or chains into the logic forms -
 -- so a chain adds no AST of its own,
--- the match block (ADR 0025) - a value and its cases, each
--- case pairing a body with a pattern, the patterns read by
--- their own reader ('parsePattern') in pattern position only,
--- since a pattern is not an expression -
+-- the match block (ADR 0025) - a value and a stack of case
+-- blocks in its cases input, each case pairing a body with a
+-- pattern, the patterns read by their own reader
+-- ('parsePattern') in pattern position only, since a pattern
+-- is not an expression -
 -- matching what the evaluator supports -
 -- and names any other block type in an 'UnsupportedBlock' error
 -- rather than ignoring it. A
@@ -95,10 +96,15 @@ data BlocklyError
     NotAPatternBlock Text
   | -- | One pattern bound the same name twice, so a body could
     -- not know which part of the value the name meant: the
-    -- match block's type and the repeated name. (The same name
+    -- case block's type and the repeated name. (The same name
     -- in two different cases is fine: each case's bindings live
     -- in its own body.)
     DuplicatePatternBinding Text Name
+  | -- | A block that is not a match case stood in a match's
+    -- case stack. The editor's case connections keep other
+    -- blocks out of the stack, so this is a hand-written
+    -- workspace's refusal: carries the block's type.
+    NotAMatchCaseBlock Text
   deriving (Eq, Show)
 
 -- | Parse a workspace from raw JSON bytes, as exported by
@@ -274,35 +280,72 @@ parsePattern value = case value of
   _ -> Left (MalformedWorkspace "a block is not a JSON object")
 
 -- | A match block (ADR 0025): the value in its @VALUE@ input,
--- and its cases - the @PATTERN0@ and @BODY0@, @PATTERN1@ and
--- @BODY1@, ... input pairs, read in case order. As with the
--- chains, the block's saved state records the case count and
--- the parser does not read it: the cases are the inputs. A
--- match holds at least one case - a match with no case could
--- fit nothing and answer nothing - so a match whose inputs
--- hold no pattern at all is refused as missing its first
--- pattern, unlike the list, whose empty case is a value.
+-- and its cases - a stack of case blocks in its @CASES@
+-- input, read in stack order by walking the stack's @next@
+-- chain ('matchCaseStack'). A match holds at least one case
+-- - a match with no case could fit nothing and answer
+-- nothing - so a match whose stack is empty, which is a
+-- match with no @CASES@ input at all in the serialization,
+-- is refused as missing its cases, unlike the list, whose
+-- empty case is a value.
 matchExpression :: Text -> KeyMap.KeyMap Value -> Either BlocklyError Expr
 matchExpression blockType block = do
   scrutinee <- inputExpr blockType block "VALUE"
-  indices <- indexedIndices block "PATTERN"
-  case indices of
-    [] -> Left (MissingInput blockType (indexedInputName "PATTERN" 0))
-    _ -> MatchExpr scrutinee <$> traverse (matchCase blockType block) indices
+  firstCase <- inputBlock blockType block "CASES"
+  cases <- matchCaseStack firstCase
+  Right (MatchExpr scrutinee cases)
 
--- | One case of a match, at its index: the pattern in its
--- @PATTERN@ input and the body in its @BODY@ input. The
--- pattern is checked before the case is accepted: a pattern
--- that binds one name twice could not say which part of the
--- value the name meant in the body, so it is refused by name.
-matchCase :: Text -> KeyMap.KeyMap Value -> Int -> Either BlocklyError (Pattern, Expr)
-matchCase blockType block index = do
-  pat <- inputPattern blockType block (indexedInputName "PATTERN" index)
+-- | The cases of a match, in stack order: the block a match's
+-- @CASES@ input holds, and each block the one above it names
+-- as its @next@, read the same way until a block names none.
+-- Every block in the stack must be a case block: the stack is
+-- the cases, so a block of any other kind standing in it is
+-- refused by name ('NotAMatchCaseBlock') - the editor's case
+-- connections keep other blocks out, so the refusal is a
+-- hand-written workspace's.
+matchCaseStack :: Value -> Either BlocklyError [(Pattern, Expr)]
+matchCaseStack value = case value of
+  Object block -> do
+    blockType <- blockTypeOf block
+    case blockType of
+      "stroke_match_case" -> do
+        thisCase <- matchCase blockType block
+        following <- nextBlock block
+        rest <- case following of
+          Nothing -> Right []
+          Just next -> matchCaseStack next
+        Right (thisCase : rest)
+      notACase -> Left (NotAMatchCaseBlock notACase)
+  _ -> Left (MalformedWorkspace "a block is not a JSON object")
+
+-- | One case of a match: the pattern in its @PATTERN@ input
+-- and the body in its @BODY@ input. The pattern is checked
+-- before the case is accepted: a pattern that binds one name
+-- twice could not say which part of the value the name meant
+-- in the body, so it is refused by name.
+matchCase :: Text -> KeyMap.KeyMap Value -> Either BlocklyError (Pattern, Expr)
+matchCase blockType block = do
+  pat <- inputPattern blockType block "PATTERN"
   case repeatedBinder pat of
     Just name -> Left (DuplicatePatternBinding blockType name)
     Nothing -> Right ()
-  body <- inputExpr blockType block (indexedInputName "BODY" index)
+  body <- inputExpr blockType block "BODY"
   Right (pat, body)
+
+-- | The block a stacked block names as its @next@, if it
+-- names one: the connection object under the block's @next@
+-- key, holding a block or a shadow, as an input's connection
+-- does ('inputBlock' reads those). A @next@ holding neither
+-- names no block, as an absent @next@ does not.
+nextBlock :: KeyMap.KeyMap Value -> Either BlocklyError (Maybe Value)
+nextBlock block = case KeyMap.lookup "next" block of
+  Nothing -> Right Nothing
+  Just (Object connection) -> case KeyMap.lookup "block" connection of
+    Just child -> Right (Just child)
+    Nothing -> case KeyMap.lookup "shadow" connection of
+      Just child -> Right (Just child)
+      Nothing -> Right Nothing
+  Just _ -> Left (MalformedWorkspace "a block's \"next\" is not an object")
 
 -- | The first name a pattern binds twice, if it binds one:
 -- the names a pattern binds are 'patternBinders', and a
@@ -468,8 +511,7 @@ indexedInputExprs blockType block prefix = do
 
 -- | The indices of a block's indexed inputs with the given
 -- prefix, in order: which @ROW@ numbers a chain carries,
--- which @ITEM@ numbers a list carries, which @PATTERN@
--- numbers a match carries. A block with no inputs object has
+-- which @ITEM@ numbers a list carries. A block with no inputs object has
 -- no indexed inputs; an inputs entry that is not an object is
 -- malformed, as everywhere else in this module.
 indexedIndices :: KeyMap.KeyMap Value -> Text -> Either BlocklyError [Int]
