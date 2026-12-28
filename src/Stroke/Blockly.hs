@@ -31,7 +31,14 @@
 -- blocks in its cases input, each case pairing a body with a
 -- pattern, the patterns read by their own reader
 -- ('parsePattern') in pattern position only, since a pattern
--- is not an expression -
+-- is not an expression - the event patterns among them
+-- (ADR 0026), the constructors of the built-in event type,
+-- read in pattern position like the list's two shapes -
+-- and the activity frame (ADR 0026), the one block that is
+-- not an expression at all: the program reader
+-- ('parseProgram') reads a workspace holding a frame as a
+-- whole 'Stroke.Program.Program', and the expression reader
+-- refuses the frame by name wherever it stands -
 -- matching what the evaluator supports -
 -- and names any other block type in an 'UnsupportedBlock' error
 -- rather than ignoring it. A
@@ -40,8 +47,11 @@
 -- function whose input has no name could never use it.
 module Stroke.Blockly
   ( BlocklyError (..)
+  , WorkspaceProgram (..)
   , parseWorkspace
   , parseWorkspaceJson
+  , parseProgram
+  , parseProgramJson
   ) where
 
 import Data.Aeson (Value (..), eitherDecodeStrict)
@@ -58,6 +68,7 @@ import qualified Data.Vector as Vector
 import Stroke.Ast (ArithOp (..), CompareOp (..), Expr (..), LogicOp (..), Pattern (..))
 import Stroke.Name (Name (..))
 import Stroke.Picture (Color (..))
+import Stroke.Program (Program (..))
 
 -- | Everything that can go wrong while reading a workspace, as
 -- data: one constructor per refusal, each carrying exactly what a
@@ -105,6 +116,23 @@ data BlocklyError
     -- blocks out of the stack, so this is a hand-written
     -- workspace's refusal: carries the block's type.
     NotAMatchCaseBlock Text
+  | -- | More than one activity frame (ADR 0026) stood in a
+    -- workspace. A program has one skeleton - one init, one
+    -- update, one view - so a second frame is a refusal, and
+    -- the count is how many frames the workspace holds.
+    MultipleActivityFrames Int
+  | -- | An activity frame stood beside other top-level
+    -- blocks. The frame is the whole program; a loose block
+    -- beside it would be a second program the skeleton has
+    -- no place for, so the pairing is refused. The count is
+    -- how many top-level blocks the workspace holds.
+    ActivityFrameBesideOtherBlocks Int
+  | -- | An activity frame stood where an expression
+    -- belongs: nested inside another block, or read by the
+    -- expression reader at all. The frame is a program, not
+    -- an expression - it has no value - so wherever a value
+    -- is expected, the frame is refused by name.
+    NestedActivityFrame Text
   deriving (Eq, Show)
 
 -- | Parse a workspace from raw JSON bytes, as exported by
@@ -122,16 +150,103 @@ parseWorkspaceJson bytes = case eitherDecodeStrict bytes of
 -- workspace serializes as the empty object @{}@ - an absent
 -- @blocks@ entry means an empty workspace, not a malformed one.
 parseWorkspace :: Value -> Either BlocklyError Expr
-parseWorkspace value = case value of
+parseWorkspace value = do
+  blocks <- topLevelBlocks value
+  case blocks of
+    [] -> Left EmptyWorkspace
+    [single] -> parseBlock single
+    several -> Left (MultipleTopLevelBlocks (length several))
+
+-- | What a workspace holds, read as a whole program (ADR 0026):
+-- the one frame, or the one expression. A workspace is one of
+-- the two - the skeleton is a program shape the expression
+-- layer has no type for, so the reader that knows about it
+-- answers with this sum, and a caller that only evaluates
+-- expressions keeps using 'parseWorkspace' and meets the frame
+-- as that reader's refusal ('NestedActivityFrame').
+data WorkspaceProgram
+  = -- | A single expression: the live workspace of the pure
+    -- layer, evaluated as it is edited.
+    ExpressionProgram Expr
+  | -- | An activity: the frame's three expressions, as a
+    -- 'Stroke.Program.Program' the runner steps.
+    ActivityProgram Program
+  deriving (Eq, Show)
+
+-- | Parse a whole program from raw JSON bytes, as exported by
+-- Blockly's serialization: 'parseWorkspaceJson' with the
+-- frame read as what it is.
+parseProgramJson :: ByteString -> Either BlocklyError WorkspaceProgram
+parseProgramJson bytes = case eitherDecodeStrict bytes of
+  Left message -> Left (MalformedJson (Text.pack message))
+  Right value -> parseProgram value
+
+-- | Parse a whole program from a decoded JSON value: the
+-- workspace holds exactly one top-level block, which is
+-- either the activity frame - read as a 'Program' - or an
+-- expression block, read as before. More than one top-level
+-- block is refused with the frame in mind: two frames are
+-- 'MultipleActivityFrames', a frame beside anything else is
+-- 'ActivityFrameBesideOtherBlocks', and several blocks with
+-- no frame among them are the expression reader's refusal,
+-- unchanged.
+parseProgram :: Value -> Either BlocklyError WorkspaceProgram
+parseProgram value = do
+  blocks <- topLevelBlocks value
+  case blocks of
+    [] -> Left EmptyWorkspace
+    [single] -> case single of
+      Object block -> do
+        blockType <- blockTypeOf block
+        if blockType == "stroke_activity"
+          then ActivityProgram <$> activityProgram blockType block
+          else ExpressionProgram <$> parseBlock single
+      _ -> ExpressionProgram <$> parseBlock single
+    several -> do
+      frameCount <- countFrames several
+      case frameCount of
+        0 -> Left (MultipleTopLevelBlocks (length several))
+        1 -> Left (ActivityFrameBesideOtherBlocks (length several))
+        _ -> Left (MultipleActivityFrames frameCount)
+
+-- | How many of a workspace's top-level blocks are activity
+-- frames: each block's type, counted. A block whose type
+-- cannot be read cannot be a frame the reader knows, so it
+-- counts as none - the several-blocks refusal it lands in
+-- names the pairing, not the block.
+countFrames :: [Value] -> Either BlocklyError Int
+countFrames blocks = case blocks of
+  [] -> Right 0
+  (Object block : rest) -> do
+    blockType <- blockTypeOf block
+    restCount <- countFrames rest
+    Right (if blockType == "stroke_activity" then restCount + 1 else restCount)
+  (_ : rest) -> countFrames rest
+
+-- | An activity frame (ADR 0026): the skeleton's three
+-- expressions in its @INIT@, @UPDATE@, and @VIEW@ inputs,
+-- read as any block's inputs are - an empty slot is the
+-- frame missing that input, named like any block's.
+activityProgram :: Text -> KeyMap.KeyMap Value -> Either BlocklyError Program
+activityProgram blockType block =
+  Program
+    <$> inputExpr blockType block "INIT"
+    <*> inputExpr blockType block "UPDATE"
+    <*> inputExpr blockType block "VIEW"
+
+-- | The top-level blocks of a workspace, as a list: the one
+-- navigation both program readers share. The shape expected
+-- is Blockly's own - see 'parseWorkspace' - and an absent
+-- @blocks@ entry is an empty workspace's serialization, so
+-- it reads as no blocks, not a malformed one.
+topLevelBlocks :: Value -> Either BlocklyError [Value]
+topLevelBlocks value = case value of
   Object root -> case KeyMap.lookup "blocks" root of
-    Nothing -> Left EmptyWorkspace
+    Nothing -> Right []
     Just (Object blocksObject) -> do
       blocksValue <- requireKey "the block array of a workspace" blocksObject "blocks"
       case blocksValue of
-        Array blocks -> case Vector.toList blocks of
-          [] -> Left EmptyWorkspace
-          [single] -> parseBlock single
-          several -> Left (MultipleTopLevelBlocks (length several))
+        Array blocks -> Right (Vector.toList blocks)
         _ -> Left (MalformedWorkspace "the \"blocks\" entry of a workspace is not an array")
     Just _ -> Left (MalformedWorkspace "the \"blocks\" entry of a workspace is not an object")
   _ -> Left (MalformedWorkspace "a workspace is not a JSON object")
@@ -159,6 +274,12 @@ parseBlock value = case value of
           <*> inputExpr blockType block "THEN"
           <*> inputExpr blockType block "ELSE"
       "stroke_match" -> matchExpression blockType block
+      -- The activity frame is not an expression (ADR 0026):
+      -- it is read by 'parseProgram' at the top level, and
+      -- refused by name wherever an expression is expected -
+      -- here, which covers a frame nested in any input and a
+      -- frame read by the expression reader itself.
+      "stroke_activity" -> Left (NestedActivityFrame blockType)
       "stroke_let" ->
         Let
           <$> nameField blockType block "NAME"
@@ -276,6 +397,12 @@ parsePattern value = case value of
         ConsPattern
           <$> inputPattern blockType block "HEAD"
           <*> inputPattern blockType block "TAIL"
+      "stroke_pattern_tick" ->
+        TickPattern <$> inputPattern blockType block "SECONDS"
+      "stroke_pattern_click" ->
+        ClickPattern
+          <$> inputPattern blockType block "X"
+          <*> inputPattern blockType block "Y"
       notAPattern -> Left (NotAPatternBlock notAPattern)
   _ -> Left (MalformedWorkspace "a block is not a JSON object")
 
@@ -355,13 +482,18 @@ repeatedBinder pat = firstRepeat (patternBinders pat)
 
 -- | The names a pattern binds, in the order they stand in
 -- the pattern: a name pattern binds its name, a cons pattern
--- binds whatever its head and tail patterns bind, and the
--- literal, wildcard, and empty-list patterns bind nothing.
+-- binds whatever its head and tail patterns bind, an event
+-- pattern binds whatever the patterns it carries bind, and
+-- the literal, wildcard, and empty-list patterns bind
+-- nothing.
 patternBinders :: Pattern -> [Name]
 patternBinders pat = case pat of
   NamePattern name -> [name]
   ConsPattern headPattern tailPattern ->
     patternBinders headPattern ++ patternBinders tailPattern
+  TickPattern secondsPattern -> patternBinders secondsPattern
+  ClickPattern xPattern yPattern ->
+    patternBinders xPattern ++ patternBinders yPattern
   NumberPattern _ -> []
   TextPattern _ -> []
   BoolPattern _ -> []

@@ -16,10 +16,12 @@ module Stroke.Eval
   , eval
   , evalIn
   , matchPattern
+  , applyValue
   ) where
 
 import Data.Text (Text)
 import Stroke.Ast (ArithOp (..), CompareOp (..), Expr (..), LogicOp (..), Pattern (..))
+import Stroke.Event (Event (..))
 import Stroke.Name (Name)
 import Stroke.Picture (Color (..), Picture (..))
 import Stroke.Sound (Sound (..))
@@ -248,10 +250,23 @@ matchPattern pat value = case (pat, value) of
     headBindings <- matchPattern headPattern first
     tailBindings <- matchPattern tailPattern (VList rest)
     Just (headBindings ++ tailBindings)
+  -- The event patterns (ADR 0026) fit an event by fitting the
+  -- patterns they carry to the numbers the event carries: a
+  -- tick's pattern meets the tick's seconds as a number, and
+  -- a click's two patterns meet its two coordinates. Fitting
+  -- a constructor is fitting its parts - the same move the
+  -- cons pattern makes over a list's parts.
+  (TickPattern secondsPattern, VEvent (Tick seconds)) ->
+    matchPattern secondsPattern (VNumber seconds)
+  (ClickPattern xPattern yPattern, VEvent (Click x y)) -> do
+    xBindings <- matchPattern xPattern (VNumber x)
+    yBindings <- matchPattern yPattern (VNumber y)
+    Just (xBindings ++ yBindings)
   -- Every other pairing is a pattern meeting a value it does
   -- not describe: a literal of the wrong kind, the empty-list
   -- pattern meeting a list with items, a cons pattern meeting
-  -- anything but a non-empty list. None of them fits.
+  -- anything but a non-empty list, an event pattern meeting
+  -- the other event or no event at all. None of them fits.
   _ -> Nothing
 
 -- | Evaluate an expression that must produce a boolean.
@@ -315,7 +330,10 @@ evalList env expr = do
 -- The only functions are closures, so application extends the
 -- environment the closure captured when it was defined - not the
 -- environment of the caller. This is lexical scoping, and the test
--- suite pins it down with an example.
+-- suite pins it down with an example. It is exported for the one
+-- caller outside evaluation itself: 'Stroke.Program', which runs
+-- an activity by applying its @update@ and @view@ functions to
+-- values - an event, a model - that were never expressions.
 applyValue :: Value -> Value -> Either EvalError Value
 applyValue function argument = case function of
   VClosure parameter body capturedEnv ->
