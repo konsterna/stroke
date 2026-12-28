@@ -177,7 +177,10 @@ const choiceBlocks: readonly JsonBlockDefinition[] = [
 // so only pattern blocks fit it) and a row led by "then"
 // holding the body, the expression that is the case's answer;
 // and an empty closing row behind them, the bottom arm of
-// the container (ADR 0015). A match never has fewer than one
+// the container (ADR 0015). The "then" row steps in from the
+// "when" row (matchBodyIndent below): a case is one pair -
+// the pattern standing out, its answer tucked under it - not
+// two rows of one flat list. A match never has fewer than one
 // case - a match with no case could fit nothing and answer
 // nothing - so the dialog's answer is clamped at one, and the
 // core refuses a match that still arrives with none (a
@@ -211,6 +214,14 @@ const matchCaseConnections = new WeakMap<
   StrokeBlock,
   MatchCaseConnections
 >();
+
+// The step the "then" row takes in from the "when" row: a
+// label of non-breaking spaces in front of "then", about as
+// wide as the "when" label itself, so the body socket stands
+// under the pattern socket. Ordinary spaces would be
+// collapsed by the browser's text rendering; these cannot
+// be.
+const matchBodyIndent = '\u00A0\u00A0\u00A0\u00A0\u00A0\u00A0';
 
 const strokeMatchBlock = {
   // A match arrives with two cases - the smallest match that
@@ -399,7 +410,9 @@ const strokeMatchBlock = {
         const patternInput = this.appendValueInput(`PATTERN${i}`);
         patternInput.setCheck('Pattern');
         patternInput.appendField('when');
-        this.appendValueInput(`BODY${i}`).appendField('then');
+        this.appendValueInput(`BODY${i}`)
+          .appendField(matchBodyIndent)
+          .appendField('then');
       }
     }
     // Remove case rows past the count.
