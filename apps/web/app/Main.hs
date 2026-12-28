@@ -8,10 +8,13 @@
 -- module does is boundary work - rendering the page, receiving
 -- the workspace JSON that the JavaScript glue hands over, showing
 -- results - and everything it decides is delegated to the core:
--- 'Stroke.Blockly.parseWorkspaceJson' turns the JSON into an
--- expression, 'Stroke.Eval.eval' turns the expression into a
--- value, and this module merely formats the outcome. The shell
--- holds no language logic of its own.
+-- 'Stroke.Blockly.parseProgramJson' turns the JSON into an
+-- expression or an activity, 'Stroke.Eval.eval' turns the
+-- expression into a value, 'Stroke.Program' steps the activity
+-- one event at a time, and this module merely formats the
+-- outcomes - and carries the run's model between steps, the
+-- one piece of state an activity needs, held as a value and
+-- never mutated. The shell holds no language logic of its own.
 --
 -- The architecture is the one Stroke teaches (docs/SPEC.md,
 -- curriculum stage 4), because Miso is built on it: a starting
@@ -53,7 +56,7 @@ import Miso
   , text
   )
 import Miso.DSL (JSVal, fromJSVal, toJSVal)
-import Miso.FFI (syncCallback1)
+import Miso.FFI (syncCallback, syncCallback1)
 import Miso.Property (textProp)
 import qualified Miso.Html as H
 import Miso.Html.Event (onClick)
@@ -61,7 +64,12 @@ import Miso.Html.Property (alt_, class_, id_, src_)
 import Miso.Lens (this, use, (.=))
 import qualified Miso.Svg as S
 import qualified Miso.Svg.Property as SP
-import Stroke.Blockly (BlocklyError (..), parseWorkspaceJson)
+import Stroke.Blockly
+  ( BlocklyError (..)
+  , WorkspaceProgram (..)
+  , parseProgramJson
+  , parseWorkspaceJson
+  )
 import Stroke.Project
   ( ProjectError (..)
   , ProjectFile (..)
@@ -69,7 +77,9 @@ import Stroke.Project
   , renderProjectFile
   )
 import Stroke.Web.Classes
-  ( blocklyWorkspaceId
+  ( activityControlClass
+  , activityControlsClass
+  , blocklyWorkspaceId
   , buildStampClass
   , charactersClass
   , consoleClass
@@ -90,8 +100,11 @@ import Stroke.Web.Classes
   , toolbarClass
   , wordmarkClass
   )
+import Stroke.Ast (Expr)
 import Stroke.Eval (EvalError (..), eval)
+import Stroke.Event (Event (..), tickAtStep)
 import Stroke.Name (Name (..))
+import Stroke.Program (Program, startProgram, stepProgram)
 import Stroke.Picture
   ( Color (..)
   , Picture (..)
@@ -114,14 +127,41 @@ import Stroke.Value (Value (..))
 -- console, is looking at a picture on the stage (the console
 -- names it, like any value), is looking at a sound (the
 -- console names it, and the stage offers its Play control),
--- or is looking at the reason the program was refused. Five
--- different situations, five constructors - never a flag.
+-- is looking at a running activity (the stage draws its
+-- view, and the console names its model - the one display
+-- that pairs a picture with another value's name, because an
+-- activity's picture is its model's portrait, not the model
+-- itself), or is looking at the reason the program was
+-- refused. Six different situations, six constructors -
+-- never a flag.
 data Display
   = WaitingForProgram
   | ShowingValue Text
   | ShowingPicture Picture
   | ShowingSound Sound
+  | ShowingActivity Picture Text
   | ShowingError Text
+  deriving (Eq, Show)
+
+-- | The shell's half of an activity (ADR 0026): whether the
+-- workspace holds a frame at all, and if it does, whether a
+-- run is live, and what the run has reached. The program
+-- itself is the core's 'Program'; the running state is the
+-- current model - a value, carried from step to step the way
+-- the core's runner carries it - and the count of ticks the
+-- run has delivered, from which the next tick's event is
+-- made. Three situations, three constructors.
+data ActivityState
+  = -- | The workspace holds no frame: the shell is in its
+    -- expression mode, evaluating live.
+    NoActivity
+  | -- | The workspace holds a frame, and no run is live:
+    -- the stage shows the starting state, and Run stands
+    -- ready.
+    ActivityIdle Program
+  | -- | A run is live: its program, its current model, and
+    -- the ticks it has delivered so far.
+    ActivityRunning Program Value Int
   deriving (Eq, Show)
 
 -- | Whether the toolbar's File menu stands open. A menu is
@@ -133,8 +173,9 @@ data FileMenuState
   deriving (Eq, Show)
 
 -- | The shell's model: what the console shows, whether the
--- File menu stands open, and the workspace itself, as the JSON
--- text the editor last reported. The program lives in the
+-- File menu stands open, the workspace itself, as the JSON
+-- text the editor last reported, and the activity the
+-- workspace holds, if it holds one. The program lives in the
 -- workspace (a view, ADR 0004), but the shell keeps the latest
 -- report because the File menu's work is done on it: a download
 -- wraps it as a project file, and New asks whether it holds
@@ -143,6 +184,7 @@ data Model = Model
   { display :: Display
   , fileMenu :: FileMenuState
   , currentWorkspace :: Text
+  , activity :: ActivityState
   }
   deriving (Eq, Show)
 
@@ -154,6 +196,10 @@ data Model = Model
 -- computer (whose contents arrive as their own action, through
 -- the glue's file picker), a finished or failed loading of that
 -- file into the editor, and a download of the current project.
+-- An activity (ADR 0026) adds its own happenings: the three
+-- controls pressed, the clock's tick arriving, and the stage
+-- clicked - the shell's own events, named apart from the
+-- program's, which the core's 'Stroke.Event.Event' names.
 data Action
   = WorkspaceChanged Text
   | PlaySound Sound
@@ -164,6 +210,20 @@ data Action
   | ProjectFileRead Text
   | ProjectLoadFinished Bool
   | DownloadProject
+  | -- | Start the workspace's activity (ADR 0026).
+    RunActivity
+  | -- | Halt a run where it stands.
+    StopActivity
+  | -- | Stop, and start again from init.
+    ResetActivity
+  | -- | One tick of the activity clock: the shell's timer
+    -- reports at the fixed step whether or not a run is
+    -- live, and a report with no run behind it is ignored.
+    ActivityTick
+  | -- | A click on the stage, in the stage's own
+    -- coordinates, measured exactly by the shell (see
+    -- 'measuredCoordinate').
+    StageClicked Rational Rational
   deriving (Eq, Show)
 
 -- | The entry point. Starting the app is the one effectful act;
@@ -183,7 +243,12 @@ main = do
 app :: Text -> App Model Action
 app stamp =
   (component initialModel updateModel (viewModel stamp))
-    { subs = [workspaceSubscription, projectFileSubscription]
+    { subs =
+        [ workspaceSubscription
+        , projectFileSubscription
+        , activityTickSubscription
+        , stageClickSubscription
+        ]
     }
 
 -- | The starting model: no program has been reported yet, the
@@ -195,6 +260,7 @@ initialModel =
     { display = WaitingForProgram
     , fileMenu = FileMenuClosed
     , currentWorkspace = emptyWorkspaceJson
+    , activity = NoActivity
     }
 
 -- | The workspace serialization of no blocks at all, in the
@@ -205,7 +271,14 @@ emptyWorkspaceJson = "{\"blocks\":{\"languageVersion\":0,\"blocks\":[]}}"
 
 -- | The update function. A workspace report is run through the
 -- core - parse, then evaluate - and the outcome, value or refusal,
--- becomes what the console shows. A press of Play hands the
+-- becomes what the console shows; the same report settles the
+-- activity state, and never leaves a run live (ADR 0026: editing
+-- stops a run). The activity actions are the run's controls and
+-- its events: Run starts the program the workspace holds, Stop
+-- halts it where it stands, Reset starts it over, and a tick or
+-- a stage click is delivered to a live run through the core's
+-- stepper - each one a model change and nothing else. A press
+-- of Play hands the
 -- sound's performance to the glue's audio layer: the model does
 -- not change, because playing a value is the shell rendering it,
 -- not a state the program has (ADR 0020). The File menu's
@@ -218,10 +291,12 @@ updateModel :: Action -> Effect context props Model Action
 updateModel action = case action of
   WorkspaceChanged workspaceJson -> do
     model <- use this
+    let (shown, activityState) = presentWorkspace workspaceJson
     this
       .= model
-        { display = runWorkspace workspaceJson
+        { display = shown
         , currentWorkspace = workspaceJson
+        , activity = activityState
         }
   PlaySound sound -> io_ (playSound sound)
   ToggleFileMenu -> do
@@ -254,6 +329,43 @@ updateModel action = case action of
     model <- use this
     this .= model {fileMenu = FileMenuClosed}
     io_ (downloadProject (currentWorkspace model))
+  RunActivity -> do
+    model <- use this
+    case activity model of
+      ActivityIdle program -> case startProgram program of
+        Left refusal ->
+          this .= model {display = ShowingError (describeEvalError refusal)}
+        Right (model0, picture) ->
+          this
+            .= model
+              { display = ShowingActivity picture (formatValue model0)
+              , activity = ActivityRunning program model0 0
+              }
+      _ -> pure ()
+  StopActivity -> do
+    model <- use this
+    case activity model of
+      ActivityRunning program _ _ ->
+        this .= model {activity = ActivityIdle program}
+      _ -> pure ()
+  ResetActivity -> do
+    model <- use this
+    case activity model of
+      NoActivity -> pure ()
+      ActivityIdle program -> resetActivity program model
+      ActivityRunning program _ _ -> resetActivity program model
+  ActivityTick -> do
+    model <- use this
+    case activity model of
+      ActivityRunning program current steps ->
+        deliverEvent (tickAtStep (steps + 1)) (steps + 1) program current model
+      _ -> pure ()
+  StageClicked x y -> do
+    model <- use this
+    case activity model of
+      ActivityRunning program current steps ->
+        deliverEvent (Click x y) steps program current model
+      _ -> pure ()
 
 -- | Start a new project: load the empty workspace into the
 -- editor, which reports it back like any other change. A
@@ -334,19 +446,85 @@ workspaceValue workspaceJson =
     Left _ -> Aeson.Object mempty
 
 -- | The whole end-to-end path of the shell, as a pure function:
--- workspace JSON in, console display out. Keeping it pure (and
--- separate from 'updateModel') is what lets the boundary stay
--- thin: the FFI delivers text, this function decides.
-runWorkspace :: Text -> Display
-runWorkspace workspaceJson =
-  case parseWorkspaceJson (encodeUtf8 workspaceJson) of
-    Left parseError -> ShowingError (describeBlocklyError parseError)
-    Right expr -> case eval expr of
-      Left evalError -> ShowingError (describeEvalError evalError)
-      Right value -> case value of
-        VPicture picture -> ShowingPicture picture
-        VSound sound -> ShowingSound sound
-        _ -> ShowingValue (formatValue value)
+-- workspace JSON in, console display and activity state out.
+-- Keeping it pure (and separate from 'updateModel') is what
+-- lets the boundary stay thin: the FFI delivers text, this
+-- function decides. The workspace chooses the shell's mode
+-- (ADR 0026): a frame makes an activity, whose starting state
+-- is computed at once - a fact about the program a learner can
+-- read before anything moves - and anything else is the live
+-- expression evaluation the shell has always done, unchanged.
+-- A workspace change is also where a run ends: a report
+-- always lands here, and the state it computes is never a
+-- running one, because the program being edited is not the
+-- program that started (ADR 0026).
+presentWorkspace :: Text -> (Display, ActivityState)
+presentWorkspace workspaceJson =
+  case parseProgramJson (encodeUtf8 workspaceJson) of
+    Left parseError ->
+      (ShowingError (describeBlocklyError parseError), NoActivity)
+    Right (ExpressionProgram expr) -> (evaluateExpression expr, NoActivity)
+    Right (ActivityProgram program) ->
+      (startingDisplay program, ActivityIdle program)
+
+-- | An expression, evaluated live: the shell's original
+-- behaviour, kept as its own function so the two modes of
+-- 'presentWorkspace' read side by side.
+evaluateExpression :: Stroke.Ast.Expr -> Display
+evaluateExpression expr = case eval expr of
+  Left evalError -> ShowingError (describeEvalError evalError)
+  Right value -> case value of
+    VPicture picture -> ShowingPicture picture
+    VSound sound -> ShowingSound sound
+    _ -> ShowingValue (formatValue value)
+
+-- | An activity's starting display: its first model in the
+-- console and its first picture on the stage, or the refusal
+-- its init or its first view meets - which is also the
+-- refusal Run would meet, shown before the press rather than
+-- after it.
+startingDisplay :: Program -> Display
+startingDisplay program = case startProgram program of
+  Left refusal -> ShowingError (describeEvalError refusal)
+  Right (model0, picture) ->
+    ShowingActivity picture (formatValue model0)
+
+-- | Reset an activity: stop the run, wherever it stands, and
+-- start again from init - the starting state computed afresh
+-- and shown, the run not resumed. The activity is idle
+-- afterwards, as it is before its first Run.
+resetActivity :: Program -> Model -> Effect context props Model Action
+resetActivity program model =
+  this
+    .= model
+      { display = startingDisplay program
+      , activity = ActivityIdle program
+      }
+
+-- | Deliver one event to a live run: the core steps the
+-- program, and the step's answer becomes the display - the
+-- new model in the console, its picture on the stage. A
+-- refusal ends the run where it stands and is shown in the
+-- console: the program has no answer to this event, and
+-- pretending otherwise would run a model the program never
+-- made. The step count the run carries forward is the
+-- caller's: a tick advances it, a click does not.
+deliverEvent ::
+  Event -> Int -> Program -> Value -> Model -> Effect context props Model Action
+deliverEvent event steps program current model =
+  case stepProgram program event current of
+    Left refusal ->
+      this
+        .= model
+          { display = ShowingError (describeEvalError refusal)
+          , activity = ActivityIdle program
+          }
+    Right (next, picture) ->
+      this
+        .= model
+          { display = ShowingActivity picture (formatValue next)
+          , activity = ActivityRunning program next steps
+          }
 
 -- | A value, written the way a learner should read it: exact
 -- numbers stay exact (a third is @1\/3@, not 0.333...), text is
@@ -357,7 +535,9 @@ runWorkspace workspaceJson =
 -- rendering the core keeps for every color. A sound is named
 -- by the one fact a learner can check without hearing it: how
 -- long it lasts, in beats - @<sound: 8 beats>@, with the
--- singular for a sound of exactly one beat.
+-- singular for a sound of exactly one beat. An event is
+-- written in its block's words, by the numbers it carries
+-- ('formatEvent').
 formatValue :: Value -> Text
 formatValue value = case value of
   VNumber number -> formatNumber number
@@ -375,7 +555,20 @@ formatValue value = case value of
       <> " "
       <> beatsWord (soundLength sound)
       <> ">"
+  VEvent event -> formatEvent event
   VClosure {} -> "<function>"
+
+-- | An event, written the way a learner should read it: a
+-- tick by the seconds it carries, a click by its two
+-- coordinates - the block's own words (tick, click) and the
+-- console's exact numbers. A model that keeps an event in it
+-- (an activity remembering the last click, say) reads in the
+-- console like this.
+formatEvent :: Event -> Text
+formatEvent event = case event of
+  Tick seconds -> "tick " <> formatNumber seconds
+  Click x y ->
+    "click " <> formatNumber x <> " " <> formatNumber y
 
 -- | A number, written exactly: whole numbers stay whole, and
 -- anything else is its numerator over its denominator - the
@@ -423,6 +616,18 @@ describeBlocklyError err = case err of
       <> "\" binds the name \""
       <> name
       <> "\" twice in one pattern."
+  MultipleActivityFrames count ->
+    "A program has one activity frame, but the workspace has "
+      <> Text.pack (show count)
+      <> "."
+  ActivityFrameBesideOtherBlocks count ->
+    "The activity frame is the whole program, but the workspace has "
+      <> Text.pack (show count)
+      <> " separate blocks."
+  NestedActivityFrame blockType ->
+    "The block \""
+      <> blockType
+      <> "\" is a whole program, not a value - it cannot stand inside another block."
 
 -- | A project-file refusal, written for a learner
 -- (ADR 0021): what the file turned out to be, in words that
@@ -489,6 +694,7 @@ viewModel stamp model =
                 ( stagePictureViews (display model)
                     ++ [memoSvg]
                     ++ stageSoundViews (display model)
+                    ++ stageActivityViews (activity model)
                     ++ [ H.div_
                            [id_ (ms consoleId), class_ (ms consoleClass)]
                            [text (ms (displayText (display model)))]
@@ -595,6 +801,7 @@ displayText shown = case shown of
   ShowingValue value -> "= " <> value
   ShowingPicture _ -> "= <picture>"
   ShowingSound sound -> "= " <> formatValue (VSound sound)
+  ShowingActivity _ modelText -> "= " <> modelText
   ShowingError message -> message
 
 -- | The stage's drawing, when the program's value is a
@@ -603,6 +810,7 @@ displayText shown = case shown of
 stagePictureViews :: Display -> [View context props Model Action]
 stagePictureViews shown = case shown of
   ShowingPicture picture -> [pictureSvg picture]
+  ShowingActivity picture _ -> [pictureSvg picture]
   _ -> []
 
 -- | The stage's Play control, when the program's value is a
@@ -621,6 +829,43 @@ stageSoundViews shown = case shown of
         [text "▶ Play"]
     ]
   _ -> []
+
+-- | The stage's activity controls (ADR 0026): the row of
+-- buttons an activity workspace carries and an expression
+-- workspace does not. The row offers what the state allows -
+-- Run and Reset while idle, Stop and Reset while running -
+-- so a press always means what it says, and a control that
+-- could do nothing is not drawn. The buttons stand on the
+-- stage pane, where the Play control stands (ADR 0020).
+stageActivityViews ::
+  ActivityState -> [View context props Model Action]
+stageActivityViews state = case state of
+  NoActivity -> []
+  ActivityIdle _ ->
+    [ H.div_
+        [class_ (ms activityControlsClass)]
+        [ activityControlView RunActivity "▶ Run"
+        , activityControlView ResetActivity "↺ Reset"
+        ]
+    ]
+  ActivityRunning _ _ _ ->
+    [ H.div_
+        [class_ (ms activityControlsClass)]
+        [ activityControlView StopActivity "■ Stop"
+        , activityControlView ResetActivity "↺ Reset"
+        ]
+    ]
+
+-- | One activity control: a button of the row, carrying its
+-- action and its label.
+activityControlView ::
+  Action -> Text -> View context props Model Action
+activityControlView action label =
+  H.button_
+    [ class_ (ms activityControlClass)
+    , onClick action
+    ]
+    [text (ms label)]
 
 -- | Play a sound value: flatten it to its performance in the
 -- core, write the performance as JSON, and hand the text to
@@ -1057,3 +1302,68 @@ showAlert :: Text -> IO ()
 showAlert message = do
   argument <- toJSVal message
   alertJson argument
+
+-- | The subscription that receives the activity clock: it
+-- hands the glue a JavaScript callback,
+-- @window.strokeOnActivityTick@, and installs the page's one
+-- activity timer, which calls it at the fixed step whether or
+-- not a run is live (ADR 0026). Miso subscriptions are fixed
+-- at startup, so the timer cannot start with a run and stop
+-- with it; instead every tick arrives as an action, and the
+-- update ignores the ones no run is waiting for. The wiring
+-- is static; the running is the model's.
+activityTickSubscription :: Sub Model Action
+activityTickSubscription sink _getModel = do
+  callback <- syncCallback (sink ActivityTick)
+  installActivityTickCallback callback
+
+-- | Install a JavaScript value as @window.strokeOnActivityTick@
+-- and start the activity timer that calls it. The interval is
+-- the shell's rendering of the core's fixed rate
+-- ('Stroke.Event.stepsPerSecond', thirty steps a second):
+-- the number in the import string and the core's constant are
+-- the one fact in two languages, and the core's is the source
+-- of truth. The guard keeps a second subscription from
+-- starting a second timer.
+foreign import javascript unsafe
+  "((callback) => { window.strokeOnActivityTick = callback; if (!window.strokeActivityTimer) { window.strokeActivityTimer = setInterval(() => { if (window.strokeOnActivityTick) { window.strokeOnActivityTick(); } }, 1000 / 30); } })"
+  installActivityTickCallback :: JSVal -> IO ()
+
+-- | The subscription that receives stage clicks: it hands
+-- the glue a JavaScript callback, @window.strokeOnStageClick@,
+-- which the glue calls with a click's coordinates already
+-- mapped into the picture's coordinate system (the mapping
+-- needs the stage's geometry, which is the glue's side of the
+-- boundary). The two numbers arrive as one array, the shape
+-- this wire's Haskell end decodes; a report that is not two
+-- numbers is not a click and is dropped here, at the
+-- boundary, rather than worded.
+stageClickSubscription :: Sub Model Action
+stageClickSubscription sink _getModel = do
+  callback <- syncCallback1 $ \jsValue -> do
+    decoded <- fromJSVal jsValue
+    case decoded of
+      Just [x, y] ->
+        sink (StageClicked (measuredCoordinate x) (measuredCoordinate y))
+      _ -> pure ()
+  installStageClickCallback callback
+
+-- | Install a JavaScript value as the receiver of stage
+-- clicks: the glue calls @window.strokeOnStageClick(x, y)@
+-- with the two coordinates as separate numbers, and the
+-- wrapper packs them into the array the subscription decodes.
+foreign import javascript unsafe
+  "((callback) => { window.strokeOnStageClick = (x, y) => { callback([x, y]); }; })"
+  installStageClickCallback :: JSVal -> IO ()
+
+-- | A measured stage coordinate, kept exactly: the glue
+-- measures a click in the stage's floating point, and the
+-- shell rounds the measurement to the nearest millionth of a
+-- stage unit - far finer than a pixel (a stage unit is about
+-- two pixels on the rendered stage) - and keeps that fraction
+-- as an exact rational, the way every Stroke number is kept.
+-- A click between pixels is a fraction; it is never a
+-- decimal approximation in the program's own arithmetic.
+measuredCoordinate :: Double -> Rational
+measuredCoordinate measured =
+  fromIntegral (round (measured * 1000000) :: Integer) % 1000000

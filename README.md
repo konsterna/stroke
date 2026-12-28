@@ -55,9 +55,15 @@ What exists today, stated against its evidence:
   machine, and what is still an open item. Nothing is claimed there
   that was not run.
 
-Not built yet: the activity skeleton
-(`init` / `update` / `view`) as blocks, the monad layer,
-tutorials, and any language other than English.
+Not built yet: the monad layer, tutorials, and any language
+other than English.
+
+Built since: the activity skeleton (ADR 0026) - one frame
+block holding an activity's `init`, `update`, and `view`,
+events as data (a fixed thirty-ticks-a-second clock and stage
+clicks) received by pattern matching, and a shell that runs
+the frame's program from its Run control while a workspace
+without a frame keeps evaluating live, exactly as before.
 
 ## The shape of every program
 

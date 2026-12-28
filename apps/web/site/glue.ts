@@ -382,6 +382,48 @@ async function readPickedProjectFile(): Promise<void> {
 window.strokePickProjectFile = pickProjectFile;
 
 // ----------------------------------------------------------------
+// Stage clicks (ADR 0026).
+//
+// A running activity receives the stage's clicks as events,
+// and an event's coordinates are in the picture's own system:
+// the stage renders the view's picture as an SVG with viewBox
+// -100 -75 200 150, y up (the core's canvas, ADR 0017), so a
+// click's place on that SVG maps linearly onto the same box -
+// across from the left edge is x from -100, and down from the
+// top edge is y from 75 downward, because the SVG's own y
+// grows down while the picture's grows up. The mapping is
+// geometry, and it is the glue's: the Haskell shell receives
+// the two numbers through window.strokeOnStageClick and keeps
+// them exactly from there.
+//
+// The listener stands on the document, not on the stage
+// element, because the shell re-renders the stage's contents
+// as a run proceeds; the document is the one node that is
+// always there. A click counts when it lands on the picture
+// the stage is showing - the SVG the shell draws with the
+// picture class (the class constant is the style package's
+// pictureClass, held here as the string, the one duplication
+// this boundary cannot remove). Clicks elsewhere - on Memo's
+// portrait, on the console, on a control - are the page's own
+// business, not the program's.
+
+function reportStageClick(event: MouseEvent): void {
+  const callback = window.strokeOnStageClick;
+  if (callback === undefined) return;
+  const target = event.target;
+  if (!(target instanceof window.Element)) return;
+  const svg = target.closest('svg.picture');
+  if (svg === null) return;
+  const box = svg.getBoundingClientRect();
+  if (box.width === 0 || box.height === 0) return;
+  const x = -100 + ((event.clientX - box.left) / box.width) * 200;
+  const y = 75 - ((event.clientY - box.top) / box.height) * 150;
+  callback(x, y);
+}
+
+document.addEventListener('click', reportStageClick);
+
+// ----------------------------------------------------------------
 // Injection and the wire to Haskell.
 //
 // The shell (Haskell) renders an empty #blockly-workspace element
