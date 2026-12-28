@@ -7,6 +7,7 @@ module Stroke.EvalSpec (spec) where
 import Data.Ratio ((%))
 import Stroke.Ast (ArithOp (..), CompareOp (..), Expr (..), LogicOp (..), Pattern (..))
 import Stroke.Eval (EvalError (..), eval, matchPattern)
+import Stroke.Event (Event (..))
 import Stroke.Name (Name (..))
 import Stroke.TestHelpers
   ( addFn
@@ -380,4 +381,61 @@ spec = do
       matchPattern
         (ConsPattern WildcardPattern WildcardPattern)
         (vnum 1)
+        `shouldBe` Nothing
+
+  describe "event patterns" $ do
+    -- The constructor patterns of the activity skeleton
+    -- (ADR 0026): an event is a value like any other, and a
+    -- tick or click pattern fits it the way a cons pattern
+    -- fits a list - by fitting the patterns it carries to the
+    -- parts the event carries.
+    it "fits a tick pattern to a tick, binding the seconds it carries" $
+      matchPattern
+        (TickPattern (NamePattern (Name "t")))
+        (VEvent (Tick (3 % 2)))
+        `shouldBe` Just [(Name "t", VNumber (3 % 2))]
+    it "fits the pattern inside a tick pattern to the seconds, exactly" $ do
+      matchPattern
+        (TickPattern (NumberPattern 2))
+        (VEvent (Tick 2))
+        `shouldBe` Just []
+      matchPattern
+        (TickPattern (NumberPattern 2))
+        (VEvent (Tick 3))
+        `shouldBe` Nothing
+    it "does not fit a tick pattern to a click" $
+      matchPattern
+        (TickPattern (NamePattern (Name "t")))
+        (VEvent (Click 1 2))
+        `shouldBe` Nothing
+    it "fits a click pattern to a click, binding both coordinates" $
+      matchPattern
+        ( ClickPattern
+            (NamePattern (Name "x"))
+            (NamePattern (Name "y"))
+        )
+        (VEvent (Click 3 4))
+        `shouldBe` Just [(Name "x", vnum 3), (Name "y", vnum 4)]
+    it "fits the patterns inside a click pattern to the coordinates" $ do
+      matchPattern
+        (ClickPattern (NumberPattern 0) WildcardPattern)
+        (VEvent (Click 0 9))
+        `shouldBe` Just []
+      matchPattern
+        (ClickPattern (NumberPattern 0) WildcardPattern)
+        (VEvent (Click 1 9))
+        `shouldBe` Nothing
+    it "does not fit a click pattern to a tick" $
+      matchPattern
+        (ClickPattern WildcardPattern WildcardPattern)
+        (VEvent (Tick 1))
+        `shouldBe` Nothing
+    it "does not fit an event pattern to a value that is not an event" $ do
+      matchPattern
+        (TickPattern (NamePattern (Name "t")))
+        (vnum 1)
+        `shouldBe` Nothing
+      matchPattern
+        (ClickPattern WildcardPattern WildcardPattern)
+        (vlistOf [1, 2])
         `shouldBe` Nothing

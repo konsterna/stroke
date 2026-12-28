@@ -49,6 +49,19 @@ and the evaluator; any other block type is refused by name.
     pattern fits a list's first item, the second fits the
     rest of the list; its two inputs hold patterns of their
     own, so patterns nest (Choice, ADR 0025).
+  - `stroke_pattern_tick` - a tick pattern: fits a tick
+    event, the pattern it holds fitting the seconds the tick
+    carries (Choice, ADR 0026).
+  - `stroke_pattern_click` - a click pattern: fits a click
+    event, its two patterns fitting the click's two
+    coordinates (Choice, ADR 0026).
+  - `stroke_activity` - the activity frame: the program
+    skeleton itself, one top-level block holding the three
+    expressions of an activity in its labelled inputs -
+    Initialize, Update Model, and Draw Updated Model, over
+    the init, update, and view expressions; a workspace
+    holding one is a program the shell runs, not an
+    expression it evaluates (Choice, ADR 0026).
   - `stroke_let` - an immutable binding (Binding).
   - `stroke_var` - a reference to a name bound by a `let`
     (Binding).

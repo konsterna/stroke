@@ -45,6 +45,17 @@ declare global {
     // picked, read as text (ADR 0021). The core parses the
     // text; the glue never interprets the format.
     strokeOnProjectFile?: (fileText: string) => void;
+    // Installed by the Haskell shell when it starts; the glue
+    // calls it at the activity clock's fixed step (ADR 0026),
+    // from the page's one activity timer, whether or not a run
+    // is live - the shell ignores the ticks no run is waiting
+    // for. The timer itself is installed by the shell's FFI
+    // import alongside this callback.
+    strokeOnActivityTick?: () => void;
+    // Installed by the Haskell shell when it starts; the glue
+    // calls it with a stage click's coordinates, already
+    // mapped into the picture's coordinate system (ADR 0026).
+    strokeOnStageClick?: (x: number, y: number) => void;
     // Installed by the glue when it loads; the Haskell shell
     // calls it to open the file picker for the File menu's
     // Load from your computer (ADR 0021).

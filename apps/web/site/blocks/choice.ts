@@ -2,10 +2,12 @@
 // produce the booleans, the logic blocks, which combine them,
 // the not block, which negates one, if, which chooses with
 // them, and the match block, which chooses by a value's shape
-// (ADR 0025), with the pattern blocks its cases are made of.
-// The definitions and the Choice toolbox category; glue.ts
-// assembles the categories in palette order. The types are in
-// defs.ts, loaded before this file.
+// (ADR 0025), with the pattern blocks its cases are made of -
+// the event patterns among them (ADR 0026), and the activity
+// frame itself, the one block that is a whole program rather
+// than an expression. The definitions and the Choice toolbox
+// category; glue.ts assembles the categories in palette
+// order. The types are in defs.ts, loaded before this file.
 
 // The category's colour, named once: the JSON definitions
 // below carry it as their colour, and the chain blocks in
@@ -159,6 +161,39 @@ const choiceBlocks: readonly JsonBlockDefinition[] = [
     colour: 40,
     tooltip: 'A pattern for a list with something in it: the first pattern fits the first item, the second fits the rest of the list, as a list of its own.',
   },
+  // The event patterns (ADR 0026): the constructors of the
+  // built-in Event type, in pattern form. An event is a value
+  // with parts, like a list, so these are sandwiches in the
+  // cons pattern's shape: the positions they carry hold
+  // patterns of their own - in practice name patterns, which
+  // bind the parts for the case's answer. A tick carries the
+  // seconds since the activity started; a click carries its
+  // two stage coordinates, right then up, the comma between
+  // them standing where the cons pattern's colon stands.
+  {
+    type: 'stroke_pattern_tick',
+    message0: 'tick %1',
+    args0: [{type: 'input_value', name: 'SECONDS', check: 'Pattern'}],
+    // The closing row, as on the other containers (ADR 0015).
+    message1: '',
+    args1: [],
+    output: 'Pattern',
+    colour: 40,
+    tooltip: 'A tick pattern: fits a tick of the activity clock, and the pattern inside fits the seconds since the activity started - name them to use the time.',
+  },
+  {
+    type: 'stroke_pattern_click',
+    message0: 'click %1',
+    args0: [{type: 'input_value', name: 'X', check: 'Pattern'}],
+    message1: ', %1',
+    args1: [{type: 'input_value', name: 'Y', check: 'Pattern'}],
+    // The closing row, as on the other containers (ADR 0015).
+    message2: '',
+    args2: [],
+    output: 'Pattern',
+    colour: 40,
+    tooltip: 'A click pattern: fits a click on the stage, the first pattern fitting how far right of the centre it was and the second how far up - name them to use the place.',
+  },
 ];
 
 // The match block and the case block (ADR 0025). A match is
@@ -250,11 +285,68 @@ const strokeMatchCaseBlock = {
 Blockly.Blocks['stroke_match'] = strokeMatchBlock;
 Blockly.Blocks['stroke_match_case'] = strokeMatchCaseBlock;
 
+// The activity frame (ADR 0026): the program skeleton as one
+// block. It is a container of three expressions - the slots
+// stand one over another, as a container's rows do (ADR 0015)
+// - and it is not an expression itself: it has no output
+// connection, and no previous or next connection either, so
+// it can only stand at the top of the workspace, alone, as
+// the whole program. Each slot carries a label: a learner
+// reads what each slot is for off the frame itself. The
+// label stands on a
+// row of its own, with the
+// slot's expression on the row below, stepped in by
+// matchBodyIndent - the match cases' reading, a header over
+// its tucked-in content - because a label riding on the
+// expression's own row floats at the middle of a tall slot,
+// away from the expression's top where the reading starts.
+// (A dummy input before a value input stands on its own row
+// when inputs are not inline, which is what makes the two
+// rows.) The labels are plain verb phrases - Initialize,
+// Update Model, Draw Updated Model - saying what each
+// slot does in a learner's words; the names they stand for
+// (init, update, view) and the slots' types live in the
+// code and docs/SPEC.md, and ADR 0026 states the mapping.
+// The core reads a workspace holding the frame as a
+// program, not an expression (Stroke.Blockly.parseProgram),
+// and refuses a second frame, a frame beside a loose block,
+// and a frame nested in an expression, each by name.
+const strokeActivityBlock = {
+  init: function (this: StrokeBlockSvg): void {
+    this.setColour(choiceColor);
+    this.setInputsInline(false);
+    this.setTooltip(
+      'An activity: the whole program. Put the starting model in ' +
+        'init, the function that answers events in update, and the ' +
+        'function that draws the model in view, then press Run.',
+    );
+    this.appendDummyInput().appendField('activity');
+    this.appendDummyInput().appendField('Initialize');
+    this.appendValueInput('INIT').appendField(matchBodyIndent);
+    this.appendDummyInput().appendField('Update Model');
+    this.appendValueInput('UPDATE').appendField(matchBodyIndent);
+    this.appendDummyInput().appendField('Draw Updated Model');
+    this.appendValueInput('VIEW').appendField(matchBodyIndent);
+  },
+};
+
+Blockly.Blocks['stroke_activity'] = strokeActivityBlock;
+
 const choiceToolbox: ToolboxCategory = {
   kind: 'category',
   name: 'Choice',
   colour: '40',
   contents: [
+    {
+      // The activity frame (ADR 0026), first in the category:
+      // it is the program's entry point, the block a workspace
+      // is built around. It arrives with empty slots, as the
+      // match arrives with an empty mouth: what goes in them
+      // is the program the learner is writing, and the core
+      // names an empty slot until it is filled.
+      kind: 'block',
+      type: 'stroke_activity',
+    },
     {kind: 'block', type: 'stroke_compare', inputs: {A: shadowNumber(1), B: shadowNumber(2)}},
     {kind: 'block', type: 'stroke_logic', inputs: {A: shadowBool(true), B: shadowBool(false)}},
     {
@@ -310,5 +402,10 @@ const choiceToolbox: ToolboxCategory = {
     {kind: 'block', type: 'stroke_pattern_any'},
     {kind: 'block', type: 'stroke_pattern_empty'},
     {kind: 'block', type: 'stroke_pattern_cons'},
+    // The event patterns (ADR 0026), beside the other
+    // patterns: the constructors of the Event type, for the
+    // cases of an activity's update.
+    {kind: 'block', type: 'stroke_pattern_tick'},
+    {kind: 'block', type: 'stroke_pattern_click'},
   ],
 };

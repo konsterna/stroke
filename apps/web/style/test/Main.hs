@@ -2,7 +2,9 @@ module Main (main) where
 
 import qualified Data.Text as Text
 import Stroke.Web.Classes
-  ( buildStampClass
+  ( activityControlClass
+  , activityControlsClass
+  , buildStampClass
   , charactersClass
   , consoleClass
   , fileMenuButtonClass
@@ -49,6 +51,10 @@ main = do
         , ("the picture canvas is styled", Text.isInfixOf ("." <> pictureClass) shellCss)
         , ("play sound class is the shared constant", playSoundClass == "play-sound")
         , ("the play control is styled", Text.isInfixOf ("." <> playSoundClass) shellCss)
+        , ("activity controls class is the shared constant", activityControlsClass == "activity-controls")
+        , ("the activity controls are styled", Text.isInfixOf ("." <> activityControlsClass) shellCss)
+        , ("activity control class is the shared constant", activityControlClass == "activity-control")
+        , ("the activity control is styled", Text.isInfixOf ("." <> activityControlClass) shellCss)
         , ("file menu class is the shared constant", fileMenuClass == "file-menu")
         , ("the file menu is styled", Text.isInfixOf ("." <> fileMenuClass) shellCss)
         , ("file menu button class is the shared constant", fileMenuButtonClass == "file-menu-button")

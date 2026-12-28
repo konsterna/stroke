@@ -5,10 +5,16 @@ module Stroke.BlocklySpec (spec) where
 
 import Data.Ratio ((%))
 import Stroke.Ast (ArithOp (..), CompareOp (..), Expr (..), LogicOp (..), Pattern (..))
-import Stroke.Blockly (BlocklyError (..), parseWorkspaceJson)
+import Stroke.Blockly
+  ( BlocklyError (..)
+  , WorkspaceProgram (..)
+  , parseProgramJson
+  , parseWorkspaceJson
+  )
 import Stroke.Eval (EvalError (..), eval)
 import Stroke.Name (Name (..))
 import Stroke.Picture (Color (..), Picture (..))
+import Stroke.Program (Program (..))
 import Stroke.Sound (Sound (..))
 import Stroke.TestHelpers (num, vnum)
 import Stroke.Value (Value (..))
@@ -770,3 +776,81 @@ spec = do
             "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_match\",\"inputs\":{\"VALUE\":{\"block\":{\"type\":\"stroke_list\",\"extraState\":{\"itemCount\":1},\"inputs\":{\"ITEM0\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":1}}}}}},\"CASES\":{\"block\":{\"type\":\"stroke_match_case\",\"inputs\":{\"PATTERN\":{\"block\":{\"type\":\"stroke_pattern_empty\"}},\"BODY\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":0}}}}}}}}]}}"
         )
         `shouldBe` Right (Left NoMatchingCase)
+    -- The event patterns (ADR 0026): the constructors of
+    -- the built-in Event type, read in pattern position like
+    -- every pattern - a tick pattern holding the pattern its
+    -- seconds must fit, a click pattern holding one pattern
+    -- per coordinate.
+    it "parses a tick pattern in a match case" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_match\",\"inputs\":{\"VALUE\":{\"block\":{\"type\":\"stroke_var\",\"fields\":{\"NAME\":\"event\"}}},\"CASES\":{\"block\":{\"type\":\"stroke_match_case\",\"inputs\":{\"PATTERN\":{\"block\":{\"type\":\"stroke_pattern_tick\",\"inputs\":{\"SECONDS\":{\"block\":{\"type\":\"stroke_pattern_name\",\"fields\":{\"NAME\":\"t\"}}}}}},\"BODY\":{\"block\":{\"type\":\"stroke_var\",\"fields\":{\"NAME\":\"t\"}}}}}}}}]}}"
+        `shouldBe` Right
+          ( MatchExpr
+              (Var (Name "event"))
+              [(TickPattern (NamePattern (Name "t")), Var (Name "t"))]
+          )
+    it "parses a click pattern in a match case" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_match\",\"inputs\":{\"VALUE\":{\"block\":{\"type\":\"stroke_var\",\"fields\":{\"NAME\":\"event\"}}},\"CASES\":{\"block\":{\"type\":\"stroke_match_case\",\"inputs\":{\"PATTERN\":{\"block\":{\"type\":\"stroke_pattern_click\",\"inputs\":{\"X\":{\"block\":{\"type\":\"stroke_pattern_name\",\"fields\":{\"NAME\":\"x\"}}},\"Y\":{\"block\":{\"type\":\"stroke_pattern_name\",\"fields\":{\"NAME\":\"y\"}}}}}},\"BODY\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":0}}}}}}}}]}}"
+        `shouldBe` Right
+          ( MatchExpr
+              (Var (Name "event"))
+              [ ( ClickPattern
+                    (NamePattern (Name "x"))
+                    (NamePattern (Name "y"))
+                , num 0
+                )
+              ]
+          )
+    it "refuses a click pattern that binds one name twice, by name" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_match\",\"inputs\":{\"VALUE\":{\"block\":{\"type\":\"stroke_var\",\"fields\":{\"NAME\":\"event\"}}},\"CASES\":{\"block\":{\"type\":\"stroke_match_case\",\"inputs\":{\"PATTERN\":{\"block\":{\"type\":\"stroke_pattern_click\",\"inputs\":{\"X\":{\"block\":{\"type\":\"stroke_pattern_name\",\"fields\":{\"NAME\":\"x\"}}},\"Y\":{\"block\":{\"type\":\"stroke_pattern_name\",\"fields\":{\"NAME\":\"x\"}}}}}},\"BODY\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":0}}}}}}}}]}}"
+        `shouldBe` Left
+          (DuplicatePatternBinding "stroke_match_case" (Name "x"))
+    -- The activity frame (ADR 0026): one frame block holding
+    -- the skeleton's three expressions in its INIT, UPDATE,
+    -- and VIEW inputs. The program reader answers with the
+    -- frame's Program, where the expression reader can only
+    -- refuse the frame by name: a frame is not an expression.
+    it "parses an activity frame as a program" $
+      parseProgramJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_activity\",\"inputs\":{\"INIT\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":0}}},\"UPDATE\":{\"block\":{\"type\":\"stroke_lambda\",\"fields\":{\"PARAM\":\"event\"},\"inputs\":{\"BODY\":{\"block\":{\"type\":\"stroke_lambda\",\"fields\":{\"PARAM\":\"model\"},\"inputs\":{\"BODY\":{\"block\":{\"type\":\"stroke_var\",\"fields\":{\"NAME\":\"model\"}}}}}}}}},\"VIEW\":{\"block\":{\"type\":\"stroke_lambda\",\"fields\":{\"PARAM\":\"model\"},\"inputs\":{\"BODY\":{\"block\":{\"type\":\"stroke_circle\",\"inputs\":{\"RADIUS\":{\"block\":{\"type\":\"stroke_var\",\"fields\":{\"NAME\":\"model\"}}}}}}}}}}}]}}"
+        `shouldBe` Right
+          ( ActivityProgram
+              ( Program
+                  { programInit = num 0
+                  , programUpdate =
+                      Lambda
+                        (Name "event")
+                        (Lambda (Name "model") (Var (Name "model")))
+                  , programView =
+                      Lambda
+                        (Name "model")
+                        (CircleExpr (Var (Name "model")))
+                  }
+              )
+          )
+    it "parses a lone expression as an expression program" $
+      parseProgramJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_number\",\"fields\":{\"NUM\":5}}]}}"
+        `shouldBe` Right (ExpressionProgram (num 5))
+    it "refuses two activity frames, by name" $
+      parseProgramJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_activity\"},{\"type\":\"stroke_activity\"}]}}"
+        `shouldBe` Left (MultipleActivityFrames 2)
+    it "refuses an activity frame beside another block, by name" $
+      parseProgramJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_activity\"},{\"type\":\"stroke_number\",\"fields\":{\"NUM\":5}}]}}"
+        `shouldBe` Left (ActivityFrameBesideOtherBlocks 2)
+    it "reports a frame missing one of its three expressions by name" $
+      parseProgramJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_activity\",\"inputs\":{\"INIT\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":0}}},\"UPDATE\":{\"block\":{\"type\":\"stroke_lambda\",\"fields\":{\"PARAM\":\"event\"},\"inputs\":{\"BODY\":{\"block\":{\"type\":\"stroke_var\",\"fields\":{\"NAME\":\"event\"}}}}}}}}]}}"
+        `shouldBe` Left (MissingInput "stroke_activity" "VIEW")
+    it "refuses a frame nested inside an expression, by name" $
+      parseProgramJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_let\",\"fields\":{\"NAME\":\"x\"},\"inputs\":{\"VALUE\":{\"block\":{\"type\":\"stroke_activity\"}},\"BODY\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":1}}}}}]}}"
+        `shouldBe` Left (NestedActivityFrame "stroke_activity")
+    it "refuses a lone frame read as an expression, by name" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_activity\"}]}}"
+        `shouldBe` Left (NestedActivityFrame "stroke_activity")
