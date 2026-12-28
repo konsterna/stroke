@@ -26,6 +26,29 @@ and the evaluator; any other block type is refused by name.
     circuit survives the fold (Choice, ADR 0024).
   - `stroke_not` - a negation of a boolean (Choice).
   - `stroke_if` - a choice between two values (Choice).
+  - `stroke_match` - a choice by a value's shape: the value
+    in its header, and a stack of case blocks in its mouth;
+    the cases are tried from the top, the first pattern that
+    fits wins, and a value no case fits is a named refusal
+    (Choice, ADR 0025).
+  - `stroke_match_case` - one case of a match: a pattern
+    and the body that is its answer; it stacks in a match's
+    mouth and nowhere else (Choice, ADR 0025).
+  - `stroke_pattern_number`, `stroke_pattern_text`,
+    `stroke_pattern_bool` - literal patterns: each fits a
+    value that is exactly the literal it carries (Choice,
+    ADR 0025).
+  - `stroke_pattern_name` - a name pattern: fits any value,
+    and binds it to its name in the case's body (Choice,
+    ADR 0025).
+  - `stroke_pattern_any` - the anything pattern: fits any
+    value, and binds nothing (Choice, ADR 0025).
+  - `stroke_pattern_empty` - the empty-list pattern: fits
+    the empty list, and nothing else (Choice, ADR 0025).
+  - `stroke_pattern_cons` - a cons pattern: the first
+    pattern fits a list's first item, the second fits the
+    rest of the list; its two inputs hold patterns of their
+    own, so patterns nest (Choice, ADR 0025).
   - `stroke_let` - an immutable binding (Binding).
   - `stroke_var` - a reference to a name bound by a `let`
     (Binding).

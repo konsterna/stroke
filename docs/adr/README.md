@@ -31,3 +31,4 @@ in [../SPEC.md](../SPEC.md); ADRs record why it is that way.
 | [0022](0022-over-chain.md) | The over chain: one chain container, as sugar for its left-nested expansion |
 | [0023](0023-sound-chains.md) | The sound chains: the chain container extended to sequence and together |
 | [0024](0024-boolean-chains.md) | The boolean chains: the chain container completed at and and or, short circuit intact |
+| [0025](0025-pattern-matching.md) | Pattern matching: patterns as blocks with their own check, cases as rows, no static exhaustiveness |

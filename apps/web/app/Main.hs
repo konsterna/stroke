@@ -413,6 +413,16 @@ describeBlocklyError err = case err of
     "The block \"" <> blockType <> "\" has nothing in its " <> inputName <> " yet."
   InvalidField blockType fieldName ->
     "The " <> fieldName <> " of the block \"" <> blockType <> "\" is not usable."
+  NotAPatternBlock blockType ->
+    "The block \"" <> blockType <> "\" is not a pattern."
+  NotAMatchCaseBlock blockType ->
+    "The block \"" <> blockType <> "\" is not a match case."
+  DuplicatePatternBinding blockType (Name name) ->
+    "The block \""
+      <> blockType
+      <> "\" binds the name \""
+      <> name
+      <> "\" twice in one pattern."
 
 -- | A project-file refusal, written for a learner
 -- (ADR 0021): what the file turned out to be, in words that
@@ -438,6 +448,7 @@ describeEvalError err = case err of
       <> "."
   DivisionByZero -> "Division by zero has no answer."
   NotComparable _ -> "Functions cannot be compared."
+  NoMatchingCase -> "None of the match's cases fits the value."
 
 -- | The view function: the model, drawn as the toolbar over the
 -- three-pane homage layout. The workspace pane is an empty

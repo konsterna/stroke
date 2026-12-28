@@ -5,7 +5,10 @@
 -- one type, each form is one constructor, and every tool that works
 -- on programs (the evaluator today, the type checker and the block
 -- editor later) is a function over this type that the compiler
--- forces to handle every case.
+-- forces to handle every case. The one companion type is 'Pattern',
+-- the grammar of the shapes a match case looks for: not an
+-- expression - a pattern is never evaluated - but part of the
+-- match expression's syntax, so it lives here beside it.
 --
 -- Every node is an expression: there is no statement type, no
 -- assignment form, and no loop form, and there never will be
@@ -16,6 +19,7 @@
 -- so a program is identical in every UI language (ADR 0007).
 module Stroke.Ast
   ( Expr (..)
+  , Pattern (..)
   , ArithOp (..)
   , CompareOp (..)
   , LogicOp (..)
@@ -54,6 +58,39 @@ data LogicOp
   | Or
   deriving (Eq, Show)
 
+-- | A pattern: the shape a case of a match looks for in a
+-- value (ADR 0025). A pattern either fits a value - and says
+-- which names the fit binds to which parts of it - or it does
+-- not fit; fitting is 'Stroke.Eval.matchPattern'. Patterns are
+-- syntax, not values, so a literal pattern is one constructor
+-- per literal kind, mirroring the literal expressions below:
+-- a pattern can name a number, a text, or a boolean exactly,
+-- and nothing else, because those are the values a learner can
+-- write down exactly.
+data Pattern
+  = -- | Fits a number equal to this one, exactly: pattern
+    -- numbers are rationals, like all Stroke numbers.
+    NumberPattern Rational
+  | -- | Fits a text equal to this one.
+    TextPattern Text
+  | -- | Fits a boolean equal to this one.
+    BoolPattern Bool
+  | -- | Fits any value, and binds it to this name in the
+    -- case's body.
+    NamePattern Name
+  | -- | Fits any value, and binds nothing: the case for
+    -- "anything else".
+    WildcardPattern
+  | -- | Fits the empty list, and nothing else.
+    NilPattern
+  | -- | @ConsPattern head tail@ fits a non-empty list whose
+    -- first item fits @head@ and whose remaining items, as a
+    -- list, fit @tail@. Both positions hold patterns of their
+    -- own, so patterns nest: @1 : rest@ is a cons pattern whose
+    -- head is a number pattern and whose tail is a name.
+    ConsPattern Pattern Pattern
+  deriving (Eq, Show)
+
 -- | A pure Stroke expression.
 data Expr
   = -- | A number literal. Numbers are exact rationals: a child who
@@ -84,6 +121,18 @@ data Expr
     Not Expr
   | -- | @if@ as an expression: condition, then-branch, else-branch.
     IfExpr Expr Expr Expr
+  | -- | @MatchExpr value cases@: choosing by a value's shape
+    -- (ADR 0025). The value is evaluated once; each case - a
+    -- pattern and the body that is its answer - is tried from
+    -- the top, and the first pattern that fits wins: its body
+    -- is evaluated with the names the pattern bound. A match
+    -- no case of which fits is an evaluation refusal
+    -- ('Stroke.Eval.NoMatchingCase'), never a crash. Where
+    -- @if@ chooses on a boolean the learner computed, a match
+    -- chooses on the value itself, and takes it apart as it
+    -- chooses - the two are different tools, and neither
+    -- replaces the other.
+    MatchExpr Expr [(Pattern, Expr)]
   | -- | Immutable binding: @Let name bound body@ binds the value of
     -- @bound@ to @name@ inside @body@ only. There is no assignment;
     -- this is the only way a name gains a value.

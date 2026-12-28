@@ -31,7 +31,7 @@ import {JSDOM, VirtualConsole} from 'jsdom';
 import {readFileSync, writeFileSync} from 'node:fs';
 import {dirname, join} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
-import type {BlockSvg, WorkspaceSvg} from 'blockly';
+import type {BlockSvg, Connection, WorkspaceSvg} from 'blockly';
 
 // A controllable stand-in for window.matchMedia, installed in
 // beforeParse below. jsdom's own matchMedia always answers "does
@@ -949,6 +949,129 @@ export function orChainBlock(
   rows.forEach((row, index) => {
     connect(block, `ROW${index}`, row);
   });
+  return block;
+}
+
+// A number pattern block: the number typed into its field,
+// as in the JSON the core parser reads.
+export function numberPatternBlock(
+  workspace: WorkspaceSvg,
+  value: number,
+): BlockSvg {
+  const block = freshBlock(workspace, 'stroke_pattern_number');
+  block.setFieldValue(String(value), 'NUM');
+  return block;
+}
+
+// A text pattern block: the text typed into its field.
+export function textPatternBlock(
+  workspace: WorkspaceSvg,
+  text: string,
+): BlockSvg {
+  const block = freshBlock(workspace, 'stroke_pattern_text');
+  block.setFieldValue(text, 'TEXT');
+  return block;
+}
+
+// A boolean pattern block set through its dropdown field,
+// whose value is the serialized choice ('TRUE' or 'FALSE').
+export function boolPatternBlock(
+  workspace: WorkspaceSvg,
+  value: string,
+): BlockSvg {
+  const block = freshBlock(workspace, 'stroke_pattern_bool');
+  block.setFieldValue(value, 'BOOL');
+  return block;
+}
+
+// A name pattern block: the name typed into its text field,
+// the same field a let's name is typed into.
+export function namePatternBlock(
+  workspace: WorkspaceSvg,
+  name: string,
+): BlockSvg {
+  const block = freshBlock(workspace, 'stroke_pattern_name');
+  block.setFieldValue(name, 'NAME');
+  return block;
+}
+
+// The anything pattern block: no field, no input.
+export function anyPatternBlock(workspace: WorkspaceSvg): BlockSvg {
+  return freshBlock(workspace, 'stroke_pattern_any');
+}
+
+// The empty-list pattern block: no field, no input.
+export function emptyPatternBlock(workspace: WorkspaceSvg): BlockSvg {
+  return freshBlock(workspace, 'stroke_pattern_empty');
+}
+
+// A cons pattern block: the head pattern in its HEAD input
+// and the tail pattern in its TAIL input.
+export function consPatternBlock(
+  workspace: WorkspaceSvg,
+  head: BlockSvg,
+  tail: BlockSvg,
+): BlockSvg {
+  const block = freshBlock(workspace, 'stroke_pattern_cons');
+  connect(block, 'HEAD', head);
+  connect(block, 'TAIL', tail);
+  return block;
+}
+
+// One case of a match: a case block of its own (choice.ts,
+// ADR 0025), holding the given pattern in its PATTERN input
+// and the given body block in its BODY input. Cases stack in
+// a match's CASES input - the stackCases helper below does
+// the stacking, as a learner's dragging would.
+export function matchCaseBlock(
+  workspace: WorkspaceSvg,
+  patternBlock: BlockSvg,
+  body: BlockSvg,
+): BlockSvg {
+  const block = freshBlock(workspace, 'stroke_match_case');
+  connect(block, 'PATTERN', patternBlock);
+  connect(block, 'BODY', body);
+  return block;
+}
+
+// Stack case blocks in a match's CASES input, in the order
+// given: the first case on the input's own connection, each
+// following case on the next connection of the one above it
+// - the connections dragging a case into the mouth makes.
+export function stackCases(
+  match: BlockSvg,
+  cases: readonly BlockSvg[],
+): void {
+  const input = match.getInput('CASES');
+  if (input === null || input.connection === null) {
+    throw new Error(`Block ${match.type} has no CASES input.`);
+  }
+  let connection: Connection = input.connection;
+  for (const caseBlock of cases) {
+    const previous = caseBlock.previousConnection;
+    if (previous === null) {
+      throw new Error(`Block ${caseBlock.type} has no previous connection.`);
+    }
+    connection.connect(previous);
+    const next = caseBlock.nextConnection;
+    if (next === null) {
+      throw new Error(`Block ${caseBlock.type} has no next connection.`);
+    }
+    connection = next;
+  }
+}
+
+// The match block (choice.ts, ADR 0025) holding the given
+// value and cases: the value in its VALUE input, the case
+// blocks stacked in its CASES input, in the order given.
+export function matchBlock(
+  workspace: WorkspaceSvg,
+  scrutinee: BlockSvg,
+  cases: readonly BlockSvg[],
+): BlockSvg {
+  const block = freshBlock(workspace, 'stroke_match');
+  connect(block, 'VALUE', scrutinee);
+  stackCases(block, cases);
   return block;
 }
 

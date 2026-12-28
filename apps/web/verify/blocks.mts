@@ -6,8 +6,10 @@
 // projects.mts runs between them: the project checks begin
 // from the 1 + 2 program the opening builds.
 
-import type {WorkspaceSvg} from 'blockly';
+import type {BlockSvg, WorkspaceSvg} from 'blockly';
 import {
+  consoleText,
+  sleep,
   expectConsole,
   expectCondition,
   freshBlock,
@@ -29,6 +31,15 @@ import {
   ifCompareBlock,
   andChainBlock,
   orChainBlock,
+  matchBlock,
+  matchCaseBlock,
+  stackCases,
+  numberPatternBlock,
+  textPatternBlock,
+  namePatternBlock,
+  anyPatternBlock,
+  emptyPatternBlock,
+  consPatternBlock,
   connect,
   binaryBlock,
   workspaceChangedCallback,
@@ -462,6 +473,321 @@ export async function runExpressionChecks(
     ),
   );
 
+  // The match block and the pattern blocks (ADR 0025): a
+  // value, and case blocks stacked in its CASES input, each
+  // case pairing a pattern with a body, tried from the top.
+  // The cases are blocks, so its checks also stack them,
+  // restack them in the other order, and take them out again
+  // by their connections, reading the workspace serialization
+  // at each step, as the chains' checks read theirs.
+  interface SavedCase {
+    readonly type?: string;
+    readonly inputs?: Readonly<
+      Record<string, {readonly block?: SavedCase} | undefined>
+    >;
+    readonly next?: {readonly block?: SavedCase};
+  }
+  interface SavedMatch {
+    readonly extraState?: unknown;
+    readonly inputs?: Readonly<
+      Record<string, {readonly block?: SavedCase} | undefined>
+    >;
+  }
+  const savedMatch = (): SavedMatch => {
+    const saved = pageBlockly(window).serialization.workspaces.save(
+      workspace,
+    ) as {blocks: {blocks: SavedMatch[]}};
+    const top = saved.blocks.blocks[0];
+    if (top === undefined) {
+      throw new Error('The workspace saved no top block.');
+    }
+    return top;
+  };
+  const savedMatchInputNames = (): string[] =>
+    Object.keys(savedMatch().inputs ?? {}).sort();
+  const savedMatchCases = (): SavedCase[] => {
+    const cases: SavedCase[] = [];
+    let current = savedMatch().inputs?.['CASES']?.block;
+    while (current !== undefined) {
+      cases.push(current);
+      current = current.next?.block;
+    }
+    return cases;
+  };
+  const savedCaseInputNames = (savedCase: SavedCase): string =>
+    Object.keys(savedCase.inputs ?? {}).sort().join(',');
+  const savedCasePatternType = (savedCase: SavedCase): string =>
+    savedCase.inputs?.['PATTERN']?.block?.type ?? '';
+
+  // The three cases of the list scenes, built fresh for each
+  // scene that stacks them: the empty case answers 0, the
+  // first : rest case answers the first item, and the
+  // anything case answers 99.
+  const listCases = (): BlockSvg[] => [
+    matchCaseBlock(
+      workspace,
+      emptyPatternBlock(workspace),
+      numberBlock(workspace, 0),
+    ),
+    matchCaseBlock(
+      workspace,
+      consPatternBlock(
+        workspace,
+        namePatternBlock(workspace, 'first'),
+        namePatternBlock(workspace, 'rest'),
+      ),
+      varBlock(workspace, 'first'),
+    ),
+    matchCaseBlock(
+      workspace,
+      anyPatternBlock(workspace),
+      numberBlock(workspace, 99),
+    ),
+  ];
+
+  workspace.clear();
+  matchBlock(workspace, listBlock(workspace, [1, 2, 3]), listCases());
+  outcomes.push(
+    await expectConsole(
+      'a match over [1, 2, 3]: the cons case binds the head',
+      '= 1',
+    ),
+  );
+  outcomes.push(
+    await expectCondition(
+      'the match serializes its cases as a stack in its CASES input',
+      'no extraState, VALUE and CASES inputs, and three case blocks ' +
+        'in the stack, each holding PATTERN and BODY - the shape a ' +
+        'saved program carries and the core reads back',
+      () =>
+        savedMatch().extraState === undefined &&
+        savedMatchInputNames().join(',') === 'CASES,VALUE' &&
+        savedMatchCases().length === 3 &&
+        savedMatchCases().every(
+          (savedCase) =>
+            savedCase.type === 'stroke_match_case' &&
+            savedCaseInputNames(savedCase) === 'BODY,PATTERN',
+        ),
+    ),
+  );
+
+  workspace.clear();
+  matchBlock(workspace, listBlock(workspace, []), listCases());
+  outcomes.push(
+    await expectConsole(
+      'the same match over the empty list: the empty case answers',
+      '= 0',
+    ),
+  );
+
+  workspace.clear();
+  matchBlock(workspace, listBlock(workspace, [1, 2, 3]), [
+    matchCaseBlock(
+      workspace,
+      consPatternBlock(
+        workspace,
+        numberPatternBlock(workspace, 1),
+        namePatternBlock(workspace, 'rest'),
+      ),
+      varBlock(workspace, 'rest'),
+    ),
+    matchCaseBlock(
+      workspace,
+      anyPatternBlock(workspace),
+      numberBlock(workspace, 99),
+    ),
+  ]);
+  outcomes.push(
+    await expectConsole(
+      'a match with a pattern inside a pattern: 1 : rest over [1, 2, 3]',
+      '= [2, 3]',
+    ),
+  );
+
+  workspace.clear();
+  matchBlock(workspace, textBlock(workspace, 'memo'), [
+    matchCaseBlock(
+      workspace,
+      textPatternBlock(workspace, 'turtle'),
+      numberBlock(workspace, 10),
+    ),
+    matchCaseBlock(
+      workspace,
+      textPatternBlock(workspace, 'memo'),
+      numberBlock(workspace, 20),
+    ),
+  ]);
+  outcomes.push(
+    await expectConsole(
+      'a match over a text: the second literal case fits',
+      '= 20',
+    ),
+  );
+
+  // The reorder scene: the same two cases over the same list,
+  // stacked in one order and then the other. The first case
+  // that fits wins, so the order is part of the program, and
+  // restacking is witnessed by the console itself.
+  workspace.clear();
+  const consCase = matchCaseBlock(
+    workspace,
+    consPatternBlock(
+      workspace,
+      namePatternBlock(workspace, 'first'),
+      namePatternBlock(workspace, 'rest'),
+    ),
+    varBlock(workspace, 'first'),
+  );
+  const anythingCase = matchCaseBlock(
+    workspace,
+    anyPatternBlock(workspace),
+    numberBlock(workspace, 99),
+  );
+  const reorderMatch = matchBlock(workspace, listBlock(workspace, [1, 2, 3]), [
+    consCase,
+    anythingCase,
+  ]);
+  outcomes.push(
+    await expectConsole(
+      'a match with its cons case stacked first: the head answers',
+      '= 1',
+    ),
+  );
+  anythingCase.previousConnection?.disconnect();
+  consCase.previousConnection?.disconnect();
+  stackCases(reorderMatch, [anythingCase, consCase]);
+  outcomes.push(
+    await expectConsole(
+      'the same cases restacked, anything first: anything answers',
+      '= 99',
+    ),
+  );
+  outcomes.push(
+    await expectCondition(
+      'the restacked match serializes the cases in their new order',
+      'the anything case at the head of the CASES stack, the cons ' +
+        'case under it',
+      () => {
+        const cases = savedMatchCases();
+        return (
+          cases.length === 2 &&
+          cases[0] !== undefined &&
+          savedCasePatternType(cases[0]) === 'stroke_pattern_any' &&
+          cases[1] !== undefined &&
+          savedCasePatternType(cases[1]) === 'stroke_pattern_cons'
+        );
+      },
+    ),
+  );
+
+  // The walking program: a match over [5] whose anything
+  // case answers. Taking the anything case out - disconnect
+  // it from the stack, and it leaves the program - leaves a
+  // match nothing fits, which is the non-exhaustive refusal,
+  // through the editor.
+  workspace.clear();
+  const walkingAnything = matchCaseBlock(
+    workspace,
+    anyPatternBlock(workspace),
+    numberBlock(workspace, 50),
+  );
+  matchBlock(workspace, listBlock(workspace, [5]), [
+    matchCaseBlock(
+      workspace,
+      emptyPatternBlock(workspace),
+      numberBlock(workspace, 0),
+    ),
+    walkingAnything,
+  ]);
+  outcomes.push(
+    await expectConsole('a match over [5]: the anything case answers', '= 50'),
+  );
+  outcomes.push(
+    await expectCondition(
+      'the walking match serializes two cases in its stack',
+      'VALUE and CASES inputs, and two case blocks in the stack',
+      () =>
+        savedMatchInputNames().join(',') === 'CASES,VALUE' &&
+        savedMatchCases().length === 2,
+    ),
+  );
+
+  walkingAnything.previousConnection?.disconnect();
+  walkingAnything.dispose(false);
+  outcomes.push(
+    await expectConsole(
+      'the match with its anything case taken out fits nothing (a named refusal)',
+      "None of the match's cases fits the value.",
+    ),
+  );
+  outcomes.push(
+    await expectCondition(
+      'the match with a case taken out serializes one case',
+      'one case block left in the CASES stack',
+      () => savedMatchCases().length === 1,
+    ),
+  );
+
+  // The round trip itself: the saved workspace loads back into
+  // a cleared workspace and saves to the same serialization.
+  // The clear between them empties the console first, so the
+  // refusal the reload reports is the reloaded program's own.
+  const savedMatchOnce =
+    pageBlockly(window).serialization.workspaces.save(workspace);
+  workspace.clear();
+  pageBlockly(window).serialization.workspaces.load(savedMatchOnce, workspace);
+  outcomes.push(
+    await expectConsole(
+      'the one-case match after a save and load round trip',
+      "None of the match's cases fits the value.",
+    ),
+  );
+  outcomes.push(
+    await expectCondition(
+      'the round trip saves to the same serialization',
+      'the reloaded workspace serializes exactly as the saved one did',
+      () =>
+        canonicalJson(
+          pageBlockly(window).serialization.workspaces.save(workspace),
+        ) === canonicalJson(savedMatchOnce),
+    ),
+  );
+
+  // The empty mouth: taking the last case out of the reloaded
+  // match leaves a match with no cases at all. The editor
+  // lets a learner build it - an empty match is a match still
+  // being written - and the core's refusal is what they are
+  // told about it.
+  const reloadedMatch = workspace.getBlocksByType('stroke_match', false)[0];
+  const lastCase = reloadedMatch?.getInputTargetBlock('CASES');
+  lastCase?.previousConnection?.disconnect();
+  lastCase?.dispose(false);
+  outcomes.push(
+    await expectConsole(
+      'a match with no cases at all (a named refusal)',
+      'The block "stroke_match" has nothing in its CASES yet.',
+    ),
+  );
+
+  // The callback checks after this section drive the shell's
+  // callback directly, and they depend on the real workspace's
+  // reports being drained - a late report from the loaded
+  // match would overwrite a callback's answer (the or chain's
+  // checks record the same dependency; the chain sections
+  // before this one were followed by more sections, whose
+  // minutes were the drain, and this section is the last).
+  // The drain's observable shape is a console that has stopped
+  // changing, so wait for exactly that.
+  let drainedText = consoleText();
+  for (let polls = 0; polls < 40; polls++) {
+    await sleep(250);
+    const currentText = consoleText();
+    if (currentText === drainedText) {
+      break;
+    }
+    drainedText = currentText;
+  }
+
   // No block in the toolbox is unknown to the core, so the
   // unsupported-block refusal is exercised through the same
   // callback the glue uses, with a hand-written workspace.
@@ -501,6 +827,100 @@ export async function runExpressionChecks(
     await expectConsole(
       'unsupported block reported by name',
       'The block "stroke_teleport" is not part of Stroke yet.',
+    ),
+  );
+
+  // The pattern refusals are exercised through the callback
+  // too: the editor's pattern connections keep a number block
+  // out of a pattern input, and its name fields make a
+  // twice-bound pattern unbuildable by dragging, so both
+  // arrive as hand-written workspaces the core must still
+  // refuse by name.
+  callback(
+    JSON.stringify({
+      blocks: {
+        languageVersion: 0,
+        blocks: [
+          {
+            type: 'stroke_match',
+            inputs: {
+              VALUE: {block: {type: 'stroke_number', fields: {NUM: 1}}},
+              CASES: {
+                block: {
+                  type: 'stroke_match_case',
+                  inputs: {
+                    PATTERN: {block: {type: 'stroke_number', fields: {NUM: 1}}},
+                    BODY: {block: {type: 'stroke_number', fields: {NUM: 0}}},
+                  },
+                },
+              },
+            },
+          },
+        ],
+      },
+    }),
+  );
+  outcomes.push(
+    await expectConsole(
+      'a number block in a pattern\u2019s place (a named refusal)',
+      'The block "stroke_number" is not a pattern.',
+    ),
+  );
+
+  callback(
+    JSON.stringify({
+      blocks: {
+        languageVersion: 0,
+        blocks: [
+          {
+            type: 'stroke_match',
+            inputs: {
+              VALUE: {
+                block: {
+                  type: 'stroke_list',
+                  extraState: {itemCount: 1},
+                  inputs: {
+                    ITEM0: {block: {type: 'stroke_number', fields: {NUM: 1}}},
+                  },
+                },
+              },
+              CASES: {
+                block: {
+                  type: 'stroke_match_case',
+                  inputs: {
+                    PATTERN: {
+                      block: {
+                        type: 'stroke_pattern_cons',
+                        inputs: {
+                          HEAD: {
+                            block: {
+                              type: 'stroke_pattern_name',
+                              fields: {NAME: 'x'},
+                            },
+                          },
+                          TAIL: {
+                            block: {
+                              type: 'stroke_pattern_name',
+                              fields: {NAME: 'x'},
+                            },
+                          },
+                        },
+                      },
+                    },
+                    BODY: {block: {type: 'stroke_number', fields: {NUM: 0}}},
+                  },
+                },
+              },
+            },
+          },
+        ],
+      },
+    }),
+  );
+  outcomes.push(
+    await expectConsole(
+      'a pattern binding one name twice (a named refusal)',
+      'The block "stroke_match_case" binds the name "x" twice in one pattern.',
     ),
   );
 }

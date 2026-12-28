@@ -15,10 +15,11 @@ module Stroke.Eval
   ( EvalError (..)
   , eval
   , evalIn
+  , matchPattern
   ) where
 
 import Data.Text (Text)
-import Stroke.Ast (ArithOp (..), CompareOp (..), Expr (..), LogicOp (..))
+import Stroke.Ast (ArithOp (..), CompareOp (..), Expr (..), LogicOp (..), Pattern (..))
 import Stroke.Name (Name)
 import Stroke.Picture (Color (..), Picture (..))
 import Stroke.Sound (Sound (..))
@@ -46,6 +47,12 @@ data EvalError
   | -- | Two functions were asked to compare equal. Functions are
     -- not comparable values in Stroke.
     NotComparable ValueKind
+  | -- | A match was given a value no case's pattern fits
+    -- (ADR 0025). Stroke does not check a match's cases in
+    -- advance - a learner is free to write a match that fits
+    -- only some values - so the refusal arrives here, as data,
+    -- when a value falls through every case.
+    NoMatchingCase
   deriving (Eq, Show)
 
 -- | Evaluate an expression in the empty environment.
@@ -95,6 +102,13 @@ evalIn env expr = case expr of
       VBool True -> evalIn env thenBranch
       VBool False -> evalIn env elseBranch
       other -> Left (TypeMismatch KindBool (kindOf other))
+  MatchExpr scrutinee cases -> do
+    -- The value is evaluated once, before any case is tried:
+    -- an error in it is reported before the cases are even
+    -- looked at, and no case's body is evaluated unless its
+    -- pattern is the one that fits.
+    value <- evalIn env scrutinee
+    firstFittingCase env value cases
   Let name bound body -> do
     boundValue <- evalIn env bound
     evalIn (extendEnv name boundValue env) body
@@ -183,6 +197,62 @@ evalIn env expr = case expr of
     soundValue <- evalSound env sound
     semitonesValue <- evalNumber env semitones
     Right (VSound (Transposed semitonesValue soundValue))
+
+-- | Try a match's cases against a value, from the top: the
+-- first case whose pattern fits is the answer - its body,
+-- evaluated in the environment extended with the bindings
+-- the fit made, which are in scope in that body and nowhere
+-- else. A value no case fits is 'NoMatchingCase': a refusal,
+-- never a crash, and the bodies of the cases not taken are
+-- never evaluated.
+firstFittingCase :: Env -> Value -> [(Pattern, Expr)] -> Either EvalError Value
+firstFittingCase _ _ [] = Left NoMatchingCase
+firstFittingCase env value ((pat, body) : rest) =
+  case matchPattern pat value of
+    Just bindings -> evalIn (extendWithBindings bindings env) body
+    Nothing -> firstFittingCase env value rest
+
+-- | An environment extended with a list of bindings, in
+-- order: a later binding of the same name stands where an
+-- earlier one did, the way a list of 'let's would nest. (The
+-- block parser refuses a pattern that binds one name twice,
+-- so a program from the editor never leans on this order; a
+-- hand-built pattern still has a defined meaning.)
+extendWithBindings :: [(Name, Value)] -> Env -> Env
+extendWithBindings bindings env =
+  foldl' (\scope (name, value) -> extendEnv name value scope) env bindings
+
+-- | Does a pattern fit a value, and if it does, what does the
+-- fit bind? A pure question with a two-part answer: 'Nothing'
+-- when the pattern does not fit, and the bindings the fit
+-- makes - in the order the names stand in the pattern - when
+-- it does. Not fitting is never an error: a number pattern
+-- that meets a text simply does not fit it, and a cons
+-- pattern that meets the empty list does not fit either, so
+-- the match moves on to its next case. A literal fits only
+-- the one value it names - a number pattern by exact rational
+-- equality, so the pattern @1\/3@ fits the value of @1 \/ 3@
+-- itself, never an approximation of it.
+matchPattern :: Pattern -> Value -> Maybe [(Name, Value)]
+matchPattern pat value = case (pat, value) of
+  (NumberPattern wanted, VNumber actual)
+    | wanted == actual -> Just []
+  (TextPattern wanted, VText actual)
+    | wanted == actual -> Just []
+  (BoolPattern wanted, VBool actual)
+    | wanted == actual -> Just []
+  (NamePattern name, _) -> Just [(name, value)]
+  (WildcardPattern, _) -> Just []
+  (NilPattern, VList []) -> Just []
+  (ConsPattern headPattern tailPattern, VList (first : rest)) -> do
+    headBindings <- matchPattern headPattern first
+    tailBindings <- matchPattern tailPattern (VList rest)
+    Just (headBindings ++ tailBindings)
+  -- Every other pairing is a pattern meeting a value it does
+  -- not describe: a literal of the wrong kind, the empty-list
+  -- pattern meeting a list with items, a cons pattern meeting
+  -- anything but a non-empty list. None of them fits.
+  _ -> Nothing
 
 -- | Evaluate an expression that must produce a boolean.
 evalBool :: Env -> Expr -> Either EvalError Bool

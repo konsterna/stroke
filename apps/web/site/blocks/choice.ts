@@ -1,10 +1,11 @@
-// Choice: choosing between two values - the comparisons, which
+// Choice: choosing between values - the comparisons, which
 // produce the booleans, the logic blocks, which combine them,
-// the not block, which negates one, and if, which chooses with
-// them. The
-// definitions and the Choice toolbox category; glue.ts assembles
-// the categories in palette order. The types are in defs.ts,
-// loaded before this file.
+// the not block, which negates one, if, which chooses with
+// them, and the match block, which chooses by a value's shape
+// (ADR 0025), with the pattern blocks its cases are made of.
+// The definitions and the Choice toolbox category; glue.ts
+// assembles the categories in palette order. The types are in
+// defs.ts, loaded before this file.
 
 // The category's colour, named once: the JSON definitions
 // below carry it as their colour, and the chain blocks in
@@ -77,7 +78,177 @@ const choiceBlocks: readonly JsonBlockDefinition[] = [
     colour: 40,
     tooltip: 'Choose between two values: the first when the condition is true, the second when it is false.',
   },
+  // The pattern blocks (ADR 0025): the shapes a match case
+  // looks for. A pattern is not a value, so these blocks offer
+  // a connection check of their own - 'Pattern' - which only a
+  // match case's pattern input (and a cons pattern's two
+  // inputs) accepts: a pattern cannot be dropped into an
+  // expression's socket, nor an expression into a pattern's
+  // place, and the core reads pattern blocks only in pattern
+  // position. The three literal patterns are three blocks,
+  // mirroring the three literal blocks of Values, because each
+  // carries its literal in a field of a different kind - a
+  // number field, a text field, a true/false dropdown.
+  {
+    type: 'stroke_pattern_number',
+    message0: '%1',
+    args0: [{type: 'field_number', name: 'NUM', value: 0}],
+    output: 'Pattern',
+    colour: 40,
+    tooltip: 'A number pattern: fits a value that is exactly this number.',
+  },
+  {
+    type: 'stroke_pattern_text',
+    message0: '"%1"',
+    args0: [{type: 'field_input', name: 'TEXT', text: 'hello'}],
+    output: 'Pattern',
+    colour: 40,
+    tooltip: 'A text pattern: fits a value that is exactly this text.',
+  },
+  {
+    type: 'stroke_pattern_bool',
+    message0: '%1',
+    args0: [
+      {
+        type: 'field_dropdown',
+        name: 'BOOL',
+        options: [
+          ['true', 'TRUE'],
+          ['false', 'FALSE'],
+        ],
+      },
+    ],
+    output: 'Pattern',
+    colour: 40,
+    tooltip: 'A true-or-false pattern: fits a value that is exactly this one.',
+  },
+  {
+    type: 'stroke_pattern_name',
+    message0: '%1',
+    args0: [{type: 'field_input', name: 'NAME', text: 'x'}],
+    output: 'Pattern',
+    colour: 40,
+    tooltip: 'A name pattern: fits any value, and binds it to this name in the case\u2019s answer, so the answer can use it.',
+  },
+  {
+    type: 'stroke_pattern_any',
+    message0: 'anything',
+    args0: [],
+    output: 'Pattern',
+    colour: 40,
+    tooltip: 'The anything pattern: fits any value, and binds nothing - the case for anything else.',
+  },
+  {
+    type: 'stroke_pattern_empty',
+    message0: '[ ]',
+    args0: [],
+    output: 'Pattern',
+    colour: 40,
+    tooltip: 'The empty-list pattern: fits the empty list, and nothing else.',
+  },
+  {
+    type: 'stroke_pattern_cons',
+    message0: '%1',
+    args0: [{type: 'input_value', name: 'HEAD', check: 'Pattern'}],
+    message1: ': %1',
+    args1: [{type: 'input_value', name: 'TAIL', check: 'Pattern'}],
+    // The closing row, as on the other containers (ADR 0015).
+    message2: '',
+    args2: [],
+    output: 'Pattern',
+    colour: 40,
+    tooltip: 'A pattern for a list with something in it: the first pattern fits the first item, the second fits the rest of the list, as a list of its own.',
+  },
 ];
+
+// The match block and the case block (ADR 0025). A match is
+// an expression: a header row - "match" and the value input
+// the cases are tried against - over one statement input,
+// CASES, whose stack holds the cases. A case is a block of
+// its own that stacks in that input and nowhere else: the
+// input and the case's own previous and next connections all
+// carry the check 'MatchCase', so a case fits only in a
+// match's mouth, and nothing else fits there. A case has two
+// rows of its own: "when" and its pattern input (checked
+// 'Pattern', so only pattern blocks fit it), and "then" -
+// stepped in, see matchBodyIndent below - and its body
+// input, the expression that is the case's answer. Cases are
+// added, removed, and reordered by dragging, as blocks are
+// stacked anywhere in Blockly, so neither block carries
+// shape state: there is no case count to save, and the core
+// parser reads the stack itself. The shape stays a
+// container's (ADR 0015), but the cases are real blocks
+// inside it, separated the way Scratch separates the
+// sections of a block: by block boundaries and the steps of
+// the outline, never by lines drawn between rows.
+//
+// The block classes are reached through the Blockly global,
+// and the instance types are the ones lists.ts declares from
+// it (StrokeBlock, StrokeBlockSvg, StrokeWorkspaceSvg,
+// StrokeConnection): the site compiles its scripts as one
+// program (site/tsconfig.json), so the types are shared even
+// though this file's script runs before lists'.
+
+// The step the "then" row takes in from the "when" row: a
+// label of non-breaking spaces in front of "then", about as
+// wide as the "when" label itself, so the body socket stands
+// under the pattern socket. Ordinary spaces would be
+// collapsed by the browser's text rendering; these cannot
+// be.
+const matchBodyIndent = '\u00A0\u00A0\u00A0\u00A0\u00A0\u00A0';
+
+const strokeMatchBlock = {
+  // The match itself: the header row and the mouth its cases
+  // stack in. An empty mouth is possible - a match a learner
+  // is still building - and the core refuses it by name, as
+  // a match with no case could fit nothing and answer
+  // nothing.
+  init: function (this: StrokeBlockSvg): void {
+    this.setColour(choiceColor);
+    // No output kind, like if's and let's: the kind of a
+    // match is its cases' bodies'.
+    this.setOutput(true, null);
+    // A code-defined block's inputs default to inline, but
+    // the header row and the mouth must stand one over
+    // another, so the match asks for external inputs
+    // explicitly (the chains' lesson, chains.ts).
+    this.setInputsInline(false);
+    this.setTooltip(
+      'Choose by the shape of a value: the case blocks stacked ' +
+        'inside are tried from the top, and the first pattern ' +
+        'that fits gives the answer.',
+    );
+    this.appendValueInput('VALUE').appendField('match');
+    this.appendStatementInput('CASES').setCheck('MatchCase');
+  },
+};
+
+const strokeMatchCaseBlock = {
+  // One case of a match: the pattern it looks for, and the
+  // answer it gives when the pattern fits. Its previous and
+  // next connections carry the same check as the match's
+  // cases input, so a case stacks in a match's mouth and
+  // nowhere else - and no other block stacks in the mouth.
+  init: function (this: StrokeBlockSvg): void {
+    this.setColour(choiceColor);
+    this.setInputsInline(false);
+    this.setPreviousStatement(true, 'MatchCase');
+    this.setNextStatement(true, 'MatchCase');
+    this.setTooltip(
+      'One case of a match: when the pattern fits the value, ' +
+        'the answer under "then" is the match\u2019s answer.',
+    );
+    const patternInput = this.appendValueInput('PATTERN');
+    patternInput.setCheck('Pattern');
+    patternInput.appendField('when');
+    this.appendValueInput('BODY')
+      .appendField(matchBodyIndent)
+      .appendField('then');
+  },
+};
+
+Blockly.Blocks['stroke_match'] = strokeMatchBlock;
+Blockly.Blocks['stroke_match_case'] = strokeMatchCaseBlock;
 
 const choiceToolbox: ToolboxCategory = {
   kind: 'category',
@@ -114,5 +285,30 @@ const choiceToolbox: ToolboxCategory = {
     },
     {kind: 'block', type: 'stroke_not', inputs: {A: shadowBool(false)}},
     {kind: 'block', type: 'stroke_if'},
+    {
+      // The match block (ADR 0025): an empty mouth that case
+      // blocks stack into. Its inputs arrive empty, as the if
+      // block's do: what a match is given, and what its cases
+      // look for, is the program the learner is writing.
+      kind: 'block',
+      type: 'stroke_match',
+    },
+    {
+      // One case of a match (ADR 0025), handed out beside the
+      // match: it stacks in the match's mouth and nowhere
+      // else. The pattern blocks it is made of follow below.
+      kind: 'block',
+      type: 'stroke_match_case',
+    },
+    // The pattern blocks the match's cases are made of, in
+    // the order a reader meets them: the literals, the name,
+    // anything, the empty list, and the cons.
+    {kind: 'block', type: 'stroke_pattern_number'},
+    {kind: 'block', type: 'stroke_pattern_text'},
+    {kind: 'block', type: 'stroke_pattern_bool'},
+    {kind: 'block', type: 'stroke_pattern_name'},
+    {kind: 'block', type: 'stroke_pattern_any'},
+    {kind: 'block', type: 'stroke_pattern_empty'},
+    {kind: 'block', type: 'stroke_pattern_cons'},
   ],
 };
