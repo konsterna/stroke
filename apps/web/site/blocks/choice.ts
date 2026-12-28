@@ -291,10 +291,23 @@ Blockly.Blocks['stroke_match_case'] = strokeMatchCaseBlock;
 // - and it is not an expression itself: it has no output
 // connection, and no previous or next connection either, so
 // it can only stand at the top of the workspace, alone, as
-// the whole program. Each slot's label carries the slot's
-// type, in the skeleton's own statement (docs/SPEC.md): a
-// learner reads what each slot must hold off the frame
-// itself. The core reads a workspace holding the frame as a
+// the whole program. Each slot carries a label: a learner
+// reads what each slot is for off the frame itself. The
+// label stands on a
+// row of its own, with the
+// slot's expression on the row below, stepped in by
+// matchBodyIndent - the match cases' reading, a header over
+// its tucked-in content - because a label riding on the
+// expression's own row floats at the middle of a tall slot,
+// away from the expression's top where the reading starts.
+// (A dummy input before a value input stands on its own row
+// when inputs are not inline, which is what makes the two
+// rows.) The labels are plain verb phrases - Initialize,
+// Update Model, Draw Updated Model - saying what each
+// slot does in a learner's words; the names they stand for
+// (init, update, view) and the slots' types live in the
+// code and docs/SPEC.md, and ADR 0026 states the mapping.
+// The core reads a workspace holding the frame as a
 // program, not an expression (Stroke.Blockly.parseProgram),
 // and refuses a second frame, a frame beside a loose block,
 // and a frame nested in an expression, each by name.
@@ -308,10 +321,12 @@ const strokeActivityBlock = {
         'function that draws the model in view, then press Run.',
     );
     this.appendDummyInput().appendField('activity');
-    this.appendValueInput('INIT').appendField('init :: Model');
-    this.appendValueInput('UPDATE')
-      .appendField('update :: Event -> Model -> Model');
-    this.appendValueInput('VIEW').appendField('view :: Model -> Picture');
+    this.appendDummyInput().appendField('Initialize');
+    this.appendValueInput('INIT').appendField(matchBodyIndent);
+    this.appendDummyInput().appendField('Update Model');
+    this.appendValueInput('UPDATE').appendField(matchBodyIndent);
+    this.appendDummyInput().appendField('Draw Updated Model');
+    this.appendValueInput('VIEW').appendField(matchBodyIndent);
   },
 };
 

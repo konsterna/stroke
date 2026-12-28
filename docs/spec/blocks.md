@@ -58,9 +58,10 @@ and the evaluator; any other block type is refused by name.
   - `stroke_activity` - the activity frame: the program
     skeleton itself, one top-level block holding the three
     expressions of an activity in its labelled inputs -
-    init, update, and view; a workspace holding one is a
-    program the shell runs, not an expression it evaluates
-    (Choice, ADR 0026).
+    Initialize, Update Model, and Draw Updated Model, over
+    the init, update, and view expressions; a workspace
+    holding one is a program the shell runs, not an
+    expression it evaluates (Choice, ADR 0026).
   - `stroke_let` - an immutable binding (Binding).
   - `stroke_var` - a reference to a name bound by a `let`
     (Binding).

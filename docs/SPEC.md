@@ -87,8 +87,10 @@ main = runActivity init update view
 
 As built (ADR 0026), the skeleton stands in the editor as one
 frame block holding the three expressions in labelled inputs -
-`init :: Model`, `update :: Event -> Model -> Model`,
-`view :: Model -> Picture` - and the frame is the entry point:
+the labels are the plain phrases Initialize (init), Update
+Model (update), and Draw Updated Model (view), the names and
+types above remaining the slots' statement here and in the
+code - and the frame is the entry point:
 there is no separate `main` block. `Event` is a built-in
 algebraic data type with two constructors: `Tick`, carrying the
 seconds since the activity started as an exact rational, and
