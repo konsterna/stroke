@@ -5,8 +5,8 @@
 module Stroke.EvalSpec (spec) where
 
 import Data.Ratio ((%))
-import Stroke.Ast (ArithOp (..), CompareOp (..), Expr (..), LogicOp (..))
-import Stroke.Eval (EvalError (..), eval)
+import Stroke.Ast (ArithOp (..), CompareOp (..), Expr (..), LogicOp (..), Pattern (..))
+import Stroke.Eval (EvalError (..), eval, matchPattern)
 import Stroke.Name (Name (..))
 import Stroke.TestHelpers
   ( addFn
@@ -158,3 +158,226 @@ spec = do
     it "propagates an error from inside a mapped function" $
       eval (MapExpr (Lambda (Name "x") (Arith Divide (Var (Name "x")) (num 0))) (listOf [1]))
         `shouldBe` Left DivisionByZero
+
+  describe "pattern matching" $ do
+    -- The match expression (ADR 0025): the value it is given is
+    -- tried against each case's pattern from the top, the first
+    -- pattern that fits wins, and its body is the answer, with
+    -- the names the pattern bound standing in it. A pattern
+    -- either fits a value or it does not - there is no third
+    -- outcome and no error in not fitting; the only refusal is
+    -- a match no case of which fits.
+    it "fits a number pattern by exact value" $ do
+      eval
+        ( MatchExpr
+            (num 2)
+            [ (NumberPattern 1, num 10)
+            , (NumberPattern 2, num 20)
+            ]
+        )
+        `shouldBe` Right (vnum 20)
+      eval
+        ( MatchExpr
+            (Arith Divide (num 1) (num 3))
+            [(NumberPattern (1 % 3), num 10), (WildcardPattern, num 20)]
+        )
+        `shouldBe` Right (vnum 10)
+    it "fits text and boolean patterns by their values" $ do
+      eval
+        ( MatchExpr
+            (TextLit "memo")
+            [ (TextPattern "turtle", num 10)
+            , (TextPattern "memo", num 20)
+            ]
+        )
+        `shouldBe` Right (vnum 20)
+      eval
+        ( MatchExpr
+            (BoolLit False)
+            [ (BoolPattern True, num 10)
+            , (BoolPattern False, num 20)
+            ]
+        )
+        `shouldBe` Right (vnum 20)
+    it "takes the first case whose pattern fits" $ do
+      eval
+        ( MatchExpr
+            (num 1)
+            [ (NumberPattern 1, num 10)
+            , (WildcardPattern, num 20)
+            ]
+        )
+        `shouldBe` Right (vnum 10)
+      eval
+        ( MatchExpr
+            (num 1)
+            [ (WildcardPattern, num 20)
+            , (NumberPattern 1, num 10)
+            ]
+        )
+        `shouldBe` Right (vnum 20)
+    it "binds a name pattern to the whole value" $
+      eval
+        ( MatchExpr
+            (listOf [1, 2])
+            [(NamePattern (Name "xs"), Var (Name "xs"))]
+        )
+        `shouldBe` Right (vlistOf [1, 2])
+    it "binds nothing for a wildcard pattern" $ do
+      eval
+        (MatchExpr (num 42) [(WildcardPattern, num 7)])
+        `shouldBe` Right (vnum 7)
+      eval
+        (MatchExpr (num 42) [(WildcardPattern, Var (Name "anything"))])
+        `shouldBe` Left (UnboundVariable (Name "anything"))
+    it "fits the empty-list pattern only to the empty list" $ do
+      eval
+        ( MatchExpr
+            (listOf [])
+            [ (NilPattern, num 10)
+            , (WildcardPattern, num 20)
+            ]
+        )
+        `shouldBe` Right (vnum 10)
+      eval
+        ( MatchExpr
+            (listOf [1])
+            [ (NilPattern, num 10)
+            , (WildcardPattern, num 20)
+            ]
+        )
+        `shouldBe` Right (vnum 20)
+    it "binds the head and the tail of a list for a cons pattern" $ do
+      let byHeadAndTail body =
+            MatchExpr
+              (listOf [1, 2, 3])
+              [ ( ConsPattern
+                    (NamePattern (Name "head"))
+                    (NamePattern (Name "tail"))
+                , body
+                )
+              ]
+      eval (byHeadAndTail (Var (Name "head"))) `shouldBe` Right (vnum 1)
+      eval (byHeadAndTail (Var (Name "tail")))
+        `shouldBe` Right (vlistOf [2, 3])
+    it "fits a pattern nested inside a cons pattern" $ do
+      -- 1 : rest - the head position holds a pattern of its
+      -- own, so the case fits only a list that starts with 1,
+      -- and binds the rest of it.
+      let startsWithOne scrutinee =
+            MatchExpr
+              scrutinee
+              [ ( ConsPattern
+                    (NumberPattern 1)
+                    (NamePattern (Name "rest"))
+                , Var (Name "rest")
+                )
+              , (WildcardPattern, listOf [])
+              ]
+      eval (startsWithOne (listOf [1, 2, 3]))
+        `shouldBe` Right (vlistOf [2, 3])
+      eval (startsWithOne (listOf [9, 2, 3]))
+        `shouldBe` Right (vlistOf [])
+    it "keeps a case's bindings inside that case's body" $ do
+      -- The name a pattern binds shadows an outer binding of
+      -- the same name inside its body, and only there: outside
+      -- the match, the outer binding is untouched.
+      let program =
+            Let
+              (Name "x")
+              (num 100)
+              ( Arith
+                  Add
+                  ( MatchExpr
+                      (listOf [7])
+                      [ ( ConsPattern
+                            (NamePattern (Name "x"))
+                            WildcardPattern
+                        , Var (Name "x")
+                        )
+                      ]
+                  )
+                  (Var (Name "x"))
+              )
+      eval program `shouldBe` Right (vnum 107)
+      -- A name bound by one case is not bound in another: the
+      -- second case below is the one taken, and its body asks
+      -- for a name only the first case would have bound.
+      eval
+        ( MatchExpr
+            (listOf [])
+            [ ( ConsPattern
+                  (NamePattern (Name "head"))
+                  WildcardPattern
+              , num 1
+              )
+            , (WildcardPattern, Var (Name "head"))
+            ]
+        )
+        `shouldBe` Left (UnboundVariable (Name "head"))
+    it "never evaluates the bodies of the cases it does not take" $ do
+      let unreachable = Arith Divide (num 1) (num 0)
+      eval
+        ( MatchExpr
+            (num 1)
+            [ (NumberPattern 1, num 10)
+            , (WildcardPattern, unreachable)
+            ]
+        )
+        `shouldBe` Right (vnum 10)
+    it "reports an error in the value itself, before any case" $
+      eval
+        ( MatchExpr
+            (Arith Divide (num 1) (num 0))
+            [(WildcardPattern, num 10)]
+        )
+        `shouldBe` Left DivisionByZero
+    it "refuses, by name, a match no case of which fits" $ do
+      eval
+        (MatchExpr (listOf [1]) [(NilPattern, num 10)])
+        `shouldBe` Left NoMatchingCase
+      eval
+        (MatchExpr (num 5) [(NumberPattern 6, num 10)])
+        `shouldBe` Left NoMatchingCase
+      eval (MatchExpr (num 5) []) `shouldBe` Left NoMatchingCase
+
+  describe "matchPattern" $ do
+    -- The pure matcher the match expression is built on: a
+    -- pattern and a value, answered with the bindings the fit
+    -- makes, or with no answer at all.
+    it "answers with no bindings for a fitting literal" $ do
+      matchPattern (NumberPattern 2) (vnum 2) `shouldBe` Just []
+      matchPattern (TextPattern "memo") (VText "memo") `shouldBe` Just []
+      matchPattern (BoolPattern True) (VBool True) `shouldBe` Just []
+    it "does not fit a literal of a different value or kind" $ do
+      matchPattern (NumberPattern 2) (vnum 3) `shouldBe` Nothing
+      matchPattern (NumberPattern 2) (VText "2") `shouldBe` Nothing
+      matchPattern (BoolPattern True) (vnum 1) `shouldBe` Nothing
+    it "binds the value for a name pattern, and nothing for a wildcard" $ do
+      matchPattern (NamePattern (Name "x")) (vnum 42)
+        `shouldBe` Just [(Name "x", vnum 42)]
+      matchPattern WildcardPattern (vnum 42) `shouldBe` Just []
+    it "fits the empty-list pattern only to the empty list" $ do
+      matchPattern NilPattern (VList []) `shouldBe` Just []
+      matchPattern NilPattern (vlistOf [1]) `shouldBe` Nothing
+      matchPattern NilPattern (vnum 0) `shouldBe` Nothing
+    it "binds the head and the tail for a cons pattern" $
+      matchPattern
+        ( ConsPattern
+            (NamePattern (Name "head"))
+            (NamePattern (Name "tail"))
+        )
+        (vlistOf [1, 2, 3])
+        `shouldBe` Just
+          [ (Name "head", vnum 1)
+          , (Name "tail", vlistOf [2, 3])
+          ]
+    it "does not fit a cons pattern to the empty list or a non-list" $ do
+      matchPattern
+        (ConsPattern WildcardPattern WildcardPattern)
+        (VList [])
+        `shouldBe` Nothing
+      matchPattern
+        (ConsPattern WildcardPattern WildcardPattern)
+        (vnum 1)
+        `shouldBe` Nothing

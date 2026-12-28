@@ -4,9 +4,9 @@
 module Stroke.BlocklySpec (spec) where
 
 import Data.Ratio ((%))
-import Stroke.Ast (ArithOp (..), CompareOp (..), Expr (..), LogicOp (..))
+import Stroke.Ast (ArithOp (..), CompareOp (..), Expr (..), LogicOp (..), Pattern (..))
 import Stroke.Blockly (BlocklyError (..), parseWorkspaceJson)
-import Stroke.Eval (eval)
+import Stroke.Eval (EvalError (..), eval)
 import Stroke.Name (Name (..))
 import Stroke.Picture (Color (..), Picture (..))
 import Stroke.Sound (Sound (..))
@@ -656,3 +656,105 @@ spec = do
             "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_or_chain\",\"extraState\":{\"rowCount\":2},\"inputs\":{\"ROW0\":{\"block\":{\"type\":\"stroke_bool\",\"fields\":{\"BOOL\":\"TRUE\"}}},\"ROW1\":{\"block\":{\"type\":\"stroke_compare\",\"fields\":{\"OP\":\"EQ\"},\"inputs\":{\"A\":{\"block\":{\"type\":\"stroke_divide\",\"inputs\":{\"A\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":1}}},\"B\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":0}}}}}},\"B\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":0}}}}}}}}]}}"
         )
         `shouldBe` Right (Right (VBool True))
+    -- The match block and the pattern blocks (ADR 0025): a
+    -- container whose cases pair a pattern with a body. The
+    -- patterns are blocks of their own, read only in a case's
+    -- pattern input; the case count in the block's saved state
+    -- is the editor's record of the shape, and the parser reads
+    -- the PATTERN and BODY inputs, not the count - the chain
+    -- blocks' rule, carried over.
+    it "parses a match over a list with empty, cons, and anything-else cases" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_match\",\"extraState\":{\"caseCount\":3},\"inputs\":{\"VALUE\":{\"block\":{\"type\":\"stroke_list\",\"extraState\":{\"itemCount\":2},\"inputs\":{\"ITEM0\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":1}}},\"ITEM1\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":2}}}}}},\"PATTERN0\":{\"block\":{\"type\":\"stroke_pattern_empty\"}},\"BODY0\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":0}}},\"PATTERN1\":{\"block\":{\"type\":\"stroke_pattern_cons\",\"inputs\":{\"HEAD\":{\"block\":{\"type\":\"stroke_pattern_name\",\"fields\":{\"NAME\":\"first\"}}},\"TAIL\":{\"block\":{\"type\":\"stroke_pattern_name\",\"fields\":{\"NAME\":\"rest\"}}}}}},\"BODY1\":{\"block\":{\"type\":\"stroke_var\",\"fields\":{\"NAME\":\"first\"}}},\"PATTERN2\":{\"block\":{\"type\":\"stroke_pattern_any\"}},\"BODY2\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":99}}}}}]}}"
+        `shouldBe` Right
+          ( MatchExpr
+              (ListLit [num 1, num 2])
+              [ (NilPattern, num 0)
+              , ( ConsPattern
+                    (NamePattern (Name "first"))
+                    (NamePattern (Name "rest"))
+                , Var (Name "first")
+                )
+              , (WildcardPattern, num 99)
+              ]
+          )
+    it "parses the three literal pattern blocks" $ do
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_match\",\"inputs\":{\"VALUE\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":2}}},\"PATTERN0\":{\"block\":{\"type\":\"stroke_pattern_number\",\"fields\":{\"NUM\":2}}},\"BODY0\":{\"block\":{\"type\":\"stroke_text\",\"fields\":{\"TEXT\":\"two\"}}}}}]}}"
+        `shouldBe` Right
+          (MatchExpr (num 2) [(NumberPattern 2, TextLit "two")])
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_match\",\"inputs\":{\"VALUE\":{\"block\":{\"type\":\"stroke_text\",\"fields\":{\"TEXT\":\"memo\"}}},\"PATTERN0\":{\"block\":{\"type\":\"stroke_pattern_text\",\"fields\":{\"TEXT\":\"memo\"}}},\"BODY0\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":1}}}}}]}}"
+        `shouldBe` Right
+          (MatchExpr (TextLit "memo") [(TextPattern "memo", num 1)])
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_match\",\"inputs\":{\"VALUE\":{\"block\":{\"type\":\"stroke_bool\",\"fields\":{\"BOOL\":\"TRUE\"}}},\"PATTERN0\":{\"block\":{\"type\":\"stroke_pattern_bool\",\"fields\":{\"BOOL\":\"TRUE\"}}},\"BODY0\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":1}}}}}]}}"
+        `shouldBe` Right
+          (MatchExpr (BoolLit True) [(BoolPattern True, num 1)])
+    it "parses a pattern nested inside a cons pattern" $
+      -- 1 : rest - the head of the cons is a number pattern,
+      -- the tail a name: patterns hold patterns.
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_match\",\"inputs\":{\"VALUE\":{\"block\":{\"type\":\"stroke_list\",\"extraState\":{\"itemCount\":2},\"inputs\":{\"ITEM0\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":1}}},\"ITEM1\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":2}}}}}},\"PATTERN0\":{\"block\":{\"type\":\"stroke_pattern_cons\",\"inputs\":{\"HEAD\":{\"block\":{\"type\":\"stroke_pattern_number\",\"fields\":{\"NUM\":1}}},\"TAIL\":{\"block\":{\"type\":\"stroke_pattern_name\",\"fields\":{\"NAME\":\"rest\"}}}}}},\"BODY0\":{\"block\":{\"type\":\"stroke_var\",\"fields\":{\"NAME\":\"rest\"}}}}}]}}"
+        `shouldBe` Right
+          ( MatchExpr
+              (ListLit [num 1, num 2])
+              [ ( ConsPattern
+                    (NumberPattern 1)
+                    (NamePattern (Name "rest"))
+                , Var (Name "rest")
+                )
+              ]
+          )
+    it "allows the same name in two different cases" $
+      -- Each case's bindings live in its own body, so a name
+      -- may be bound once per case - only a repetition inside
+      -- one pattern is a refusal (the next example).
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_match\",\"inputs\":{\"VALUE\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":1}}},\"PATTERN0\":{\"block\":{\"type\":\"stroke_pattern_name\",\"fields\":{\"NAME\":\"x\"}}},\"BODY0\":{\"block\":{\"type\":\"stroke_var\",\"fields\":{\"NAME\":\"x\"}}},\"PATTERN1\":{\"block\":{\"type\":\"stroke_pattern_name\",\"fields\":{\"NAME\":\"x\"}}},\"BODY1\":{\"block\":{\"type\":\"stroke_var\",\"fields\":{\"NAME\":\"x\"}}}}}]}}"
+        `shouldBe` Right
+          ( MatchExpr
+              (num 1)
+              [ (NamePattern (Name "x"), Var (Name "x"))
+              , (NamePattern (Name "x"), Var (Name "x"))
+              ]
+          )
+    it "refuses a pattern that binds one name twice, by name" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_match\",\"inputs\":{\"VALUE\":{\"block\":{\"type\":\"stroke_list\",\"extraState\":{\"itemCount\":1},\"inputs\":{\"ITEM0\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":1}}}}}},\"PATTERN0\":{\"block\":{\"type\":\"stroke_pattern_cons\",\"inputs\":{\"HEAD\":{\"block\":{\"type\":\"stroke_pattern_name\",\"fields\":{\"NAME\":\"x\"}}},\"TAIL\":{\"block\":{\"type\":\"stroke_pattern_name\",\"fields\":{\"NAME\":\"x\"}}}}}},\"BODY0\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":0}}}}}]}}"
+        `shouldBe` Left
+          (DuplicatePatternBinding "stroke_match" (Name "x"))
+    it "refuses a block that is not a pattern in a pattern's place, by name" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_match\",\"inputs\":{\"VALUE\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":1}}},\"PATTERN0\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":1}}},\"BODY0\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":0}}}}}]}}"
+        `shouldBe` Left (NotAPatternBlock "stroke_number")
+    it "reports a match with no cases as missing its first pattern" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_match\",\"extraState\":{\"caseCount\":0},\"inputs\":{\"VALUE\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":1}}}}}]}}"
+        `shouldBe` Left (MissingInput "stroke_match" "PATTERN0")
+    it "reports a match case without a body by name" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_match\",\"inputs\":{\"VALUE\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":1}}},\"PATTERN0\":{\"block\":{\"type\":\"stroke_pattern_any\"}}}}]}}"
+        `shouldBe` Left (MissingInput "stroke_match" "BODY0")
+    it "reports a match without a value by name" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_match\",\"inputs\":{\"PATTERN0\":{\"block\":{\"type\":\"stroke_pattern_any\"}},\"BODY0\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":0}}}}}]}}"
+        `shouldBe` Left (MissingInput "stroke_match" "VALUE")
+    it "reports a name pattern with a blank name as an invalid field" $
+      parseWorkspaceJson
+        "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_match\",\"inputs\":{\"VALUE\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":1}}},\"PATTERN0\":{\"block\":{\"type\":\"stroke_pattern_name\",\"fields\":{\"NAME\":\"  \"}}},\"BODY0\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":0}}}}}]}}"
+        `shouldBe` Left (InvalidField "stroke_pattern_name" "NAME")
+    it "evaluates a parsed match: the cons case binds the head" $
+      fmap
+        eval
+        ( parseWorkspaceJson
+            "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_match\",\"extraState\":{\"caseCount\":3},\"inputs\":{\"VALUE\":{\"block\":{\"type\":\"stroke_list\",\"extraState\":{\"itemCount\":2},\"inputs\":{\"ITEM0\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":1}}},\"ITEM1\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":2}}}}}},\"PATTERN0\":{\"block\":{\"type\":\"stroke_pattern_empty\"}},\"BODY0\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":0}}},\"PATTERN1\":{\"block\":{\"type\":\"stroke_pattern_cons\",\"inputs\":{\"HEAD\":{\"block\":{\"type\":\"stroke_pattern_name\",\"fields\":{\"NAME\":\"first\"}}},\"TAIL\":{\"block\":{\"type\":\"stroke_pattern_name\",\"fields\":{\"NAME\":\"rest\"}}}}}},\"BODY1\":{\"block\":{\"type\":\"stroke_var\",\"fields\":{\"NAME\":\"first\"}}},\"PATTERN2\":{\"block\":{\"type\":\"stroke_pattern_any\"}},\"BODY2\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":99}}}}}]}}"
+        )
+        `shouldBe` Right (Right (vnum 1))
+    it "evaluates a parsed match no case fits as the named refusal" $
+      fmap
+        eval
+        ( parseWorkspaceJson
+            "{\"blocks\":{\"blocks\":[{\"type\":\"stroke_match\",\"inputs\":{\"VALUE\":{\"block\":{\"type\":\"stroke_list\",\"extraState\":{\"itemCount\":1},\"inputs\":{\"ITEM0\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":1}}}}}},\"PATTERN0\":{\"block\":{\"type\":\"stroke_pattern_empty\"}},\"BODY0\":{\"block\":{\"type\":\"stroke_number\",\"fields\":{\"NUM\":0}}}}}]}}"
+        )
+        `shouldBe` Right (Left NoMatchingCase)
