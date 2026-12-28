@@ -106,6 +106,12 @@ a pen agent. Never describe planned work as existing, anywhere.
   an ADR. Never claim a check, a build, or a browser run that was
   not actually done; partial verification is reported as partial.
 
+- **File size (the maintainer's coding conventions):** a source
+  file past 1000 lines is split along its natural seams, with
+  types moved into files of their own. A split is its own
+  change - refactoring only, behaviour unchanged, the same
+  test counts - never a side effect of feature work.
+
 ## Workflow
 
 - Work lands as local commits with clear English messages

@@ -22,6 +22,14 @@ common options
 executable stroke-web
   import:           options
   main-is:          Main.hs
+  other-modules:
+    Stroke.Web.Format,
+    Stroke.Web.Picture,
+    Stroke.Web.Playback,
+    Stroke.Web.Present,
+    Stroke.Web.Types,
+    Stroke.Web.View,
+    Stroke.Web.Wire
   hs-source-dirs:   app
   default-language: GHC2021
   ghc-options:      -Wall

@@ -1,0 +1,163 @@
+{-# LANGUAGE OverloadedStrings #-}
+
+-- | How the shell words what the core decided: values,
+-- events, and numbers written for a learner to read, and the
+-- core's refusals described in the editor's own words.
+--
+-- The functional concept this module demonstrates is
+-- rendering as a pure function. Nothing here touches the
+-- page; each function takes a value the core produced and
+-- answers the one text the console or an alert should show,
+-- so the wording is decided in exactly one place and can be
+-- read - and checked - without a browser. The core keeps
+-- its numbers exact and its errors as data; this module is
+-- where exactness is kept in the writing (a third is @1\/3@,
+-- never 0.333...) and where a refusal becomes a sentence.
+module Stroke.Web.Format
+  ( formatValue
+  , describeBlocklyError
+  , describeProjectError
+  , describeEvalError
+  )
+where
+
+import Data.Ratio (denominator, numerator)
+import Data.Text (Text)
+import qualified Data.Text as Text
+import Stroke.Blockly (BlocklyError (..))
+import Stroke.Eval (EvalError (..))
+import Stroke.Event (Event (..))
+import Stroke.Name (Name (..))
+import Stroke.Picture (Color (..), colorHex)
+import Stroke.Project (ProjectError (..))
+import Stroke.Sound (soundLength)
+import Stroke.Value (Value (..))
+
+-- | A value, written the way a learner should read it: exact
+-- numbers stay exact (a third is @1\/3@, not 0.333...), text is
+-- shown as itself, a function is named as what it is rather than
+-- printed as its innards. A named color is shown by its name,
+-- the word the learner picked; a mixed color has no name, so
+-- it is shown as the hex it resolves to - the one canonical
+-- rendering the core keeps for every color. A sound is named
+-- by the one fact a learner can check without hearing it: how
+-- long it lasts, in beats - @<sound: 8 beats>@, with the
+-- singular for a sound of exactly one beat. An event is
+-- written in its block's words, by the numbers it carries
+-- ('formatEvent').
+formatValue :: Value -> Text
+formatValue value = case value of
+  VNumber number -> formatNumber number
+  VText textValue -> textValue
+  VBool bool -> if bool then "true" else "false"
+  VList elements ->
+    "[" <> Text.intercalate ", " (map formatValue elements) <> "]"
+  VPicture _ -> "<picture>"
+  VColor color -> case color of
+    Rgb {} -> colorHex color
+    _ -> Text.pack (show color)
+  VSound sound ->
+    "<sound: "
+      <> formatNumber (soundLength sound)
+      <> " "
+      <> beatsWord (soundLength sound)
+      <> ">"
+  VEvent event -> formatEvent event
+  VClosure {} -> "<function>"
+
+-- | An event, written the way a learner should read it: a
+-- tick by the seconds it carries, a click by its two
+-- coordinates - the block's own words (tick, click) and the
+-- console's exact numbers. A model that keeps an event in it
+-- (an activity remembering the last click, say) reads in the
+-- console like this.
+formatEvent :: Event -> Text
+formatEvent event = case event of
+  Tick seconds -> "tick " <> formatNumber seconds
+  Click x y ->
+    "click " <> formatNumber x <> " " <> formatNumber y
+
+-- | A number, written exactly: whole numbers stay whole, and
+-- anything else is its numerator over its denominator - the
+-- console never prints a decimal approximation of a value.
+formatNumber :: Rational -> Text
+formatNumber number
+  | denominator number == 1 = Text.pack (show (numerator number))
+  | otherwise =
+      Text.pack (show (numerator number))
+        <> "/"
+        <> Text.pack (show (denominator number))
+
+-- | The word for a span of beats: the singular for exactly
+-- one, the plural otherwise - zero beats of silence is
+-- plural, as in English generally.
+beatsWord :: Rational -> Text
+beatsWord total = if total == 1 then "beat" else "beats"
+
+-- | A parse refusal, written for a learner: what was wrong, named
+-- in the same words the editor uses.
+describeBlocklyError :: BlocklyError -> Text
+describeBlocklyError err = case err of
+  MalformedJson _ -> "That workspace could not be read as JSON."
+  MalformedWorkspace _ -> "That workspace is not shaped like a workspace."
+  EmptyWorkspace -> "The workspace is empty - there is no program yet."
+  MultipleTopLevelBlocks count ->
+    "A program is one expression, but the workspace has "
+      <> Text.pack (show count)
+      <> " separate blocks."
+  UnsupportedBlock blockType ->
+    "The block \"" <> blockType <> "\" is not part of Stroke yet."
+  MissingField blockType fieldName ->
+    "The block \"" <> blockType <> "\" is missing its " <> fieldName <> "."
+  MissingInput blockType inputName ->
+    "The block \"" <> blockType <> "\" has nothing in its " <> inputName <> " yet."
+  InvalidField blockType fieldName ->
+    "The " <> fieldName <> " of the block \"" <> blockType <> "\" is not usable."
+  NotAPatternBlock blockType ->
+    "The block \"" <> blockType <> "\" is not a pattern."
+  NotAMatchCaseBlock blockType ->
+    "The block \"" <> blockType <> "\" is not a match case."
+  DuplicatePatternBinding blockType (Name name) ->
+    "The block \""
+      <> blockType
+      <> "\" binds the name \""
+      <> name
+      <> "\" twice in one pattern."
+  MultipleActivityFrames count ->
+    "A program has one activity frame, but the workspace has "
+      <> Text.pack (show count)
+      <> "."
+  ActivityFrameBesideOtherBlocks count ->
+    "The activity frame is the whole program, but the workspace has "
+      <> Text.pack (show count)
+      <> " separate blocks."
+  NestedActivityFrame blockType ->
+    "The block \""
+      <> blockType
+      <> "\" is a whole program, not a value - it cannot stand inside another block."
+
+-- | A project-file refusal, written for a learner
+-- (ADR 0021): what the file turned out to be, in words that
+-- say what to do next by implication - a different file, or a
+-- newer Stroke.
+describeProjectError :: ProjectError -> Text
+describeProjectError err = case err of
+  NotAProjectFile -> "That file is not a Stroke project."
+  NewerProjectVersion _ ->
+    "That project was made by a newer Stroke, and this Stroke cannot open it yet."
+  UnreadableProjectWorkspace -> "That project's blocks could not be read."
+
+-- | An evaluation refusal, written for a learner.
+describeEvalError :: EvalError -> Text
+describeEvalError err = case err of
+  UnboundVariable (Name name) ->
+    "The name \"" <> name <> "\" has no value yet."
+  TypeMismatch expected actual ->
+    "Expected a "
+      <> Text.pack (show expected)
+      <> " but found a "
+      <> Text.pack (show actual)
+      <> "."
+  DivisionByZero -> "Division by zero has no answer."
+  NotComparable _ -> "Functions cannot be compared."
+  NoMatchingCase -> "None of the match's cases fits the value."
