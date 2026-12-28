@@ -24,8 +24,8 @@
 // browser APIs, the check primitives, and the block builders.
 // The checks themselves live in the per-area modules
 // (shell.mts, blocks.mts, pictures.mts, sound.mts,
-// projects.mts); run.mts is the runner that opens the page
-// and calls them in order.
+// projects.mts, activities.mts); run.mts is the runner that
+// opens the page and calls them in order.
 
 import {JSDOM, VirtualConsole} from 'jsdom';
 import {readFileSync, writeFileSync} from 'node:fs';
@@ -1016,6 +1016,96 @@ export function consPatternBlock(
   connect(block, 'HEAD', head);
   connect(block, 'TAIL', tail);
   return block;
+}
+
+// A tick pattern block (choice.ts, ADR 0026): the pattern in
+// its SECONDS input is the one the tick's seconds must fit.
+export function tickPatternBlock(
+  workspace: WorkspaceSvg,
+  inner: BlockSvg,
+): BlockSvg {
+  const block = freshBlock(workspace, 'stroke_pattern_tick');
+  connect(block, 'SECONDS', inner);
+  return block;
+}
+
+// A click pattern block (choice.ts, ADR 0026): the patterns
+// in its X and Y inputs are the ones the click's two
+// coordinates must fit.
+export function clickPatternBlock(
+  workspace: WorkspaceSvg,
+  xPattern: BlockSvg,
+  yPattern: BlockSvg,
+): BlockSvg {
+  const block = freshBlock(workspace, 'stroke_pattern_click');
+  connect(block, 'X', xPattern);
+  connect(block, 'Y', yPattern);
+  return block;
+}
+
+// The activity frame block (choice.ts, ADR 0026): the whole
+// program's skeleton, holding the starting model in INIT, the
+// event-answering function in UPDATE, and the drawing
+// function in VIEW. It has no output connection - it is not
+// an expression - so it is built standing alone, never
+// connected into anything.
+export function activityBlock(
+  workspace: WorkspaceSvg,
+  init: BlockSvg,
+  update: BlockSvg,
+  view: BlockSvg,
+): BlockSvg {
+  const block = freshBlock(workspace, 'stroke_activity');
+  connect(block, 'INIT', init);
+  connect(block, 'UPDATE', update);
+  connect(block, 'VIEW', view);
+  return block;
+}
+
+// The stage's activity controls (ADR 0026): the buttons the
+// shell renders in the stage in activity mode - Run and Reset
+// while idle, Stop and Reset while running - and none at all
+// in expression mode. Found by their labels, as a learner
+// reads them.
+export const activityControls = (): HTMLElement[] =>
+  Array.from(
+    document.querySelectorAll<HTMLElement>('.stage .activity-control'),
+  );
+
+export const activityControl = (label: string): HTMLElement | null =>
+  activityControls().find((item) => item.textContent === label) ?? null;
+
+export const activityControlLabels = (): string[] =>
+  activityControls().map((item) => item.textContent ?? '');
+
+// Deliver a stage click to the shell, at the boundary the
+// glue itself calls: window.strokeOnStageClick is where the
+// glue's pixel-to-coordinate mapping arrives (site/glue.ts),
+// so the checks drive the mapping's answer - a point in the
+// picture's coordinates - rather than a pixel jsdom cannot
+// place on a stage it cannot lay out. The shell installs the
+// callback when it starts; its absence is a broken page.
+export function stageClick(x: number, y: number): void {
+  const callback = window.strokeOnStageClick;
+  if (callback === undefined) {
+    throw new Error('The shell did not install window.strokeOnStageClick.');
+  }
+  callback(x, y);
+}
+
+// Deliver one tick of the activity clock to the shell, at the
+// boundary the shell's own timer calls: the timer the shell
+// installs fires window.strokeOnActivityTick at the fixed
+// step, and the checks call it directly so a run's ticks are
+// counted, not waited for. (The real timer also fires during
+// the activity checks; the checks are written so its ticks
+// change nothing they assert exactly - see activities.mts.)
+export function activityTick(): void {
+  const callback = window.strokeOnActivityTick;
+  if (callback === undefined) {
+    throw new Error('The shell did not install window.strokeOnActivityTick.');
+  }
+  callback();
 }
 
 // One case of a match: a case block of its own (choice.ts,

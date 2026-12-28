@@ -85,6 +85,26 @@ main = runActivity init update view
   event list: replay, rewind, and time travel need no extra
   machinery.
 
+As built (ADR 0026), the skeleton stands in the editor as one
+frame block holding the three expressions in labelled inputs -
+`init :: Model`, `update :: Event -> Model -> Model`,
+`view :: Model -> Picture` - and the frame is the entry point:
+there is no separate `main` block. `Event` is a built-in
+algebraic data type with two constructors: `Tick`, carrying the
+seconds since the activity started as an exact rational, and
+`Click`, carrying a stage click's coordinates in the stage's
+own coordinate system, also exact. Its constructors are
+patterns, matched like the list's two shapes. Time is told only
+as ticks, at a fixed thirty steps per second, so a step count
+names the same moment in every replay of a run. A key press is
+the named next event, recorded in ADR 0026 and not built. The
+core runs a program purely - start, step, and a fold over an
+event list - and the shell's activity mode renders that fold:
+Run, Stop, and Reset on the stage pane, the model in the
+console after each event, and editing the workspace stops a
+run, because the program being edited is not the program that
+started.
+
 ## Two layers
 
 ### 1. Pure layer
