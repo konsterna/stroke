@@ -89,26 +89,27 @@
   color: #ffffff;
 }
 
-/* The tag notes' text (ADR 0027, site/tags.ts): the notes'
-   words are SVG text in Blockly's bubble canvas. They do not
-   wear Blockly's blocklyText class - Blockly paints that
-   class's text white, for words standing on coloured blocks,
-   and the notes' words are dark on pale paper - so the class
-   is left off in tags.ts and the font is given here. The
-   fills themselves are the notes' own attributes, set per
-   element and per state in tags.ts. */
+/* The tag sheets' text (ADR 0027, site/tags.ts): the sheets'
+   words are SVG text in the glue's own layer inside the
+   block canvas. They do not wear Blockly's blocklyText class
+   - Blockly paints that class's text white, for words
+   standing on coloured blocks, and the sheets' words are
+   dark on pale paper - so the class is left off in tags.ts
+   and the font is given here. The fills themselves are the
+   sheets' own attributes, set per element and per state in
+   tags.ts. */
 
-.stroke-tag-note text {
+.stroke-tag-sheet text {
   font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
 }
 
-/* The tag note's editor (ADR 0027, site/tags.ts): an HTML form
-   inside the note bubble's SVG, the one piece of the notes
-   that is not SVG of Blockly's own. It lives inside Blockly's
-   bubble DOM, so its rules live here with the other
-   Blockly-surface overrides. The claim is a sentence with two
-   blanks; the blanks size to the answers learners write in
-   them, and the button is the note's own quiet furniture. */
+/* The tag sheet's editor (ADR 0027, site/tags.ts): an HTML
+   form inside a row of the sheet's SVG, the one piece of the
+   sheets that is not SVG. It lives inside Blockly's canvas
+   DOM, so its rules live here with the other Blockly-surface
+   overrides. The claim is a sentence with two blanks; the
+   blanks size to the answers learners write in them, and the
+   button is the sheet's own quiet furniture. */
 
 .stroke-tag-editor {
   font-family: sans-serif;
