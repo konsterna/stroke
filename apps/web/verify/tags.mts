@@ -1,21 +1,24 @@
 // The tag checks (ADR 0027): claims tied to blocks from the
 // block's right-click menu - "Add Tag", in the seat Scratch's
 // "Add Comment" occupies, there being no comments in Stroke -
-// each tag a note tied to its block, showing its claim and its
-// state, edited in the note itself. The states are the Haskell
+// one sheet of tags per block, tied to it by a rope, the tags
+// as rows in the sheet, each row showing its claim and its
+// state, edited in the row itself. The states are the Haskell
 // shell's, computed by the core and handed over the wire; the
-// notes are the glue's drawing of them. These checks drive the
-// real paths a learner takes: the registered menu item's own
-// callback (what a click on the menu calls), the note's own
-// editor fields and buttons, and the load path of the File
-// menu. jsdom cannot see pixels, so - as everywhere in this
-// harness - the assertions are on the DOM the page builds:
-// the notes' text, their states, and the data on the blocks.
+// sheet and its rope are the glue's drawing of them. These
+// checks drive the real paths a learner takes: the registered
+// menu item's own callback (what a click on the menu calls),
+// the row's own editor fields and buttons, the sheet's header
+// furniture, and the load path of the File menu. jsdom cannot
+// see pixels, so - as everywhere in this harness - the
+// assertions are on the DOM the page builds: the sheets' and
+// rows' text and states, the rope's endpoints against the
+// block's own geometry, and the data on the blocks.
 
 import {readFileSync} from 'node:fs';
 import {dirname, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import type {WorkspaceSvg} from 'blockly';
+import type {BlockSvg, WorkspaceSvg} from 'blockly';
 import {
   checkNow,
   connect,
@@ -31,35 +34,50 @@ import {
   window,
 } from './harness.mts';
 
-// The notes tied to one block, as DOM elements: the glue
-// marks each tag's note with the block's id, the editor's own
-// name for the block, which is how a state finds its note.
-function notesOf(blockId: string): Element[] {
-  return Array.from(document.querySelectorAll('.stroke-tag-note')).filter(
-    (note) => note.getAttribute('data-tag-block') === blockId,
+// The sheet tied to one block, as a DOM element: the glue
+// marks each block's sheet with the block's id, the editor's
+// own name for the block, which is how a state finds its
+// sheet. One block has at most one sheet, however many tags
+// it carries - the tags are rows in the sheet.
+function sheetsOf(blockId: string): Element[] {
+  return Array.from(document.querySelectorAll('.stroke-tag-sheet')).filter(
+    (sheet) => sheet.getAttribute('data-tag-block') === blockId,
   );
 }
 
-function noteText(note: Element): string {
-  return note.textContent ?? '';
+// The rope tied to one block: the straight line from the
+// block's edge to its sheet's edge, in the glue's own layer.
+function ropesOf(blockId: string): Element[] {
+  return Array.from(document.querySelectorAll('.stroke-tag-rope')).filter(
+    (rope) => rope.getAttribute('data-tag-block') === blockId,
+  );
 }
 
-// The state one note's chip reports: 'holds', 'misses', or
+// The rows in a sheet, one per tag, in the tags' order.
+function rowsOf(sheet: Element): Element[] {
+  return Array.from(sheet.querySelectorAll('.stroke-tag-row'));
+}
+
+function rowText(row: Element): string {
+  return row.textContent ?? '';
+}
+
+// The state one row's chip reports: 'holds', 'misses', or
 // 'blind', as the shell named it over the wire.
-function noteState(note: Element): string | null {
+function rowState(row: Element): string | null {
   return (
-    note.querySelector('.stroke-tag-chip')?.getAttribute('data-state') ?? null
+    row.querySelector('.stroke-tag-chip')?.getAttribute('data-state') ?? null
   );
 }
 
-// The editor open in a note, if one is: the note's own form,
+// The editor open in a row, if one is: the row's own form,
 // with the claim's two blanks.
-function editorOf(note: Element): Element | null {
-  return note.querySelector('.stroke-tag-editor');
+function editorOf(row: Element): Element | null {
+  return row.querySelector('.stroke-tag-editor');
 }
 
-function setEditorField(note: Element, fieldClass: string, value: string): void {
-  const input = note.querySelector<HTMLInputElement>(`.${fieldClass}`);
+function setEditorField(row: Element, fieldClass: string, value: string): void {
+  const input = row.querySelector<HTMLInputElement>(`.${fieldClass}`);
   if (input === null) {
     throw new Error(`The tag editor has no .${fieldClass} field.`);
   }
@@ -73,23 +91,113 @@ function clickElement(element: Element | null, what: string): void {
   element.dispatchEvent(new window.MouseEvent('click', {bubbles: true}));
 }
 
-// Press the editor's Done in a note, the way a learner does:
-// the fields hold what was typed, and the press is the note's
+// Press the editor's Done in a row, the way a learner does:
+// the fields hold what was typed, and the press is the row's
 // own button.
-function finishEditing(note: Element): void {
+function finishEditing(row: Element): void {
   clickElement(
-    note.querySelector('.stroke-tag-done'),
+    row.querySelector('.stroke-tag-done'),
     'the tag editor’s Done button',
   );
 }
 
-// Open a note's editor by clicking the note's face, as a
+// Open a row's editor by clicking the row's claim, as a
 // learner does.
-function openEditor(note: Element): void {
-  clickElement(
-    note.querySelector('.stroke-tag-claim'),
-    'the tag note’s claim',
+function openEditor(row: Element): void {
+  clickElement(row.querySelector('.stroke-tag-claim'), 'the tag row’s claim');
+}
+
+// A pointer press, move, or release at a client position,
+// dispatched the way the browser delivers them: the press on
+// the element under the pointer, the move and the release on
+// the window, as a drag delivers them.
+function pointerDown(element: Element, x: number, y: number): void {
+  element.dispatchEvent(
+    new window.MouseEvent('pointerdown', {
+      bubbles: true,
+      clientX: x,
+      clientY: y,
+    }),
   );
+}
+
+function pointerMove(x: number, y: number): void {
+  window.dispatchEvent(
+    new window.MouseEvent('pointermove', {clientX: x, clientY: y}),
+  );
+}
+
+function pointerUp(x: number, y: number): void {
+  window.dispatchEvent(
+    new window.MouseEvent('pointerup', {clientX: x, clientY: y}),
+  );
+}
+
+// The sheet's position in workspace coordinates, read from
+// the transform the glue sets on it.
+function sheetPosition(sheet: Element): {x: number; y: number} {
+  const transform = sheet.getAttribute('transform') ?? '';
+  const match = /translate\(\s*(-?[\d.]+)[\s,]+(-?[\d.]+)\s*\)/.exec(transform);
+  if (match === null) {
+    throw new Error(`The sheet has no readable position: ${transform}`);
+  }
+  return {x: Number(match[1]), y: Number(match[2])};
+}
+
+// The sheet's height, from its paper: the rect the glue sizes
+// to the sheet.
+function sheetHeight(sheet: Element): number {
+  const paper = sheet.querySelector('.stroke-tag-paper');
+  return Number(paper?.getAttribute('height') ?? '0');
+}
+
+// A rope's endpoints, as the glue drew them.
+function ropeEnds(rope: Element): {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+} {
+  return {
+    x1: Number(rope.getAttribute('x1')),
+    y1: Number(rope.getAttribute('y1')),
+    x2: Number(rope.getAttribute('x2')),
+    y2: Number(rope.getAttribute('y2')),
+  };
+}
+
+function near(actual: number, expected: number): boolean {
+  return Math.abs(actual - expected) <= 2;
+}
+
+// The tag envelope in a block's saved data, read as data:
+// the serialization's blocks, found by id, their data parsed
+// as the JSON envelope it is (ADR 0027), rather than text
+// matched inside the escaped string.
+function savedEnvelope(
+  saved: string,
+  blockId: string,
+): {strokeTags?: unknown; strokeTagSheet?: unknown} | null {
+  const parsed: unknown = JSON.parse(saved);
+  if (typeof parsed !== 'object' || parsed === null) return null;
+  const blocks = (parsed as {blocks?: {blocks?: unknown}}).blocks?.blocks;
+  if (!Array.isArray(blocks)) return null;
+  const mine = blocks.find(
+    (block) =>
+      typeof block === 'object' &&
+      block !== null &&
+      (block as {id?: unknown}).id === blockId,
+  );
+  const data = (mine as {data?: unknown} | undefined)?.data;
+  if (typeof data !== 'string') return null;
+  try {
+    const envelope: unknown = JSON.parse(data);
+    return typeof envelope === 'object' && envelope !== null
+      ? (envelope as {strokeTags?: unknown; strokeTagSheet?: unknown})
+      : null;
+  } catch {
+    return null;
+  }
 }
 
 export async function runTagChecks(
@@ -127,7 +235,9 @@ export async function runTagChecks(
   );
 
   // A value tag, added the way a learner adds it: the menu
-  // item's own callback on a number block.
+  // item's own callback on a number block. One sheet stands
+  // tied to the block by one rope, with one row in it, its
+  // editor open.
   workspace.clear();
   const six = numberBlock(workspace, 6);
   outcomes.push(await expectConsole('a plain number program', '= 6'));
@@ -157,35 +267,106 @@ export async function runTagChecks(
       'the item’s precondition answers enabled for a number block',
     ),
   );
-  addTagItem.callback(
-    {block: six},
-    new window.Event('contextmenu'),
-    new window.Event('click'),
-    new Blockly.utils.Coordinate(0, 0),
-  );
+  const addTag = (block: BlockSvg): void => {
+    addTagItem.callback(
+      {block},
+      new window.Event('contextmenu'),
+      new window.Event('click'),
+      new Blockly.utils.Coordinate(0, 0),
+    );
+  };
+  addTag(six);
   outcomes.push(
     await expectCondition(
-      'adding a tag opens its note’s editor',
-      'one note stands tied to the block, its editor open',
-      () =>
-        notesOf(six.id).length === 1 &&
-        editorOf(notesOf(six.id)[0]!) !== null,
+      'adding a tag ties on a sheet with one row, its editor open',
+      'one sheet and one rope stand on the block, the row editing',
+      () => {
+        const sheets = sheetsOf(six.id);
+        return (
+          sheets.length === 1 &&
+          ropesOf(six.id).length === 1 &&
+          rowsOf(sheets[0]!).length === 1 &&
+          editorOf(rowsOf(sheets[0]!)[0]!) !== null
+        );
+      },
     ),
   );
-  const firstNote = notesOf(six.id)[0]!;
-  setEditorField(firstNote, 'stroke-tag-expected', '6');
-  finishEditing(firstNote);
+
+  // The sheet's form, in Scratch's comment arrangement: a
+  // header band across the top with the collapse triangle and
+  // the close, and the resize grip at the bottom-right.
+  const firstSheet = sheetsOf(six.id)[0]!;
+  outcomes.push(
+    checkNow(
+      'the sheet wears the comment form: band, collapse, close, grip',
+      firstSheet.querySelector('.stroke-tag-band') !== null &&
+        firstSheet.querySelector('.stroke-tag-collapse') !== null &&
+        firstSheet.querySelector('.stroke-tag-close') !== null &&
+        firstSheet.querySelector('.stroke-tag-grip') !== null,
+      'the band, its two ends, and the grip are all drawn',
+    ),
+  );
+
+  // The rope runs from the block's own edge to the sheet's
+  // own edge: its ends are where the two stand, read from
+  // the block's geometry and the sheet's, not from constants.
+  outcomes.push(
+    checkNow(
+      'the rope runs from the block’s edge to the sheet’s edge',
+      (() => {
+        const sheet = sheetsOf(six.id)[0]!;
+        const ends = ropeEnds(ropesOf(six.id)[0]!);
+        const at = six.getRelativeToSurfaceXY();
+        const size = six.getHeightWidth();
+        const sheetAt = sheetPosition(sheet);
+        return (
+          near(ends.x1, at.x + size.width) &&
+          near(ends.y1, at.y + size.height / 2) &&
+          near(ends.x2, sheetAt.x) &&
+          near(ends.y2, sheetAt.y + sheetHeight(sheet) / 2)
+        );
+      })(),
+      'the rope’s ends match the block’s right edge and the sheet’s left edge',
+    ),
+  );
+
+  // Dragging the block moves the rope's block end with it:
+  // the rope is recomputed from where the block now stands,
+  // so its start is the block's new edge, read from the block
+  // itself, and no longer its old one.
+  const ropeBeforeDrag = ropeEnds(ropesOf(six.id)[0]!);
+  six.moveBy(40, 24);
+  outcomes.push(
+    await expectCondition(
+      'moving the block moves the rope’s block end',
+      'the rope’s start is the block’s new right edge, and moved to reach it',
+      () => {
+        const ends = ropeEnds(ropesOf(six.id)[0]!);
+        const at = six.getRelativeToSurfaceXY();
+        const size = six.getHeightWidth();
+        return (
+          near(ends.x1, at.x + size.width) &&
+          near(ends.y1, at.y + size.height / 2) &&
+          !near(ends.x1, ropeBeforeDrag.x1)
+        );
+      },
+    ),
+  );
+
+  const firstRow = rowsOf(sheetsOf(six.id)[0]!)[0]!;
+  setEditorField(firstRow, 'stroke-tag-expected', '6');
+  finishEditing(firstRow);
   outcomes.push(
     await expectCondition(
       'a true value tag holds',
-      'the note claims “the answer is 6” and its chip says holds',
+      'the row claims “the answer is 6” and its chip says holds',
       () => {
-        const notes = notesOf(six.id);
+        const rows = rowsOf(sheetsOf(six.id)[0]!);
         return (
-          notes.length === 1 &&
-          noteText(notes[0]!).includes('the answer is 6') &&
-          noteText(notes[0]!).includes('right') &&
-          noteState(notes[0]!) === 'holds'
+          rows.length === 1 &&
+          rowText(rows[0]!).includes('the answer is 6') &&
+          rowText(rows[0]!).includes('right') &&
+          rowState(rows[0]!) === 'holds'
         );
       },
     ),
@@ -194,76 +375,76 @@ export async function runTagChecks(
     await expectConsole('the program is untouched by its tag', '= 6'),
   );
 
-  // Editing the claim in the note turns it into a miss, and
+  // Editing the claim in the row turns it into a miss, and
   // the miss names the real answer beside the claim.
-  openEditor(notesOf(six.id)[0]!);
-  const editingNote = notesOf(six.id)[0]!;
-  setEditorField(editingNote, 'stroke-tag-expected', '7');
-  finishEditing(editingNote);
+  openEditor(rowsOf(sheetsOf(six.id)[0]!)[0]!);
+  const editingRow = rowsOf(sheetsOf(six.id)[0]!)[0]!;
+  setEditorField(editingRow, 'stroke-tag-expected', '7');
+  finishEditing(editingRow);
   outcomes.push(
     await expectCondition(
       'a false value tag misses, naming the real answer',
-      'the note says “you said 7; the answer is 6” and its chip says misses',
+      'the row says “you said 7; the answer is 6” and its chip says misses',
       () => {
-        const notes = notesOf(six.id);
+        const rows = rowsOf(sheetsOf(six.id)[0]!);
         return (
-          notes.length === 1 &&
-          noteText(notes[0]!).includes('you said 7; the answer is 6') &&
-          noteState(notes[0]!) === 'misses'
+          rows.length === 1 &&
+          rowText(rows[0]!).includes('you said 7; the answer is 6') &&
+          rowState(rows[0]!) === 'misses'
         );
       },
     ),
   );
 
+  // Collapsing folds the whole sheet to its band; the rope
+  // stays tied on. Standing it back up brings the rows back.
+  const fullHeight = sheetHeight(sheetsOf(six.id)[0]!);
+  clickElement(
+    sheetsOf(six.id)[0]!.querySelector('.stroke-tag-collapse'),
+    'the sheet’s collapse triangle',
+  );
+  outcomes.push(
+    checkNow(
+      'collapsing folds the sheet to its band, the rope still tied',
+      sheetHeight(sheetsOf(six.id)[0]!) < fullHeight &&
+        ropesOf(six.id).length === 1,
+      'the sheet is shorter than its full height and its rope remains',
+    ),
+  );
+  clickElement(
+    sheetsOf(six.id)[0]!.querySelector('.stroke-tag-collapse'),
+    'the sheet’s collapse triangle',
+  );
+  outcomes.push(
+    checkNow(
+      'uncollapsing brings the rows back',
+      sheetHeight(sheetsOf(six.id)[0]!) === fullHeight,
+      'the sheet stands at its full height again',
+    ),
+  );
+
   // The round trip: the tag rides the block's own data
   // through a save and a load, and still holds afterwards.
-  openEditor(notesOf(six.id)[0]!);
-  setEditorField(notesOf(six.id)[0]!, 'stroke-tag-expected', '6');
-  finishEditing(notesOf(six.id)[0]!);
+  openEditor(rowsOf(sheetsOf(six.id)[0]!)[0]!);
+  setEditorField(rowsOf(sheetsOf(six.id)[0]!)[0]!, 'stroke-tag-expected', '6');
+  finishEditing(rowsOf(sheetsOf(six.id)[0]!)[0]!);
   await expectCondition(
     'the tag is restored to holding before the round trip',
-    'the note holds again',
+    'the row holds again',
     () => {
-      const notes = notesOf(six.id);
-      return notes.length === 1 && noteState(notes[0]!) === 'holds';
+      const rows = rowsOf(sheetsOf(six.id)[0]!);
+      return rows.length === 1 && rowState(rows[0]!) === 'holds';
     },
   );
   const saved = JSON.stringify(
     Blockly.serialization.workspaces.save(workspace),
   );
-  // The tag rides in the block's own data, a JSON envelope in
-  // a string (ADR 0027): read the saved workspace back and
-  // open the envelope, rather than matching text inside the
-  // escaped string.
-  const savedBlocks: unknown = JSON.parse(saved);
-  const savedBlockData = ((): string | null => {
-    if (typeof savedBlocks !== 'object' || savedBlocks === null) return null;
-    const blocks = (savedBlocks as {blocks?: {blocks?: unknown}}).blocks
-      ?.blocks;
-    if (!Array.isArray(blocks)) return null;
-    const mine = blocks.find(
-      (block) =>
-        typeof block === 'object' &&
-        block !== null &&
-        (block as {id?: unknown}).id === six.id,
-    );
-    const data = (mine as {data?: unknown} | undefined)?.data;
-    return typeof data === 'string' ? data : null;
+  const envelope = savedEnvelope(saved, six.id);
+  const savedTagExpected = ((): unknown => {
+    const entries = envelope?.strokeTags;
+    if (!Array.isArray(entries) || entries.length !== 1) return null;
+    return (entries[0] as {expected?: unknown}).expected;
   })();
-  let savedTagExpected: unknown = null;
-  if (savedBlockData !== null) {
-    try {
-      const envelope: unknown = JSON.parse(savedBlockData);
-      if (typeof envelope === 'object' && envelope !== null) {
-        const entries = (envelope as {strokeTags?: unknown}).strokeTags;
-        if (Array.isArray(entries) && entries.length === 1) {
-          savedTagExpected = (entries[0] as {expected?: unknown}).expected;
-        }
-      }
-    } catch {
-      savedTagExpected = null;
-    }
-  }
   outcomes.push(
     checkNow(
       'the saved workspace carries the tag in the block’s data',
@@ -279,41 +460,108 @@ export async function runTagChecks(
   outcomes.push(
     await expectCondition(
       'the tag survives a load, still holding',
-      'after the load, a note on the reloaded block claims 6 and holds',
+      'after the load, a sheet on the reloaded block holds its row’s claim of 6',
       () => {
         const reloaded = workspace.getBlockById(six.id);
         if (reloaded === null) return false;
-        const notes = notesOf(reloaded.id);
+        const sheets = sheetsOf(reloaded.id);
+        if (sheets.length !== 1) return false;
+        const rows = rowsOf(sheets[0]!);
         return (
-          notes.length === 1 &&
-          noteText(notes[0]!).includes('the answer is 6') &&
-          noteState(notes[0]!) === 'holds'
+          rows.length === 1 &&
+          rowText(rows[0]!).includes('the answer is 6') &&
+          rowState(rows[0]!) === 'holds'
         );
       },
     ),
   );
 
-  // Removing the tag from its note's header takes the note
-  // and the data away.
-  clickElement(
-    notesOf(six.id)[0]!.querySelector('.stroke-tag-remove'),
-    'the tag note’s remove button',
-  );
+  // Dragging the sheet by its band moves it off its default
+  // standing place, and the offset rides the envelope through
+  // a save and a load: the sheet stands where it was left.
+  const sheetBeforeDrag = sheetPosition(sheetsOf(six.id)[0]!);
+  const band = sheetsOf(six.id)[0]!.querySelector('.stroke-tag-band');
+  if (band === null) throw new Error('The sheet has no header band.');
+  pointerDown(band, 300, 200);
+  pointerMove(360, 230);
+  pointerUp(360, 230);
   outcomes.push(
     await expectCondition(
-      'removing a tag removes its note and its data',
-      'no note stands on the block and its data is empty',
+      'dragging the sheet by its band moves the sheet',
+      'the sheet stands a drag’s step from where it stood',
+      () => {
+        const at = sheetPosition(sheetsOf(six.id)[0]!);
+        return (
+          near(at.x, sheetBeforeDrag.x + 60 / workspace.scale) &&
+          near(at.y, sheetBeforeDrag.y + 30 / workspace.scale)
+        );
+      },
+    ),
+  );
+  const savedAfterDrag = JSON.stringify(
+    Blockly.serialization.workspaces.save(workspace),
+  );
+  const dragEnvelope = savedEnvelope(savedAfterDrag, six.id);
+  const sheetPlacement = dragEnvelope?.strokeTagSheet as
+    | {dx?: unknown; dy?: unknown}
+    | undefined;
+  outcomes.push(
+    checkNow(
+      'the dragged sheet’s offset is in the saved envelope',
+      sheetPlacement !== undefined &&
+        typeof sheetPlacement.dx === 'number' &&
+        typeof sheetPlacement.dy === 'number' &&
+        near(sheetPlacement.dx, 60 / workspace.scale) &&
+        near(sheetPlacement.dy, 30 / workspace.scale),
+      'the envelope’s strokeTagSheet holds the drag’s offset',
+    ),
+  );
+  loadWorkspace(savedAfterDrag);
+  outcomes.push(
+    await expectCondition(
+      'a loaded sheet stands where the drag left it',
+      'the reloaded sheet keeps the dragged offset from its block',
       () => {
         const reloaded = workspace.getBlockById(six.id);
-        return notesOf(six.id).length === 0 && reloaded?.data == null;
+        if (reloaded === null) return false;
+        const sheets = sheetsOf(reloaded.id);
+        if (sheets.length !== 1) return false;
+        const at = sheetPosition(sheets[0]!);
+        return (
+          near(at.x, sheetBeforeDrag.x + 60 / workspace.scale) &&
+          near(at.y, sheetBeforeDrag.y + 30 / workspace.scale)
+        );
       },
     ),
   );
 
-  // Example tags on a function: two of them, checked one by
-  // one - the first holds, the second misses and names the
-  // real answer. A function earns several tags the way it
-  // earns several examples.
+  // Removing the tag from its row takes the row, the sheet,
+  // the rope, and the data away.
+  clickElement(
+    rowsOf(sheetsOf(six.id)[0]!)[0]!.querySelector('.stroke-tag-remove'),
+    'the tag row’s remove button',
+  );
+  outcomes.push(
+    await expectCondition(
+      'removing a tag removes its sheet, its rope, and its data',
+      'no sheet or rope stands on the block and its data is empty',
+      () => {
+        const reloaded = workspace.getBlockById(six.id);
+        return (
+          sheetsOf(six.id).length === 0 &&
+          ropesOf(six.id).length === 0 &&
+          reloaded?.data == null
+        );
+      },
+    ),
+  );
+
+  // Example tags on a function: two of them, rows in one
+  // sheet - the second Add Tag grows the same sheet rather
+  // than tying on a second one - checked one by one: the
+  // first holds, the second misses and names the real answer.
+  // A function earns several tags the way it earns several
+  // examples.
   workspace.clear();
   const times = freshBlock(workspace, 'stroke_multiply');
   connect(times, 'A', varBlock(workspace, 'x'));
@@ -322,64 +570,66 @@ export async function runTagChecks(
   outcomes.push(
     await expectConsole('a doubling function on its own', '= <function>'),
   );
-  addTagItem.callback(
-    {block: doubling},
-    new window.Event('contextmenu'),
-    new window.Event('click'),
-    new Blockly.utils.Coordinate(0, 0),
-  );
+  addTag(doubling);
   await expectCondition(
     'the first example tag opens its editor',
-    'one note stands on the function',
-    () => notesOf(doubling.id).length === 1,
+    'one sheet with one row stands on the function',
+    () => {
+      const sheets = sheetsOf(doubling.id);
+      return (
+        sheets.length === 1 &&
+        rowsOf(sheets[0]!).length === 1 &&
+        editorOf(rowsOf(sheets[0]!)[0]!) !== null
+      );
+    },
   );
-  const exampleNote = notesOf(doubling.id)[0]!;
-  setEditorField(exampleNote, 'stroke-tag-given', '3');
-  setEditorField(exampleNote, 'stroke-tag-expected', '6');
-  finishEditing(exampleNote);
+  const exampleRow = rowsOf(sheetsOf(doubling.id)[0]!)[0]!;
+  setEditorField(exampleRow, 'stroke-tag-given', '3');
+  setEditorField(exampleRow, 'stroke-tag-expected', '6');
+  finishEditing(exampleRow);
   outcomes.push(
     await expectCondition(
       'a true example tag holds',
-      'the note claims “for 3, the answer is 6” and holds',
+      'the row claims “for 3, the answer is 6” and holds',
       () => {
-        const notes = notesOf(doubling.id);
+        const rows = rowsOf(sheetsOf(doubling.id)[0]!);
         return (
-          notes.length === 1 &&
-          noteText(notes[0]!).includes('for 3, the answer is 6') &&
-          noteState(notes[0]!) === 'holds'
+          rows.length === 1 &&
+          rowText(rows[0]!).includes('for 3, the answer is 6') &&
+          rowState(rows[0]!) === 'holds'
         );
       },
     ),
   );
-  addTagItem.callback(
-    {block: doubling},
-    new window.Event('contextmenu'),
-    new window.Event('click'),
-    new Blockly.utils.Coordinate(0, 0),
-  );
+  addTag(doubling);
   await expectCondition(
-    'a second tag adds a second note below',
-    'two notes stand on the function, the new one editing',
+    'a second tag grows the same sheet by a row',
+    'still one sheet and one rope, now with two rows, the new one editing',
     () => {
-      const notes = notesOf(doubling.id);
-      return notes.length === 2 && editorOf(notes[1]!) !== null;
+      const sheets = sheetsOf(doubling.id);
+      return (
+        sheets.length === 1 &&
+        ropesOf(doubling.id).length === 1 &&
+        rowsOf(sheets[0]!).length === 2 &&
+        editorOf(rowsOf(sheets[0]!)[1]!) !== null
+      );
     },
   );
-  const secondNote = notesOf(doubling.id)[1]!;
-  setEditorField(secondNote, 'stroke-tag-given', '5');
-  setEditorField(secondNote, 'stroke-tag-expected', '11');
-  finishEditing(secondNote);
+  const secondRow = rowsOf(sheetsOf(doubling.id)[0]!)[1]!;
+  setEditorField(secondRow, 'stroke-tag-given', '5');
+  setEditorField(secondRow, 'stroke-tag-expected', '11');
+  finishEditing(secondRow);
   outcomes.push(
     await expectCondition(
       'the second example tag misses, naming the real answer',
-      'the second note says “you said 11; the answer is 10”, the first still holds',
+      'the second row says “you said 11; the answer is 10”, the first still holds',
       () => {
-        const notes = notesOf(doubling.id);
+        const rows = rowsOf(sheetsOf(doubling.id)[0]!);
         return (
-          notes.length === 2 &&
-          noteText(notes[1]!).includes('you said 11; the answer is 10') &&
-          noteState(notes[1]!) === 'misses' &&
-          noteState(notes[0]!) === 'holds'
+          rows.length === 2 &&
+          rowText(rows[1]!).includes('you said 11; the answer is 10') &&
+          rowState(rows[1]!) === 'misses' &&
+          rowState(rows[0]!) === 'holds'
         );
       },
     ),
@@ -388,9 +638,27 @@ export async function runTagChecks(
     await expectConsole('the function is untouched by its tags', '= <function>'),
   );
 
+  // The sheet's close takes the whole sheet - every tag,
+  // the sheet, the rope, and the data - in one press.
+  clickElement(
+    sheetsOf(doubling.id)[0]!.querySelector('.stroke-tag-close'),
+    'the sheet’s close button',
+  );
+  outcomes.push(
+    await expectCondition(
+      'closing the sheet removes every tag on the block',
+      'no sheet or rope stands on the function and its data is empty',
+      () =>
+        sheetsOf(doubling.id).length === 0 &&
+        ropesOf(doubling.id).length === 0 &&
+        doubling.data == null,
+    ),
+  );
+
   // A tag whose stored form does not read is reported on its
   // face, never a crash: a hand-corrupted data string, loaded
-  // like any workspace, earns a note saying so.
+  // like any workspace, earns a sheet saying so. Deleting the
+  // block afterwards takes its sheet and rope with it.
   workspace.clear();
   loadWorkspace(
     JSON.stringify({
@@ -411,22 +679,36 @@ export async function runTagChecks(
   );
   outcomes.push(
     await expectCondition(
-      'a corrupt tag is reported on its note',
-      'a note on the block says the tag could not be read',
+      'a corrupt tag is reported on its sheet',
+      'a sheet on the block holds a row saying the tag could not be read',
       () => {
-        const notes = notesOf('block-corrupt');
+        const sheets = sheetsOf('block-corrupt');
+        if (sheets.length !== 1) return false;
+        const rows = rowsOf(sheets[0]!);
         return (
-          notes.length === 1 &&
-          noteText(notes[0]!).includes('this tag could not be read') &&
-          noteState(notes[0]!) === 'blind'
+          rows.length === 1 &&
+          rowText(rows[0]!).includes('this tag could not be read') &&
+          rowState(rows[0]!) === 'blind'
         );
       },
+    ),
+  );
+  const corrupt = workspace.getBlockById('block-corrupt');
+  if (corrupt === null) throw new Error('The corrupt block did not load.');
+  corrupt.dispose();
+  outcomes.push(
+    await expectCondition(
+      'deleting a tagged block takes its sheet and rope with it',
+      'no sheet or rope stands for the deleted block',
+      () =>
+        sheetsOf('block-corrupt').length === 0 &&
+        ropesOf('block-corrupt').length === 0,
     ),
   );
 
   // Sample 03 carries a tag on its map block claiming the
   // sample's headline answer: loaded through the File menu,
-  // the note stands and holds.
+  // the sheet stands and its row holds.
   const sampleText = readFileSync(
     join(
       dirname(fileURLToPath(import.meta.url)),
@@ -442,15 +724,17 @@ export async function runTagChecks(
   outcomes.push(
     await expectCondition(
       'sample 03’s tag stands and holds',
-      'the map block’s note claims [2, 4, 6, 8] and holds',
+      'the map block’s sheet holds a row claiming [2, 4, 6, 8], and it holds',
       () => {
         const top = workspace.getTopBlocks(false)[0];
         if (top === undefined) return false;
-        const notes = notesOf(top.id);
+        const sheets = sheetsOf(top.id);
+        if (sheets.length !== 1) return false;
+        const rows = rowsOf(sheets[0]!);
         return (
-          notes.length === 1 &&
-          noteText(notes[0]!).includes('the answer is [2, 4, 6, 8]') &&
-          noteState(notes[0]!) === 'holds'
+          rows.length === 1 &&
+          rowText(rows[0]!).includes('the answer is [2, 4, 6, 8]') &&
+          rowState(rows[0]!) === 'holds'
         );
       },
     ),
