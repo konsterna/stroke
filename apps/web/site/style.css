@@ -89,6 +89,65 @@
   color: #ffffff;
 }
 
+/* The tag notes' text (ADR 0027, site/tags.ts): the notes'
+   words are SVG text in Blockly's bubble canvas. They do not
+   wear Blockly's blocklyText class - Blockly paints that
+   class's text white, for words standing on coloured blocks,
+   and the notes' words are dark on pale paper - so the class
+   is left off in tags.ts and the font is given here. The
+   fills themselves are the notes' own attributes, set per
+   element and per state in tags.ts. */
+
+.stroke-tag-note text {
+  font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+}
+
+/* The tag note's editor (ADR 0027, site/tags.ts): an HTML form
+   inside the note bubble's SVG, the one piece of the notes
+   that is not SVG of Blockly's own. It lives inside Blockly's
+   bubble DOM, so its rules live here with the other
+   Blockly-surface overrides. The claim is a sentence with two
+   blanks; the blanks size to the answers learners write in
+   them, and the button is the note's own quiet furniture. */
+
+.stroke-tag-editor {
+  font-family: sans-serif;
+  font-size: 13px;
+  color: #263238;
+  padding: 2px;
+}
+
+.stroke-tag-editor .stroke-tag-sentence {
+  white-space: nowrap;
+}
+
+.stroke-tag-editor input {
+  font: inherit;
+  color: inherit;
+  border: 1px solid #b9c8a8;
+  border-radius: 3px;
+  padding: 1px 4px;
+  background: #ffffff;
+}
+
+.stroke-tag-editor .stroke-tag-hint {
+  margin-top: 6px;
+  font-size: 11px;
+  color: #5d6d7e;
+}
+
+.stroke-tag-editor .stroke-tag-done {
+  margin-top: 8px;
+  font: inherit;
+  font-size: 12px;
+  color: #263238;
+  background: #dcebc2;
+  border: 1px solid #b9c8a8;
+  border-radius: 3px;
+  padding: 2px 10px;
+  cursor: pointer;
+}
+
 /* Narrow screens (at most 720px - the same width the glue and
    the Clay stylesheet switch at): the palette sheet's shadows.
    The sheet's arrangement is the Clay stylesheet's; only the
