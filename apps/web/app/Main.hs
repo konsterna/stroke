@@ -57,7 +57,7 @@ import Stroke.Web.Playback
   , slowestTempo
   , tempoStep
   )
-import Stroke.Web.Present (presentWorkspace, startingDisplay)
+import Stroke.Web.Present (presentTags, presentWorkspace, startingDisplay)
 import Stroke.Web.Types
   ( Action (..)
   , ActivityState (..)
@@ -75,6 +75,7 @@ import Stroke.Web.Wire
   , projectFileSubscription
   , projectLoadFailedMessage
   , readBuildStamp
+  , sendTagReports
   , showAlert
   , stageClickSubscription
   , startNewProject
@@ -124,7 +125,10 @@ initialModel =
 -- core - parse, then evaluate - and the outcome, value or refusal,
 -- becomes what the console shows; the same report settles the
 -- activity state, and never leaves a run live (ADR 0026: editing
--- stops a run). The activity actions are the run's controls and
+-- stops a run). The same report's tags are checked and worded
+-- by the core and handed to the glue for their notes
+-- (ADR 0027): a tag's state is a function of the workspace, so
+-- it is recomputed with every report and kept nowhere. The activity actions are the run's controls and
 -- its events: Run starts the program the workspace holds, Stop
 -- halts it where it stands, Reset starts it over, and a tick or
 -- a stage click is delivered to a live run through the core's
@@ -149,6 +153,7 @@ updateModel action = case action of
         , currentWorkspace = workspaceJson
         , activity = activityState
         }
+    io_ (sendTagReports (presentTags workspaceJson))
   PlaySound sound -> do
     model <- use this
     io_ (playSound (tempo model) sound)
