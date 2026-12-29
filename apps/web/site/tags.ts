@@ -1,21 +1,24 @@
 // Tags: the sheets tied to blocks, and the menu that adds
 // to them (ADR 0027).
 //
-// A tag is a claim about what a block's expression answers -
-// "the answer is 6", or, on a function, "for 3, the answer is
-// 6" - and Stroke has tags instead of comments: where Scratch's
-// block menu offers Add Comment and a yellow note of free
-// prose, Stroke's offers Add Tag and a sheet whose words are
-// claims the editor checks. This file is the sheets' drawing
-// and handling, in the glue's half of the shell: the claims
-// live in each block's own serialization data (Blockly's
-// `data` string, which rides through saves, loads, and the
-// autosave untouched, so the project format never changes),
-// the states are the Haskell shell's - the core checks every
-// tag on every workspace report and hands the outcomes over
-// through window.strokeSetTagStates, worded and ready - and
-// this file keeps the two in step: one sheet per tagged
-// block, tied to it by a rope, the tags as rows in the sheet.
+// A tag is a claim about what a block answers, stated as
+// notation on its row - the answer alone, or "for (x = 3)"
+// and the answer it gives for that input, or, on the
+// activity frame, "after (tick 2)" and the model the run
+// arrives at - and Stroke has tags instead of comments:
+// where Scratch's block menu offers Add Comment and a
+// yellow note of free prose, Stroke's offers Add Tag and a
+// sheet whose words are claims the editor checks. This file
+// is the sheets' drawing and handling, in the glue's half of
+// the shell: the claims live in each block's own
+// serialization data (Blockly's `data` string, which rides
+// through saves, loads, and the autosave untouched, so the
+// project format never changes), the states are the Haskell
+// shell's - the core checks every tag on every workspace
+// report and hands the outcomes over through
+// window.strokeSetTagStates, worded and ready - and this
+// file keeps the two in step: one sheet per tagged block,
+// tied to it by a rope, the tags as rows in the sheet.
 //
 // The sheet is the glue's own drawing, not a Blockly bubble:
 // a note a learner drags away from its block - Scratch's
@@ -54,17 +57,24 @@ type Coordinate = import('blockly').utils.Coordinate;
 // ----------------------------------------------------------------
 // The stored form: a block's tags in its data string.
 //
-// The envelope is one JSON object, {"strokeTags": [...]}, each
-// entry the claim's two blanks as the learner typed them -
-// "given" (absent for a value tag) and "expected" - as text.
-// The texts are the core's to judge (its literal grammar owns
-// what they mean); this file only carries them between the
-// block and the row's editor, and reads them no more deeply
-// than the row count needs. An entry the carrier cannot read
-// is kept as an unreadable slot, in its place: the core reads
-// entries one by one and reports each on its own, so the
-// rows must line up with the core's count even then. Data
-// whose envelope itself does not read is one unreadable slot.
+// The envelope is one JSON object, {"strokeTags": [...]},
+// each entry a claim in one of its forms: an "expected"
+// answer alone (a value tag), with a "givens" list of named
+// arguments - each a "value" text and the "name" it was
+// stored under, if any (an example tag) - or with an
+// "events" list of event texts (an activity tag). An entry
+// written by the first form of tags carries one unnamed
+// "given" text instead of the list; it reads as a givens
+// list of one unnamed given, the core reading it the same
+// way. The texts are the core's to judge (its literal and
+// event grammars own what they mean); this file only carries
+// them between the block and the row's editor, and reads
+// them no more deeply than the rows and their editors need.
+// An entry the carrier cannot read is kept as an unreadable
+// slot, in its place: the core reads entries one by one and
+// reports each on its own, so the rows must line up with the
+// core's count even then. Data whose envelope itself does
+// not read is one unreadable slot.
 //
 // The envelope may also carry the sheet's placement, under
 // "strokeTagSheet": the offset from the sheet's default
@@ -74,8 +84,16 @@ type Coordinate = import('blockly').utils.Coordinate;
 // and an envelope without it (every envelope written before
 // sheets could be dragged) reads as the default placement.
 
+// One argument an example tag gives: the value's text, and
+// the name it was stored under, if it was stored under one.
+interface StoredGiven {
+  readonly name?: string;
+  readonly value: string;
+}
+
 interface StoredTag {
-  readonly given?: string;
+  readonly givens?: readonly StoredGiven[];
+  readonly events?: readonly string[];
   readonly expected: string;
   readonly readable: boolean;
 }
@@ -162,8 +180,11 @@ function readStoredTags(block: BlockSvg): StoredTags {
 }
 
 // One entry of the envelope, read as far as the carrier
-// reads: an object whose expected (and given, if present) is
-// a text. Anything else is an unreadable slot, kept in place.
+// reads: an object whose expected is a text, with at most
+// one claim form beside it - an events list of texts, a
+// givens list of name-and-value objects, or the first form's
+// one given text. An entry claiming two forms, or a form of
+// the wrong shape, is an unreadable slot, kept in place.
 function readStoredTag(entry: unknown): StoredTag {
   const unreadable: StoredTag = {expected: '', readable: false};
   if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) {
@@ -171,11 +192,55 @@ function readStoredTag(entry: unknown): StoredTag {
   }
   const fields = new Map(Object.entries(entry));
   const expected = fields.get('expected');
-  const given = fields.get('given');
   if (typeof expected !== 'string') return unreadable;
-  if (given === undefined) return {expected, readable: true};
-  if (typeof given === 'string') return {given, expected, readable: true};
-  return unreadable;
+  const events = fields.get('events');
+  const givens = fields.get('givens');
+  const given = fields.get('given');
+  const formsPresent =
+    (events === undefined ? 0 : 1) +
+    (givens === undefined ? 0 : 1) +
+    (given === undefined ? 0 : 1);
+  if (formsPresent > 1) return unreadable;
+  if (events !== undefined) {
+    if (!Array.isArray(events)) return unreadable;
+    const texts: string[] = [];
+    for (const eventText of events) {
+      if (typeof eventText !== 'string') return unreadable;
+      texts.push(eventText);
+    }
+    return {events: texts, expected, readable: true};
+  }
+  if (givens !== undefined) {
+    if (!Array.isArray(givens)) return unreadable;
+    const read: StoredGiven[] = [];
+    for (const item of givens) {
+      const storedGiven = readStoredGiven(item);
+      if (storedGiven === null) return unreadable;
+      read.push(storedGiven);
+    }
+    return {givens: read, expected, readable: true};
+  }
+  if (given !== undefined) {
+    if (typeof given !== 'string') return unreadable;
+    return {givens: [{value: given}], expected, readable: true};
+  }
+  return {expected, readable: true};
+}
+
+// One stored given, read as far as the carrier reads: an
+// object with a value text, and a name text if it carries
+// one. Anything else does not read.
+function readStoredGiven(item: unknown): StoredGiven | null {
+  if (typeof item !== 'object' || item === null || Array.isArray(item)) {
+    return null;
+  }
+  const fields = new Map(Object.entries(item));
+  const value = fields.get('value');
+  const name = fields.get('name');
+  if (typeof value !== 'string') return null;
+  if (name === undefined) return {value};
+  if (typeof name !== 'string') return null;
+  return name === '' ? {value} : {name, value};
 }
 
 // Write a block's tags back into its data: the envelope the
@@ -197,11 +262,7 @@ function writeStoredBlock(
     strokeTags: unknown;
     strokeTagSheet?: unknown;
   } = {
-    strokeTags: tags.map((tag) =>
-      tag.given === undefined
-        ? {expected: tag.expected}
-        : {given: tag.given, expected: tag.expected},
-    ),
+    strokeTags: tags.map(storedTagJson),
   };
   if (!placementIsDefault(placement)) {
     envelope.strokeTagSheet = {
@@ -215,6 +276,30 @@ function writeStoredBlock(
   block.data = JSON.stringify(envelope);
 }
 
+// One tag in its stored JSON: the claim's form beside its
+// expected answer, an unnamed given written without its
+// name, an empty givens list written as the value tag it
+// reads back as. An unreadable slot is written as an empty
+// claim - the standing rule that writing over a block's data
+// replaces what could not be read (ADR 0027).
+function storedTagJson(tag: StoredTag): unknown {
+  if (!tag.readable) return {expected: ''};
+  if (tag.events !== undefined) {
+    return {events: [...tag.events], expected: tag.expected};
+  }
+  if (tag.givens !== undefined && tag.givens.length > 0) {
+    return {
+      givens: tag.givens.map((given) =>
+        given.name === undefined || given.name === ''
+          ? {value: given.value}
+          : {name: given.name, value: given.value},
+      ),
+      expected: tag.expected,
+    };
+  }
+  return {expected: tag.expected};
+}
+
 // The tags alone, written with the placement they were read
 // with: the form the writers below use when the placement is
 // not theirs to change.
@@ -226,18 +311,68 @@ function writeStoredTags(block: BlockSvg, tags: readonly StoredTag[]): void {
 // The states the shell hands over.
 //
 // One report per workspace change, whole: a map from block id
-// to that block's rows, each with its claim, its verdict, and
-// its state's name, all worded by the shell (ADR 0027: the
-// wording is Format's, the drawing is this file's). The map is
-// replaced with every report, never edited in place, so a
-// block whose tags were removed simply stops appearing.
+// to that block's rows, each with its claim in parts - the
+// lead word or null, the bindings, the claimed answer - its
+// verdict, and its state's name, all worded by the shell
+// (ADR 0027: the wording is Format's, the drawing is this
+// file's), and, for the row's editor, the kind of the answer
+// the check met and the target function's parameter names.
+// The map is replaced with every report, never edited in
+// place, so a block whose tags were removed simply stops
+// appearing.
 
 type TagNoteStateName = 'holds' | 'misses' | 'blind';
 
+// The kinds an answer can be of, as the wire names them: the
+// editor's answer blank adapts to the one the check met.
+type TagAnswerKindName =
+  | 'number'
+  | 'text'
+  | 'boolean'
+  | 'list'
+  | 'color'
+  | 'picture'
+  | 'sound'
+  | 'function'
+  | 'event';
+
+const TAG_ANSWER_KINDS: readonly TagAnswerKindName[] = [
+  'number',
+  'text',
+  'boolean',
+  'list',
+  'color',
+  'picture',
+  'sound',
+  'function',
+  'event',
+];
+
+// The named colors, in the palette's order: the choices of
+// the editor's color answer blank, spelled as the core's
+// literal grammar spells them.
+const TAG_COLOR_NAMES: readonly string[] = [
+  'Red',
+  'Orange',
+  'Yellow',
+  'Green',
+  'Blue',
+  'Purple',
+  'Pink',
+  'Brown',
+  'Black',
+  'White',
+  'Teal',
+];
+
 interface TagNoteData {
-  readonly claim: string;
+  readonly lead: string | null;
+  readonly bindings: string;
+  readonly answer: string;
   readonly verdict: string;
   readonly state: TagNoteStateName;
+  readonly answerKind: TagAnswerKindName | null;
+  readonly params: readonly string[];
 }
 
 const tagStatesByBlock = new Map<string, readonly TagNoteData[]>();
@@ -276,17 +411,35 @@ function readTagStates(
     for (const note of notes) {
       if (typeof note !== 'object' || note === null) return null;
       const noteFields = new Map(Object.entries(note));
-      const claim = noteFields.get('claim');
+      const lead = noteFields.get('lead');
+      const bindings = noteFields.get('bindings');
+      const answer = noteFields.get('answer');
       const verdict = noteFields.get('verdict');
       const state = noteFields.get('state');
+      const answerKind = noteFields.get('answerKind');
+      const params = noteFields.get('params');
       if (
-        typeof claim !== 'string' ||
+        (lead !== null && typeof lead !== 'string') ||
+        typeof bindings !== 'string' ||
+        typeof answer !== 'string' ||
         typeof verdict !== 'string' ||
-        (state !== 'holds' && state !== 'misses' && state !== 'blind')
+        (state !== 'holds' && state !== 'misses' && state !== 'blind') ||
+        (answerKind !== null &&
+          !TAG_ANSWER_KINDS.includes(answerKind as TagAnswerKindName)) ||
+        !Array.isArray(params) ||
+        params.some((param) => typeof param !== 'string')
       ) {
         return null;
       }
-      readNotes.push({claim, verdict, state});
+      readNotes.push({
+        lead: lead as string | null,
+        bindings,
+        answer,
+        verdict,
+        state,
+        answerKind: answerKind as TagAnswerKindName | null,
+        params: params as string[],
+      });
     }
     states.set(block, readNotes);
   }
@@ -420,19 +573,71 @@ const MAX_SHEET_WIDTH = 900;
 // this far right of its block's edge.
 const SHEET_GAP = 30;
 
-// The editor's size, in workspace units: wide enough for the
-// claim sentence with its two blanks, tall enough for the
-// sentence, its hint, and its button.
+// The editor's size, in workspace units: wide enough for a
+// given's name and value side by side, and as tall as its
+// rows stand - a base for the lead word, the answer line,
+// the hint, and the button, and one line per claim row (a
+// given, an event) above them.
 const EDITOR_WIDTH = 264;
-const EDITOR_HEIGHT = 110;
+const EDITOR_BASE_HEIGHT = 132;
+const EDITOR_ROW_HEIGHT = 27;
 
-// What a row asks of its sheet: the three things a learner
-// can do to a tag from its row.
+// The arrow drawn between a claim's bindings and its
+// answer: a short shaft with a small head, in the sheet's
+// faded colour - a mark, not the two characters "->", and
+// kept small, the sheet being a side note that must never
+// out-shout the blocks (ADR 0027).
+const ARROW_LENGTH = 11;
+const ARROW_PATH = `M 0 0 L ${ARROW_LENGTH} 0 M 7 -3.5 L ${ARROW_LENGTH} 0 L 7 3.5`;
+
+// What the row's editor needs beyond the tag itself: whether
+// the block is the activity frame (its editor writes events,
+// not givens), the target function's parameter names (what
+// given names complete from), and the kind of the answer
+// the check met (what the answer blank adapts to). All three
+// are the shell's report's, handed down by the sheet.
+interface TagEditorContext {
+  readonly activity: boolean;
+  readonly params: readonly string[];
+  readonly answerKind: TagAnswerKindName | null;
+}
+
+// What a row asks of its sheet: the things a learner can do
+// to a tag from its row, and a relayout when the editor
+// grows or shrinks a row.
 interface TagRowHost {
   rowEditRequested(index: number): void;
-  rowEdited(index: number, given: string, expected: string): void;
+  rowEdited(index: number, tag: StoredTag): void;
   rowRemoved(index: number): void;
+  rowLayoutChanged(): void;
 }
+
+// One given's editor controls: its row's element and its two
+// blanks, the name and the value.
+interface GivenRowControls {
+  readonly row: HTMLDivElement;
+  readonly nameInput: HTMLInputElement;
+  readonly valueInput: HTMLInputElement;
+}
+
+// One event's editor controls: its row's element, the kind
+// blank, and the number blanks - a tick's seconds, or a
+// click's two coordinates, the second standing hidden for a
+// tick. An event whose stored text the editor cannot split
+// into its parts rides as raw text instead, carried through
+// an edit untouched: the carrier does not rewrite what it
+// cannot read, and the core judges the text as ever.
+interface EventRowControls {
+  readonly row: HTMLDivElement;
+  readonly kindSelect: HTMLSelectElement | null;
+  readonly firstInput: HTMLInputElement;
+  readonly secondInput: HTMLInputElement | null;
+  readonly rawText?: string;
+}
+
+// A serial for editor datalist ids: each open editor names
+// its own list, so two sheets never share one.
+let editorSerial = 0;
 
 class TagRow {
   private readonly host: TagRowHost;
@@ -441,13 +646,23 @@ class TagRow {
   private readonly chipGroup: SVGGElement;
   private readonly chipCircle: SVGCircleElement;
   private readonly chipGlyph: SVGTextElement;
-  private readonly claimElement: SVGTextElement;
+  private readonly leadElement: SVGTextElement;
+  private readonly arrowPath: SVGPathElement;
+  private readonly answerElement: SVGTextElement;
   private readonly verdictElement: SVGTextElement;
   private editorObject: SVGForeignObjectElement | null = null;
-  private givenInput: HTMLInputElement | null = null;
-  private expectedInput: HTMLInputElement | null = null;
+  private givenRows: GivenRowControls[] = [];
+  private eventRows: EventRowControls[] = [];
+  private answerControl: HTMLInputElement | HTMLSelectElement | null =
+    null;
+  private editorActivity = false;
+  private editorParams: readonly string[] = [];
+  private datalistId = '';
+  private editorHeight = EDITOR_BASE_HEIGHT;
   private editing = false;
-  private faceClaim = '';
+  private faceLead: string | null = null;
+  private faceBindings = '';
+  private faceAnswer = '';
   private faceVerdict = '';
   private faceState: TagNoteStateName = 'blind';
   private laidOutHeight = 0;
@@ -493,12 +708,36 @@ class TagRow {
     ) as SVGTextElement;
     this.chipGlyph.appendChild(document.createTextNode('?'));
 
-    this.claimElement = dom.createSvgElement(
+    this.leadElement = dom.createSvgElement(
       svg.TEXT,
       {
         'x': 28,
         'y': 17,
         'class': 'stroke-tag-claim',
+        'font-size': 13,
+        'fill': SHEET_TEXT,
+      },
+      this.group,
+    ) as SVGTextElement;
+    this.arrowPath = dom.createSvgElement(
+      svg.PATH,
+      {
+        'class': 'stroke-tag-arrow',
+        'd': ARROW_PATH,
+        'stroke': SHEET_FADED,
+        'stroke-width': 1.3,
+        'fill': 'none',
+        'stroke-linecap': 'round',
+        'stroke-linejoin': 'round',
+      },
+      this.group,
+    ) as SVGPathElement;
+    this.answerElement = dom.createSvgElement(
+      svg.TEXT,
+      {
+        'x': 28,
+        'y': 17,
+        'class': 'stroke-tag-answer',
         'font-size': 13,
         'fill': SHEET_TEXT,
       },
@@ -555,13 +794,27 @@ class TagRow {
     return this.editing;
   }
 
+  // The claim's prefix as one string - the lead and its
+  // parenthesised bindings - for measuring: the face draws
+  // it as two spans, but its width is one width.
+  private facePrefix(): string {
+    return this.faceLead === null
+      ? ''
+      : `${this.faceLead} (${this.faceBindings})`;
+  }
+
   // The width this row's words ask for: the chip's place,
-  // the longer of the claim and the verdict, and the remove
-  // button's place. While editing, the editor's own width.
+  // the longer of the claim (its prefix, the arrow's run,
+  // and its answer) and the verdict, and the remove button's
+  // place. While editing, the editor's own width.
   contentWidth(): number {
     if (this.editing) return EDITOR_WIDTH + 16;
+    const claimWidth =
+      this.measuredWidth(this.leadElement, this.facePrefix()) +
+      (this.faceLead === null ? 0 : ARROW_LENGTH + 10) +
+      this.measuredWidth(this.answerElement, this.faceAnswer);
     const longest = Math.max(
-      this.measuredWidth(this.claimElement, this.faceClaim),
+      claimWidth,
       this.measuredWidth(this.verdictElement, this.faceVerdict),
     );
     return longest + 28 + 24;
@@ -577,23 +830,30 @@ class TagRow {
     );
     if (this.editing) {
       this.chipGroup.style.display = 'none';
-      this.claimElement.style.display = 'none';
+      this.leadElement.style.display = 'none';
+      this.arrowPath.style.display = 'none';
+      this.answerElement.style.display = 'none';
       this.verdictElement.style.display = 'none';
       if (this.editorObject !== null) {
         this.editorObject.style.display = 'block';
+        this.editorObject.setAttribute(
+          'height',
+          String(this.editorHeight),
+        );
       }
-      this.laidOutHeight = EDITOR_HEIGHT + 6;
+      this.laidOutHeight = this.editorHeight + 6;
       return this.laidOutHeight;
     }
     if (this.editorObject !== null) {
       this.editorObject.style.display = 'none';
     }
     this.chipGroup.style.display = 'block';
-    this.claimElement.style.display = 'block';
+    this.leadElement.style.display = 'block';
+    this.answerElement.style.display = 'block';
     this.chipGroup.setAttribute('data-state', this.faceState);
     this.chipCircle.setAttribute('fill', STATE_COLOURS[this.faceState]);
     this.chipGlyph.textContent = STATE_GLYPHS[this.faceState];
-    this.claimElement.textContent = this.faceClaim;
+    this.drawClaim();
     this.verdictElement.textContent = this.faceVerdict;
     this.verdictElement.setAttribute(
       'fill',
@@ -605,27 +865,80 @@ class TagRow {
     return this.laidOutHeight;
   }
 
-  // Show a face: the claim, the verdict, and the state, as
-  // the shell worded them. An empty claim and verdict - the
-  // state has not arrived yet - leaves the chip standing
-  // alone, which is honest: the tag is tied on, and its
-  // check is on its way.
-  showFace(claim: string, verdict: string, state: TagNoteStateName): void {
-    this.faceClaim = claim;
+  // Draw the claim from its parts: the lead in bold and its
+  // bindings in parentheses, the drawn arrow, and the
+  // answer, each standing where the one before it ends. A
+  // claim with no lead - a value tag's - is its answer
+  // alone, standing where the chip leaves off.
+  private drawClaim(): void {
+    this.leadElement.replaceChildren();
+    if (this.faceLead !== null) {
+      const dom = Blockly.utils.dom;
+      const svg = Blockly.utils.Svg;
+      const leadSpan = dom.createSvgElement(
+        svg.TSPAN,
+        {'class': 'stroke-tag-lead', 'font-weight': 'bold'},
+        this.leadElement,
+      ) as SVGTSpanElement;
+      leadSpan.appendChild(document.createTextNode(this.faceLead));
+      const bindingsSpan = dom.createSvgElement(
+        svg.TSPAN,
+        {'class': 'stroke-tag-bindings'},
+        this.leadElement,
+      ) as SVGTSpanElement;
+      bindingsSpan.appendChild(
+        document.createTextNode(` (${this.faceBindings})`),
+      );
+    }
+    const prefixWidth = this.measuredWidth(
+      this.leadElement,
+      this.facePrefix(),
+    );
+    if (this.faceLead !== null) {
+      this.arrowPath.style.display = 'block';
+      this.arrowPath.setAttribute(
+        'transform',
+        `translate(${28 + prefixWidth + 5}, 12)`,
+      );
+      this.answerElement.setAttribute(
+        'x',
+        String(28 + prefixWidth + 5 + ARROW_LENGTH + 5),
+      );
+    } else {
+      this.arrowPath.style.display = 'none';
+      this.answerElement.setAttribute('x', '28');
+    }
+    this.answerElement.textContent = this.faceAnswer;
+  }
+
+  // Show a face: the claim's parts, the verdict, and the
+  // state, as the shell worded them. An empty answer and
+  // verdict - the state has not arrived yet - leaves the
+  // chip standing alone, which is honest: the tag is tied
+  // on, and its check is on its way.
+  showFace(
+    lead: string | null,
+    bindings: string,
+    answer: string,
+    verdict: string,
+    state: TagNoteStateName,
+  ): void {
+    this.faceLead = lead;
+    this.faceBindings = bindings;
+    this.faceAnswer = answer;
     this.faceVerdict = verdict;
     this.faceState = state;
   }
 
-  // Open the editor in the row, with the claim's two blanks
-  // holding what the learner last typed there.
-  showEditor(given: string, expected: string): void {
+  // Open the editor in the row, built fresh from the tag and
+  // what the shell's report says about its target: a fresh
+  // build each time, because the editor's rows are the tag's
+  // own count of givens or events, and no standing editor
+  // could be the right shape for the next tag but by luck.
+  showEditor(tag: StoredTag, context: TagEditorContext): void {
     this.editing = true;
-    if (this.editorObject === null) {
-      this.buildEditor();
-    }
-    if (this.givenInput !== null) this.givenInput.value = given;
-    if (this.expectedInput !== null) this.expectedInput.value = expected;
-    this.expectedInput?.focus();
+    this.buildEditor(tag, context);
+    this.answerControl?.focus();
   }
 
   // Close the editor, back to the row's face.
@@ -633,18 +946,56 @@ class TagRow {
     this.editing = false;
   }
 
-  // Build the editor once: a small form in a foreign object,
-  // the claim as a sentence with two blanks - "for [3], the
-  // answer is [6]" - with the hint that an empty "for" tags
-  // the block's own answer, and the one button that finishes.
-  // The form is HTML inside the sheet's SVG, the way
+  // Whether the open editor still stands as it opened:
+  // every blank the learner writes in is empty (the name
+  // blanks are the editor's own seeding, and do not count).
+  // A pristine editor may be rebuilt when the facts it was
+  // built without arrive; one the learner has written in is
+  // theirs, and is never rebuilt under them.
+  isPristine(): boolean {
+    if (!this.editing) return false;
+    if ((this.answerControl?.value ?? '') !== '') return false;
+    for (const controls of this.givenRows) {
+      if (controls.valueInput.value !== '') return false;
+    }
+    for (const controls of this.eventRows) {
+      if (controls.rawText !== undefined) return false;
+      if (controls.firstInput.value !== '') return false;
+      if ((controls.secondInput?.value ?? '') !== '') return false;
+    }
+    return true;
+  }
+
+  // Build the editor: a small form in a foreign object, the
+  // claim laid out as the notation it will stand as - the
+  // lead word over its rows of givens (a name blank, which
+  // completes from the function's parameters, and a value
+  // blank) or of events (a kind blank and its numbers), then
+  // the arrow and the answer blank. The answer blank adapts
+  // to the kind of answer the check met: a switch of the two
+  // booleans, a picker over the named colors, a plain blank
+  // for the rest - and a claimed answer that fits no switch
+  // keeps the plain blank, so an edit never loses the
+  // learner's words to the adaptation. Rows whose value
+  // blanks are left empty are left out when the edit is
+  // done, so a learner clears a given by clearing its value,
+  // and a tag with no givens left is the value tag it reads
+  // as. The form is HTML inside the sheet's SVG, the way
   // Blockly's own text-input bubble keeps its textarea.
-  private buildEditor(): void {
+  private buildEditor(tag: StoredTag, context: TagEditorContext): void {
     const dom = Blockly.utils.dom;
     const svg = Blockly.utils.Svg;
+    if (this.editorObject !== null) {
+      this.editorObject.remove();
+      this.editorObject = null;
+    }
+    this.editorActivity = context.activity;
+    this.editorParams = context.params;
+    this.givenRows = [];
+    this.eventRows = [];
     const editorObject = dom.createSvgElement(
       svg.FOREIGNOBJECT,
-      {x: 2, y: 2, width: EDITOR_WIDTH, height: EDITOR_HEIGHT},
+      {x: 2, y: 2, width: EDITOR_WIDTH, height: EDITOR_BASE_HEIGHT},
       this.group,
     );
     this.editorObject = editorObject;
@@ -663,42 +1014,324 @@ class TagRow {
       event.stopPropagation();
     });
 
-    const sentence = document.createElement('div');
-    sentence.className = 'stroke-tag-sentence';
-    const forWord = document.createElement('span');
-    forWord.textContent = 'for ';
-    const givenInput = document.createElement('input');
-    givenInput.type = 'text';
-    givenInput.className = 'stroke-tag-given';
-    givenInput.size = 5;
-    const answerWords = document.createElement('span');
-    answerWords.textContent = ', the answer is ';
-    const expectedInput = document.createElement('input');
-    expectedInput.type = 'text';
-    expectedInput.className = 'stroke-tag-expected';
-    expectedInput.size = 7;
-    sentence.append(forWord, givenInput, answerWords, expectedInput);
+    const leadLine = document.createElement('div');
+    leadLine.className = 'stroke-tag-sentence';
+    const leadWord = document.createElement('span');
+    leadWord.className = 'stroke-tag-lead-word';
+    leadWord.textContent = context.activity ? 'after' : 'for';
+    leadLine.append(leadWord);
+    container.append(leadLine);
+
+    const rowsArea = document.createElement('div');
+    container.append(rowsArea);
+
+    if (context.activity) {
+      const events = tag.events ?? [];
+      if (events.length === 0) {
+        this.appendEventRow(rowsArea, null);
+      } else {
+        for (const eventText of events) {
+          this.appendEventRow(rowsArea, eventText);
+        }
+      }
+    } else {
+      editorSerial += 1;
+      this.datalistId = `stroke-tag-params-${editorSerial}`;
+      const datalist = document.createElement('datalist');
+      datalist.id = this.datalistId;
+      for (const param of context.params) {
+        const option = document.createElement('option');
+        option.value = param;
+        datalist.append(option);
+      }
+      container.append(datalist);
+      const givens = tag.givens ?? [];
+      if (givens.length === 0) {
+        const seedName = context.params[0];
+        this.appendGivenRow(
+          rowsArea,
+          seedName === undefined
+            ? {value: ''}
+            : {name: seedName, value: ''},
+        );
+      } else {
+        for (const given of givens) {
+          this.appendGivenRow(rowsArea, given);
+        }
+      }
+    }
+
+    const addRow = document.createElement('button');
+    addRow.type = 'button';
+    addRow.className = 'stroke-tag-add-row';
+    addRow.textContent = context.activity
+      ? 'Add another event'
+      : 'Add another input';
+    addRow.addEventListener('click', () => {
+      if (this.editorActivity) {
+        this.appendEventRow(rowsArea, null);
+      } else {
+        const nextName = this.editorParams[this.givenRows.length];
+        this.appendGivenRow(
+          rowsArea,
+          nextName === undefined
+            ? {value: ''}
+            : {name: nextName, value: ''},
+        );
+      }
+      this.refreshEditorHeight();
+    });
+    container.append(addRow);
+
+    const answerLine = document.createElement('div');
+    answerLine.className = 'stroke-tag-sentence';
+    const arrowWord = document.createElement('span');
+    arrowWord.className = 'stroke-tag-arrow-word';
+    arrowWord.textContent = '→ ';
+    this.answerControl = this.buildAnswerControl(
+      context.answerKind,
+      tag.expected,
+    );
+    answerLine.append(arrowWord, this.answerControl);
+    container.append(answerLine);
 
     const hint = document.createElement('div');
     hint.className = 'stroke-tag-hint';
-    hint.textContent = 'Leave “for” empty to tag the block’s own answer.';
+    hint.textContent = context.activity
+      ? 'Events happen in order, from the start. Empty rows are left out.'
+      : 'Empty input rows are left out. Leave them all empty to tag the block’s own answer.';
+    container.append(hint);
 
     const done = document.createElement('button');
     done.type = 'button';
     done.className = 'stroke-tag-done';
     done.textContent = 'Done';
     done.addEventListener('click', () => {
-      this.host.rowEdited(
-        this.rowIndex,
-        (this.givenInput?.value ?? '').trim(),
-        (this.expectedInput?.value ?? '').trim(),
-      );
+      const expected = (this.answerControl?.value ?? '').trim();
+      if (this.editorActivity) {
+        this.host.rowEdited(this.rowIndex, {
+          events: this.collectEvents(),
+          expected,
+          readable: true,
+        });
+      } else {
+        const givens = this.collectGivens();
+        this.host.rowEdited(
+          this.rowIndex,
+          givens.length === 0
+            ? {expected, readable: true}
+            : {givens, expected, readable: true},
+        );
+      }
     });
-
-    container.append(sentence, hint, done);
+    container.append(done);
     editorObject.appendChild(container);
-    this.givenInput = givenInput;
-    this.expectedInput = expectedInput;
+    this.refreshEditorHeight();
+  }
+
+  // One given's editor row: the name blank (completing from
+  // the editor's datalist of parameter names), the value
+  // blank, and the remove that takes the row out.
+  private appendGivenRow(area: HTMLDivElement, given: StoredGiven): void {
+    const row = document.createElement('div');
+    row.className = 'stroke-tag-given-row';
+    const nameInput = document.createElement('input');
+    nameInput.type = 'text';
+    nameInput.className = 'stroke-tag-name';
+    nameInput.size = 6;
+    nameInput.setAttribute('list', this.datalistId);
+    nameInput.value = given.name ?? '';
+    const equals = document.createElement('span');
+    equals.textContent = ' = ';
+    const valueInput = document.createElement('input');
+    valueInput.type = 'text';
+    valueInput.className = 'stroke-tag-given';
+    valueInput.size = 7;
+    valueInput.value = given.value;
+    const remove = this.editorRowRemove(() => {
+      this.givenRows = this.givenRows.filter(
+        (controls) => controls.row !== row,
+      );
+      row.remove();
+      this.refreshEditorHeight();
+    });
+    row.append(nameInput, equals, valueInput, remove);
+    area.append(row);
+    this.givenRows.push({row, nameInput, valueInput});
+  }
+
+  // One event's editor row: the kind blank and its numbers -
+  // a tick's seconds, a click's two coordinates, the second
+  // standing hidden for a tick. An event whose stored text
+  // does not split into its parts rides as one read-only
+  // blank holding the text itself, carried through the edit
+  // untouched.
+  private appendEventRow(
+    area: HTMLDivElement,
+    eventText: string | null,
+  ): void {
+    const row = document.createElement('div');
+    row.className = 'stroke-tag-event-row';
+    const parts = eventText === null ? null : splitEventText(eventText);
+    if (eventText !== null && parts === null) {
+      const rawInput = document.createElement('input');
+      rawInput.type = 'text';
+      rawInput.className = 'stroke-tag-event-raw';
+      rawInput.size = 16;
+      rawInput.value = eventText;
+      rawInput.readOnly = true;
+      const remove = this.editorRowRemove(() => {
+        this.eventRows = this.eventRows.filter(
+          (controls) => controls.row !== row,
+        );
+        row.remove();
+        this.refreshEditorHeight();
+      });
+      row.append(rawInput, remove);
+      area.append(row);
+      this.eventRows.push({
+        row,
+        kindSelect: null,
+        firstInput: rawInput,
+        secondInput: null,
+        rawText: eventText,
+      });
+      return;
+    }
+    const kindSelect = document.createElement('select');
+    kindSelect.className = 'stroke-tag-event-kind';
+    for (const kind of ['tick', 'click']) {
+      const option = document.createElement('option');
+      option.value = kind;
+      option.textContent = kind;
+      kindSelect.append(option);
+    }
+    kindSelect.value = parts?.[0] === 'click' ? 'click' : 'tick';
+    const firstInput = document.createElement('input');
+    firstInput.type = 'text';
+    firstInput.className = 'stroke-tag-event-number';
+    firstInput.size = 5;
+    firstInput.value = parts?.[1] ?? '';
+    const secondInput = document.createElement('input');
+    secondInput.type = 'text';
+    secondInput.className = 'stroke-tag-event-number';
+    secondInput.size = 5;
+    secondInput.value = parts?.[2] ?? '';
+    const syncKind = (): void => {
+      secondInput.style.display =
+        kindSelect.value === 'click' ? '' : 'none';
+    };
+    kindSelect.addEventListener('change', syncKind);
+    syncKind();
+    const remove = this.editorRowRemove(() => {
+      this.eventRows = this.eventRows.filter(
+        (controls) => controls.row !== row,
+      );
+      row.remove();
+      this.refreshEditorHeight();
+    });
+    row.append(kindSelect, firstInput, secondInput, remove);
+    area.append(row);
+    this.eventRows.push({row, kindSelect, firstInput, secondInput});
+  }
+
+  // A row's remove button, in the editor's quiet furniture.
+  private editorRowRemove(onRemove: () => void): HTMLButtonElement {
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'stroke-tag-row-remove';
+    remove.textContent = '✕';
+    remove.addEventListener('click', onRemove);
+    return remove;
+  }
+
+  // The answer blank, adapted to the kind of answer the
+  // check met: a select of the two booleans for a boolean, a
+  // select over the named colors for a color, a plain input
+  // for every other kind and for no kind at all - and the
+  // plain input whenever the claimed answer fits no select,
+  // so the adaptation never swallows the learner's words.
+  private buildAnswerControl(
+    kind: TagAnswerKindName | null,
+    expected: string,
+  ): HTMLInputElement | HTMLSelectElement {
+    const options =
+      kind === 'boolean'
+        ? ['', 'true', 'false']
+        : kind === 'color'
+          ? ['', ...TAG_COLOR_NAMES]
+          : null;
+    if (
+      options !== null &&
+      (expected === '' || options.includes(expected))
+    ) {
+      const select = document.createElement('select');
+      select.className = 'stroke-tag-expected';
+      for (const optionText of options) {
+        const option = document.createElement('option');
+        option.value = optionText;
+        option.textContent = optionText;
+        select.append(option);
+      }
+      select.value = expected;
+      return select;
+    }
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.className = 'stroke-tag-expected';
+    input.size = 7;
+    input.value = expected;
+    return input;
+  }
+
+  // The givens the editor's rows state, in order: a row
+  // whose value blank is empty states nothing and is left
+  // out; a name left empty is no name.
+  private collectGivens(): StoredGiven[] {
+    const givens: StoredGiven[] = [];
+    for (const controls of this.givenRows) {
+      const value = controls.valueInput.value.trim();
+      if (value === '') continue;
+      const name = controls.nameInput.value.trim();
+      givens.push(name === '' ? {value} : {name, value});
+    }
+    return givens;
+  }
+
+  // The script the editor's rows state, in order: a tick
+  // with its seconds, a click with both coordinates; a row
+  // missing a number it needs states nothing and is left
+  // out; a raw row states its text as it rode in.
+  private collectEvents(): string[] {
+    const events: string[] = [];
+    for (const controls of this.eventRows) {
+      if (controls.rawText !== undefined) {
+        events.push(controls.rawText);
+        continue;
+      }
+      const first = controls.firstInput.value.trim();
+      if (controls.kindSelect?.value === 'click') {
+        const second = (controls.secondInput?.value ?? '').trim();
+        if (first !== '' && second !== '') {
+          events.push(`click ${first} ${second}`);
+        }
+      } else if (first !== '') {
+        events.push(`tick ${first}`);
+      }
+    }
+    return events;
+  }
+
+  // The editor's height, from its rows' count, restated on
+  // the foreign object and in the sheet's layout: the
+  // editor stands as tall as what it holds.
+  private refreshEditorHeight(): void {
+    const rows = this.editorActivity
+      ? this.eventRows.length
+      : this.givenRows.length;
+    this.editorHeight = EDITOR_BASE_HEIGHT + rows * EDITOR_ROW_HEIGHT;
+    this.editorObject?.setAttribute('height', String(this.editorHeight));
+    this.host.rowLayoutChanged();
   }
 
   // A text element's width, measured, with the character
@@ -714,6 +1347,18 @@ class TagRow {
     }
     return Math.max(measured, text.length * 6.5);
   }
+}
+
+// Split an event's stored text into its word and its
+// numbers, for the editor's blanks: "tick 2" and
+// "click 30 20" are the whole grammar at the size the
+// carrier reads it. Anything else does not split, and rides
+// through an edit as raw text, the core judging it as ever.
+function splitEventText(text: string): string[] | null {
+  const parts = text.split(' ').filter((part) => part !== '');
+  if (parts[0] === 'tick' && parts.length === 2) return parts;
+  if (parts[0] === 'click' && parts.length === 3) return parts;
+  return null;
 }
 
 // A sheet drag in flight: the sheet, the kind (the band
@@ -747,6 +1392,7 @@ class TagSheet implements TagRowHost {
   private readonly gripPath: SVGPathElement;
   private rows: TagRow[] = [];
   private editingIndex: number | null = null;
+  private pendingEditorIndex: number | null = null;
   private collapsed = false;
   private hidden = false;
   private placement: SheetPlacement;
@@ -944,26 +1590,60 @@ class TagSheet implements TagRowHost {
 
   // Reword every row from the shell's latest report for this
   // block. A row being edited keeps its editor; its face is
-  // reworded when the edit finishes.
+  // reworded when the edit finishes. The one exception is an
+  // editor opened by Add Tag itself: it opened before the
+  // shell's first report for its block could arrive, so the
+  // facts it adapts to - the parameter names, the answer's
+  // kind - were not yet the page's to give. When that report
+  // lands, a still-pristine editor is rebuilt with them; one
+  // the learner has written in is left exactly as it stands.
   refreshFaces(): void {
     const states = tagStatesByBlock.get(this.blockId);
     this.rows.forEach((row, index) => {
       if (index === this.editingIndex) return;
       const data = states?.[index];
       if (data !== undefined) {
-        row.showFace(data.claim, data.verdict, data.state);
+        row.showFace(
+          data.lead,
+          data.bindings,
+          data.answer,
+          data.verdict,
+          data.state,
+        );
       } else {
-        row.showFace('', '', 'blind');
+        row.showFace(null, '', '', '', 'blind');
       }
     });
+    if (this.pendingEditorIndex !== null) {
+      const pending = this.pendingEditorIndex;
+      this.pendingEditorIndex = null;
+      const row = this.rows[pending];
+      if (
+        row !== undefined &&
+        this.editingIndex === pending &&
+        row.isPristine()
+      ) {
+        this.openEditor(pending);
+      }
+    }
     this.layout();
   }
 
   // Open one row's editor, closing any other: one tag is
-  // edited at a time, as one comment is in Scratch.
-  openEditor(index: number): void {
+  // edited at a time, as one comment is in Scratch. The
+  // editor is told what its target is - the frame's editor
+  // writes events, a function's completes its given names
+  // from the parameters and adapts its answer blank to the
+  // answer's kind - from the shell's latest report for the
+  // row, the facts being the check's own. An editor opened
+  // by Add Tag (fromAdd) opened before that report could
+  // exist for its block; it is marked pending, and the first
+  // report to land rebuilds it while it stands pristine
+  // (refreshFaces above).
+  openEditor(index: number, fromAdd = false): void {
     const row = this.rows[index];
     if (row === undefined) return;
+    this.pendingEditorIndex = fromAdd ? index : null;
     this.rows.forEach((other, otherIndex) => {
       if (otherIndex !== index && other.isEditing()) other.showView();
     });
@@ -973,7 +1653,19 @@ class TagSheet implements TagRowHost {
       stored.form.kind === 'tags'
         ? (stored.form.tags[index] ?? {expected: '', readable: false})
         : {expected: '', readable: false};
-    row.showEditor(tag.given ?? '', tag.expected);
+    const notes = tagStatesByBlock.get(this.blockId);
+    const data = notes?.[index];
+    row.showEditor(tag, {
+      activity: this.block.type === 'stroke_activity',
+      // The parameter names are the target's, the same for
+      // every row on the block: a row whose own report has
+      // not landed yet - a tag just added - borrows them from
+      // a sibling's note, and the pending rebuild corrects
+      // the rest when its report arrives. The answer's kind
+      // is the tag's own, and is never borrowed.
+      params: data?.params ?? notes?.[0]?.params ?? [],
+      answerKind: data?.answerKind ?? null,
+    });
     this.layout();
   }
 
@@ -981,17 +1673,19 @@ class TagSheet implements TagRowHost {
     this.openEditor(index);
   }
 
-  // An edit finished: the row's two blanks become the tag,
-  // written into the block's data in the row's place - or,
-  // for an unreadable envelope, as the one tag that replaces
-  // it, the learner's own words standing where the corrupt
-  // ones were. The workspace is reported, so the shell
-  // re-checks and the autosave keeps the tag with the program.
-  rowEdited(index: number, given: string, expected: string): void {
-    const replacement: StoredTag =
-      given === ''
-        ? {expected, readable: true}
-        : {given, expected, readable: true};
+  // The editor grew or shrank a row: the sheet lays out
+  // again around it.
+  rowLayoutChanged(): void {
+    this.layout();
+  }
+
+  // An edit finished: the tag the editor stated is written
+  // into the block's data in the row's place - or, for an
+  // unreadable envelope, as the one tag that replaces it,
+  // the learner's own words standing where the corrupt ones
+  // were. The workspace is reported, so the shell re-checks
+  // and the autosave keeps the tag with the program.
+  rowEdited(index: number, replacement: StoredTag): void {
     const stored = readStoredBlock(this.block);
     let tags: StoredTag[];
     if (stored.form.kind === 'tags') {
@@ -1282,14 +1976,13 @@ class TagIcon extends Blockly.icons.Icon {
 // ----------------------------------------------------------------
 // The menu, and keeping the workspace's sheets in step.
 
-// The blocks a tag cannot stand on: the frame (a whole
-// program, not a value - its tags are a deferred form,
-// ADR 0027), the match case and the pattern blocks (not
-// expressions), and the containers' scaffolding blocks,
-// which are not programs at all. Everything else the editor
-// defines is an expression, and a tag may stand on it.
+// The blocks a tag cannot stand on: the match case and the
+// pattern blocks (not expressions), and the containers'
+// scaffolding blocks, which are not programs at all.
+// Everything else the editor defines is an expression a tag
+// may stand on - and the activity frame, whose tags claim
+// what its runs arrive at (ADR 0027, second form).
 const UNTAGGABLE_TYPES: ReadonlySet<string> = new Set([
-  'stroke_activity',
   'stroke_match_case',
   'stroke_chain_container',
   'stroke_chain_item',
@@ -1320,7 +2013,7 @@ function addTagToBlock(block: BlockSvg): void {
   writeStoredBlock(block, tags, stored.placement);
   tagReportChange?.();
   syncTagNotes(block.workspace);
-  liveSheets.get(block.id)?.openEditor(tags.length - 1);
+  liveSheets.get(block.id)?.openEditor(tags.length - 1, true);
 }
 
 // The one thing this file needs from the glue: the way to
