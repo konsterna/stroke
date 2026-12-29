@@ -29,6 +29,7 @@ library
     Stroke.Program
     Stroke.Project
     Stroke.Sound
+    Stroke.Tag
     Stroke.Value
   hs-source-dirs:   src
   default-language: GHC2021
@@ -56,6 +57,7 @@ test-suite stroke-core-tests
     Stroke.ProgramSpec
     Stroke.ProjectSpec
     Stroke.SoundSpec
+    Stroke.TagSpec
     Stroke.TestHelpers
   hs-source-dirs:   test
   default-language: GHC2021
