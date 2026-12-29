@@ -12,7 +12,8 @@
 -- 'Stroke.PictureSpec' for pictures, 'Stroke.SoundSpec' for
 -- sounds, 'Stroke.BlocklySpec' for the workspace parser,
 -- 'Stroke.ProjectSpec' for the project file format,
--- 'Stroke.ProgramSpec' for running whole activities, and
+-- 'Stroke.ProgramSpec' for running whole activities,
+-- 'Stroke.TagSpec' for the tags blocks carry, and
 -- 'Stroke.LawsSpec' for the laws. This module only runs them,
 -- in that order.
 module Main (main) where
@@ -24,6 +25,7 @@ import Stroke.PictureSpec as PictureSpec
 import Stroke.ProgramSpec as ProgramSpec
 import Stroke.ProjectSpec as ProjectSpec
 import Stroke.SoundSpec as SoundSpec
+import Stroke.TagSpec as TagSpec
 import Test.Hspec (hspec)
 
 main :: IO ()
@@ -35,4 +37,5 @@ main =
     BlocklySpec.spec
     ProjectSpec.spec
     ProgramSpec.spec
+    TagSpec.spec
     LawsSpec.spec
