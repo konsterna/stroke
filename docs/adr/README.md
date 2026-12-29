@@ -33,3 +33,4 @@ in [../SPEC.md](../SPEC.md); ADRs record why it is that way.
 | [0024](0024-boolean-chains.md) | The boolean chains: the chain container completed at and and or, short circuit intact |
 | [0025](0025-pattern-matching.md) | Pattern matching: patterns as blocks with their own check, cases as stacked blocks, no static exhaustiveness |
 | [0026](0026-activity-skeleton.md) | The activity skeleton: one frame block, events as data with constructor patterns, a fixed clock, running as a pure fold |
+| [0027](0027-tags-not-notes.md) | Tags, not notes: verified claims tied to blocks as metadata, checked live by evaluation, and prose comments deliberately absent |
