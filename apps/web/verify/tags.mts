@@ -556,6 +556,94 @@ export async function runTagChecks(
     ),
   );
 
+  // The layering: blocks at the bottom, the ropes above
+  // the blocks, the sheets above the ropes - so a rope on
+  // its way to a sheet standing well away stays readable
+  // where it crosses an unrelated block, drawn over the
+  // block it crosses, and the sheet still caps the rope's
+  // far end. The crossing block is created after the tag
+  // layer, as a block dragged in from the palette is:
+  // rendered later, it would stand over the rope if the
+  // layer did not keep its place above the blocks.
+  workspace.clear();
+  const tagged = numberBlock(workspace, 6);
+  addTag(tagged);
+  await expectCondition(
+    'a sheet stands on the block before the crossing is set',
+    'one sheet and one rope stand on the block',
+    () =>
+      sheetsOf(tagged.id).length === 1 && ropesOf(tagged.id).length === 1,
+  );
+  const layerRow = rowsOf(sheetsOf(tagged.id)[0]!)[0]!;
+  setEditorField(layerRow, 'stroke-tag-expected', '6');
+  finishEditing(layerRow);
+  const standingBand = sheetsOf(tagged.id)[0]!.querySelector(
+    '.stroke-tag-band',
+  );
+  if (standingBand === null) throw new Error('The sheet has no header band.');
+  pointerDown(standingBand, 300, 200);
+  pointerMove(540, 200);
+  pointerUp(540, 200);
+  const crosser = numberBlock(workspace, 9);
+  await expectCondition(
+    'the sheet stands far from its block after the drag',
+    'the rope’s far end is well right of its block end',
+    () => {
+      const ends = ropeEnds(ropesOf(tagged.id)[0]!);
+      return ends.x2 - ends.x1 > 150;
+    },
+  );
+  const ropeMid = ((): {x: number; y: number} => {
+    const ends = ropeEnds(ropesOf(tagged.id)[0]!);
+    return {x: (ends.x1 + ends.x2) / 2, y: (ends.y1 + ends.y2) / 2};
+  })();
+  const crosserAt = crosser.getRelativeToSurfaceXY();
+  const crosserSize = crosser.getHeightWidth();
+  crosser.moveBy(
+    ropeMid.x - (crosserAt.x + crosserSize.width / 2),
+    ropeMid.y - (crosserAt.y + crosserSize.height / 2),
+  );
+  outcomes.push(
+    checkNow(
+      'the later block stands across the rope',
+      ((): boolean => {
+        const at = crosser.getRelativeToSurfaceXY();
+        const size = crosser.getHeightWidth();
+        return (
+          ropeMid.x > at.x &&
+          ropeMid.x < at.x + size.width &&
+          ropeMid.y > at.y &&
+          ropeMid.y < at.y + size.height
+        );
+      })(),
+      'the crossing block’s body covers the rope’s midpoint',
+    ),
+  );
+  outcomes.push(
+    await expectCondition(
+      'the rope draws over the block it crosses, the sheet over the rope',
+      'in the canvas’s order, both blocks stand below the ropes group, and the ropes group below the sheets group',
+      () => {
+        const canvas = workspace.getCanvas();
+        if (canvas === null) return false;
+        const order = Array.from(canvas.children);
+        const ropesAt = order.findIndex((child) =>
+          child.classList.contains('stroke-tag-ropes'),
+        );
+        const sheetsAt = order.findIndex((child) =>
+          child.classList.contains('stroke-tag-sheets'),
+        );
+        return (
+          ropesAt !== -1 &&
+          sheetsAt !== -1 &&
+          order.indexOf(tagged.getSvgRoot()) < ropesAt &&
+          order.indexOf(crosser.getSvgRoot()) < ropesAt &&
+          ropesAt < sheetsAt
+        );
+      },
+    ),
+  );
+
   // Example tags on a function: two of them, rows in one
   // sheet - the second Add Tag grows the same sheet rather
   // than tying on a second one - checked one by one: the

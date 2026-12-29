@@ -315,12 +315,23 @@ window.strokeSetTagStates = applyTagStates;
 // The sheet's layer: the glue's own groups inside the block
 // canvas.
 //
-// The ropes group first, then the sheets group, so a sheet
-// stands over its rope's far end. Standing inside the block
-// canvas is what puts the sheets in workspace coordinates:
-// the canvas's own transform - pan, scroll, zoom - carries
-// them, and nothing here translates between coordinate
-// systems but the drag handlers, which divide by the scale.
+// The layering is blocks at the bottom, the ropes above the
+// blocks, the sheets above the ropes: the ropes group
+// stands after the blocks in the canvas, and the sheets
+// group after it, so a sheet caps its rope's far end and a
+// rope crossing an intervening block on its way to a far
+// sheet is drawn over the block it crosses, the association
+// readable at the crossing. A block rendered after the
+// layer was made would land after the groups and stand
+// over the ropes, so fetching the standing layer lifts its
+// groups back to the canvas's end - and fetching happens
+// on every workspace report, through syncTagNotes below,
+// which is every change there is. Standing inside the
+// block canvas is what puts the sheets in workspace
+// coordinates: the canvas's own transform - pan, scroll,
+// zoom - carries them, and nothing here translates between
+// coordinate systems but the drag handlers, which divide
+// by the scale.
 
 interface TagLayer {
   readonly ropesGroup: SVGGElement;
@@ -331,7 +342,14 @@ const tagLayers = new WeakMap<WorkspaceSvg, TagLayer>();
 
 function tagLayer(workspace: WorkspaceSvg): TagLayer | null {
   const standing = tagLayers.get(workspace);
-  if (standing !== undefined) return standing;
+  if (standing !== undefined) {
+    const canvas = workspace.getCanvas();
+    if (canvas !== null) {
+      canvas.appendChild(standing.ropesGroup);
+      canvas.appendChild(standing.sheetsGroup);
+    }
+    return standing;
+  }
   const canvas = workspace.getCanvas();
   if (canvas === null) return null;
   const dom = Blockly.utils.dom;
