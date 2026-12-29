@@ -46,6 +46,7 @@ import Miso.DSL (JSVal, fromJSVal, toJSVal)
 import Miso.FFI (syncCallback, syncCallback1)
 import Stroke.Blockly (BlocklyError (..), parseWorkspaceJson)
 import Stroke.Project (ProjectFile (..), renderProjectFile)
+import Stroke.Value (ValueKind (..))
 import Stroke.Web.Types
   ( Action (..)
   , Model
@@ -144,13 +145,16 @@ workspaceValue workspaceJson =
 -- | Hand the workspace's tag reports to the glue, which
 -- draws each tag's note on its block (ADR 0027): the reports
 -- go over as one JSON text, addressed by block id, each note
--- carrying its claim, its verdict, and its state's name. The
--- reports are recomputed from every workspace report and sent
--- whole - the wire keeps no tag state, as the shell keeps
--- none: the workspace is the state, and this is its shadow.
--- A page without the glue has no notes to draw, and the call
--- is without effect there rather than an error, as with the
--- file picker.
+-- carrying its claim in parts - the lead word or null, the
+-- bindings, the claimed answer - its verdict, and its
+-- state's name, and, for the note's editor, the kind of the
+-- answer the check met (or null) and the target function's
+-- parameter names. The reports are recomputed from every
+-- workspace report and sent whole - the wire keeps no tag
+-- state, as the shell keeps none: the workspace is the
+-- state, and this is its shadow. A page without the glue
+-- has no notes to draw, and the call is without effect there
+-- rather than an error, as with the file picker.
 sendTagReports :: [TagReport] -> IO ()
 sendTagReports reports = do
   argument <-
@@ -169,14 +173,28 @@ sendTagReports reports = do
         ]
     noteValue note =
       object
-        [ "claim" .= noteClaim note
+        [ "lead" .= noteLead note
+        , "bindings" .= noteBindings note
+        , "answer" .= noteAnswer note
         , "verdict" .= noteVerdict note
         , "state" .= stateName (noteState note)
+        , "answerKind" .= fmap kindWireName (noteAnswerKind note)
+        , "params" .= noteParams note
         ]
     stateName state = case state of
       TagNoteHolds -> "holds" :: Text
       TagNoteMisses -> "misses" :: Text
       TagNoteBlind -> "blind" :: Text
+    kindWireName kind = case kind of
+      KindNumber -> "number" :: Text
+      KindText -> "text"
+      KindBool -> "boolean"
+      KindList -> "list"
+      KindPicture -> "picture"
+      KindColor -> "color"
+      KindSound -> "sound"
+      KindEvent -> "event"
+      KindFunction -> "function"
 
 -- | The glue's receiver of tag reports,
 -- @window.strokeSetTagStates@: the notes' states, as the one
