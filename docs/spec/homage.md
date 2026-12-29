@@ -51,6 +51,19 @@ and behaviour; the glyph and the words are ours, and the bar
 carries no other menus and no project title, as the modelled
 bar carries none that this phase can honour.
 
+One Scratch furniture piece is absent on purpose, and its seat
+is occupied: the comment. Scratch ties a sticky note of free
+prose to a block; Stroke ties a **tag** （荷札） - a claim about
+the block's answer, in a form the editor checks by evaluating
+(ADR 0027, [Tags](tags.md)). The experience follows the model -
+Add Tag stands in the block menu where Add Comment stood, and
+each tag is a note tied to its block, stacking downward as
+more are added, with a header's collapse and remove - but the
+note's paper, glyphs, and words are Stroke's own, and there is
+no place anywhere in the editor to write prose about a
+program: the only annotation is a verified claim. The absence
+is the homage's point, not a gap in it.
+
 The layout adapts to narrow screens (a viewport at most 720 px
 wide). The stage becomes a strip across the top, with the console
 beside Memo; the workspace fills the rest of the screen; and the
