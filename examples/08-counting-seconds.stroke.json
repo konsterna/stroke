@@ -8,6 +8,7 @@
         {
           "type": "stroke_activity",
           "id": "g.s7^/U/}q`q1LS_p,ed",
+          "data": "{\"strokeTags\":[{\"events\":[\"tick 2\"],\"expected\":\"2\"}]}",
           "x": 60,
           "y": 40,
           "inputs": {
