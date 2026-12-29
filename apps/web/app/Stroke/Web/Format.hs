@@ -15,6 +15,9 @@
 -- never 0.333...) and where a refusal becomes a sentence.
 module Stroke.Web.Format
   ( formatValue
+  , formatLiteral
+  , tagClaim
+  , describeTagOutcome
   , describeBlocklyError
   , describeProjectError
   , describeEvalError
@@ -31,7 +34,14 @@ import Stroke.Name (Name (..))
 import Stroke.Picture (Color (..), colorHex)
 import Stroke.Project (ProjectError (..))
 import Stroke.Sound (soundLength)
-import Stroke.Value (Value (..))
+import Stroke.Tag
+  ( Literal (..)
+  , Tag (..)
+  , TagBlindness (..)
+  , TagOutcome (..)
+  )
+import Stroke.Value (Value (..), ValueKind (..))
+import Stroke.Web.Types (TagNoteState (..))
 
 -- | A value, written the way a learner should read it: exact
 -- numbers stay exact (a third is @1\/3@, not 0.333...), text is
@@ -93,6 +103,82 @@ formatNumber number
 -- plural, as in English generally.
 beatsWord :: Rational -> Text
 beatsWord total = if total == 1 then "beat" else "beats"
+
+-- | A tag's literal, written the way a learner reads it: a
+-- number exact, as every Stroke number is written; a text in
+-- its quotes, the clothing it was claimed in; a list in its
+-- brackets. This is the written form the tag was stated in,
+-- come back - a claim should be shown in its own words.
+formatLiteral :: Literal -> Text
+formatLiteral literal = case literal of
+  LitNumber number -> formatNumber number
+  LitText text -> "\"" <> text <> "\""
+  LitBool bool -> if bool then "true" else "false"
+  LitList literals ->
+    "[" <> Text.intercalate ", " (map formatLiteral literals) <> "]"
+
+-- | A tag's claim, as one short sentence on its note's face:
+-- a value tag claims the answer; an example tag claims the
+-- answer for the input it gives. The sentence is the claim
+-- and nothing else - the verdict stands on its own line.
+tagClaim :: Tag -> Text
+tagClaim tag = case tagGiven tag of
+  Nothing -> "the answer is " <> formatLiteral (tagExpected tag)
+  Just given ->
+    "for "
+      <> formatLiteral given
+      <> ", the answer is "
+      <> formatLiteral (tagExpected tag)
+
+-- | A tag check's outcome, worded for the note's verdict
+-- line, with the state the note's chip shows. A claim that
+-- does not hold is worded with both numbers - what the
+-- learner said, and what the answer is - because the gap
+-- between them is the thing to learn from; a claim that
+-- cannot be checked is worded with its reason, in the same
+-- sentences the console uses for the same refusals.
+describeTagOutcome :: Tag -> TagOutcome -> (TagNoteState, Text)
+describeTagOutcome tag outcome = case outcome of
+  Holds -> (TagNoteHolds, "right")
+  DoesNotHold actual ->
+    ( TagNoteMisses
+    , "you said "
+        <> formatLiteral (tagExpected tag)
+        <> "; the answer is "
+        <> formatValue actual
+    )
+  CannotCheck blindness ->
+    (TagNoteBlind, describeTagBlindness blindness)
+
+-- | Why a tag cannot be checked, in words: a tag that could
+-- not be read says so; a block that cannot be read, or a
+-- program that refuses, says what the console would say for
+-- the same refusal; an answer of an unclaimable kind names
+-- the kind, and the "yet" is honest - those claim forms are
+-- a later form of tag (ADR 0027), not a refusal forever.
+describeTagBlindness :: TagBlindness -> Text
+describeTagBlindness blindness = case blindness of
+  TagUnreadable _ -> "this tag could not be read"
+  ProgramUnreadable refusal -> describeBlocklyError refusal
+  ProgramRefused refusal -> describeEvalError refusal
+  UncheckableAnswer kind ->
+    "tags cannot check " <> kindName kind <> " yet"
+  GivenToNonFunction kind ->
+    "this block's answer is " <> kindName kind <> ", not a function"
+
+-- | A value's kind, named the way a sentence names it: with
+-- its article, as a learner would say it.
+kindName :: ValueKind -> Text
+kindName kind = case kind of
+  KindNumber -> "a number"
+  KindText -> "a text"
+  KindBool -> "a boolean"
+  KindList -> "a list"
+  KindPicture -> "a picture"
+  KindColor -> "a color"
+  KindSound -> "a sound"
+  KindEvent -> "an event"
+  KindFunction -> "a function"
 
 -- | A parse refusal, written for a learner: what was wrong, named
 -- in the same words the editor uses.
