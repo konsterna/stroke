@@ -52,6 +52,7 @@ module Stroke.Blockly
   , parseWorkspaceJson
   , parseProgram
   , parseProgramJson
+  , parseBlock
   ) where
 
 import Data.Aeson (Value (..), eitherDecodeStrict)
@@ -253,7 +254,12 @@ topLevelBlocks value = case value of
   _ -> Left (MalformedWorkspace "a workspace is not a JSON object")
 
 -- | Parse one block (and, recursively, the blocks in its inputs)
--- into an expression.
+-- into an expression. Exported for the one reader that meets
+-- blocks one at a time rather than as a whole workspace: the
+-- tag reader ('Stroke.Tag'), which reads the block a tag is
+-- tied to - the whole workspace is still read by
+-- 'parseWorkspace' and 'parseProgram', and a tag never changes
+-- what either of them answers.
 parseBlock :: Value -> Either BlocklyError Expr
 parseBlock value = case value of
   Object block -> do
