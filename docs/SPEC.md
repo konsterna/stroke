@@ -20,6 +20,7 @@ Decided 2026-12-23 unless an ADR says otherwise.
 - [The antithesis, point by point](#the-antithesis-point-by-point)
 - [Program skeleton (forced shape)](#program-skeleton-forced-shape)
 - [Two layers](#two-layers), with [Pictures](spec/pictures.md) and [Sound](spec/sound.md)
+- [Tags](spec/tags.md) - verified claims tied to blocks, and no prose notes
 - [Guardrails - do not slide back into procedural](#guardrails---do-not-slide-back-into-procedural)
 - [Curriculum order](#curriculum-order)
 - [Implementation summary](#implementation-summary), with the
@@ -151,6 +152,15 @@ sounds is pure, and the shell renders a sound value by playing
 it, the way it draws a picture value (ADR 0020). A sound played
 from inside a program - a line of a `do` that sounds - is an
 effect, and that remains the monad layer's business.
+
+### Tags
+
+Tags are specified in [spec/tags.md](spec/tags.md). A tag is a
+claim tied to a block - "the answer is 6", or, on a function,
+"for 3, the answer is 6" - that the editor checks by
+evaluating, live, as the workspace changes. Stroke has tags
+instead of comments: there is no prose annotation anywhere in
+the editor, and the absence is deliberate (ADR 0027).
 
 ## Guardrails - do not slide back into procedural
 
