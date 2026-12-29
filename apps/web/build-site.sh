@@ -66,7 +66,7 @@ pnpm exec tsc -p site/tsconfig.json
 
 OUT=out
 rm -rf "$OUT"
-mkdir -p "$OUT/blockly/msg" "$OUT/blocks"
+mkdir -p "$OUT/blockly/msg" "$OUT/blocks" "$OUT/tags"
 cp site/index.html site/style.css site/logo.svg "$OUT/"
 
 # The build stamp (ADR 0016). The VERSION file at the repository
@@ -91,6 +91,7 @@ printf 'window.strokeBuildInfo = {version: "%s", hash: "%s"};\n' \
 (cd ../.. && cabal run -v0 exe:stroke-css -- "$SITE_DIR/$OUT/shell.css")
 cp .build/glue.js "$OUT/glue.js"
 cp .build/tags.js "$OUT/tags.js"
+cp .build/tags/*.js "$OUT/tags/"
 cp .build/blocks/*.js "$OUT/blocks/"
 cp "$JSEXE_DIR/all.js" "$OUT/all.js"
 cp "$BLOCKLY_DIR/blockly_compressed.js" "$OUT/blockly/"
