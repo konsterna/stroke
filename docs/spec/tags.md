@@ -54,16 +54,30 @@ tags themselves.
 
 A tag is added from its block's right-click menu - **Add
 Tag**, in the seat the comment item held in Scratch - and
-presents as a note tied to its block, the way a comment is
-tied in Scratch: the note stands beside the block, moves
-with it, and stacks downward as more tags are added. Its
-face is a header (the tag's state as a chip - glyph, colour,
-and words together, never colour alone - with collapse and
-remove) over the claim and its verdict. Clicking the note
-opens its editor in the note: the claim as a sentence with
-two blanks, "for [3], the answer is [6]", with an empty
-"for" tagging the block's own answer. The note's paper and
-glyphs are Stroke's own, not Scratch's yellow.
+the block's tags present as one sheet tied to the block,
+the way a comment is tied in Scratch: a single sheet of
+paper per block, tied on by a straight rope drawn from the
+block's edge to the sheet's edge, so the association reads
+even when the sheet stands well away from its block. The
+tags are rows in the sheet, listed downward in their order;
+Add Tag appends a row, creating the sheet if the block had
+none, and the sheet grows downward as rows are added. The
+sheet wears Scratch's comment form - a rectangle with a
+fine border, a header band across the top in a deeper tone
+of the sheet's own colour (the collapse triangle at its
+left, the close at its right), the rows below, and a
+resize grip at the bottom-right - in Stroke's own colours
+and glyphs, not Scratch's yellow. The band is the sheet's
+handle: dragging it moves the sheet, the rope following,
+and where a sheet is left is saved with the block's tags.
+Collapsing folds the whole sheet to its band; the band's
+close takes every tag on the block at once. Each row shows
+its tag's claim and verdict, with the tag's state as a chip
+- glyph, colour, and words together, never colour alone -
+and its own remove. Clicking a row opens its editor in the
+row: the claim as a sentence with two blanks, "for [3], the
+answer is [6]", with an empty "for" tagging the block's own
+answer.
 
 Any expression block may carry tags. The blocks that may
 not are the ones that are not expressions: the activity
