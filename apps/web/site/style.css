@@ -107,9 +107,11 @@
    form inside a row of the sheet's SVG, the one piece of the
    sheets that is not SVG. It lives inside Blockly's canvas
    DOM, so its rules live here with the other Blockly-surface
-   overrides. The claim is a sentence with two blanks; the
-   blanks size to the answers learners write in them, and the
-   button is the sheet's own quiet furniture. */
+   overrides. The claim stands as the notation it will be
+   drawn as - the lead word in bold, a row per given or
+   event, the arrow, and the answer blank; the blanks size to
+   the answers learners write in them, and the buttons are
+   the sheet's own quiet furniture. */
 
 .stroke-tag-editor {
   font-family: sans-serif;
@@ -122,13 +124,50 @@
   white-space: nowrap;
 }
 
-.stroke-tag-editor input {
+.stroke-tag-editor .stroke-tag-lead-word {
+  font-weight: bold;
+}
+
+.stroke-tag-editor .stroke-tag-given-row,
+.stroke-tag-editor .stroke-tag-event-row {
+  margin-top: 4px;
+  white-space: nowrap;
+}
+
+.stroke-tag-editor input,
+.stroke-tag-editor select {
   font: inherit;
   color: inherit;
   border: 1px solid #b9c8a8;
   border-radius: 3px;
   padding: 1px 4px;
   background: #ffffff;
+}
+
+.stroke-tag-editor .stroke-tag-arrow-word {
+  color: #5d6d7e;
+}
+
+.stroke-tag-editor .stroke-tag-add-row {
+  margin-top: 6px;
+  font: inherit;
+  font-size: 11px;
+  color: #5d6d7e;
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.stroke-tag-editor .stroke-tag-row-remove {
+  font: inherit;
+  font-size: 11px;
+  color: #5d6d7e;
+  background: none;
+  border: none;
+  padding: 0 2px;
+  cursor: pointer;
 }
 
 .stroke-tag-editor .stroke-tag-hint {
