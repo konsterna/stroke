@@ -19,6 +19,9 @@ module Stroke.Web.Types
   ( Display (..)
   , ActivityState (..)
   , FileMenuState (..)
+  , TagNoteState (..)
+  , TagNote (..)
+  , TagReport (..)
   , Model (..)
   , Action (..)
   )
@@ -78,6 +81,43 @@ data ActivityState
 data FileMenuState
   = FileMenuClosed
   | FileMenuOpen
+  deriving (Eq, Show)
+
+-- | The state of one tag, as its note shows it (ADR 0027):
+-- the claim holds, the claim does not hold, or the claim
+-- cannot be checked yet. Three situations, three
+-- constructors; the note's chip carries the state as a glyph
+-- and a colour, and its verdict line carries it in words, so
+-- the state never rides on colour alone.
+data TagNoteState
+  = TagNoteHolds
+  | TagNoteMisses
+  | TagNoteBlind
+  deriving (Eq, Show)
+
+-- | One tag, worded for its note: the claim as the learner
+-- stated it, the verdict the check came to (empty when the
+-- claim itself is the whole message, as for a tag that could
+-- not be read), and the state the note's chip shows. The
+-- wording is the shell's ('Stroke.Web.Format'); the note is
+-- the glue's drawing of these three facts.
+data TagNote = TagNote
+  { noteClaim :: Text
+  , noteVerdict :: Text
+  , noteState :: TagNoteState
+  }
+  deriving (Eq, Show)
+
+-- | The tag notes of one block, addressed by the block's id:
+-- the editor's name for the block, which is how a state finds
+-- the note it belongs to. A report is computed fresh from
+-- every workspace report and handed to the glue whole; the
+-- shell keeps no tag state of its own, because the tags live
+-- in the workspace and their states are a function of it.
+data TagReport = TagReport
+  { reportBlockId :: Text
+  , reportNotes :: [TagNote]
+  }
   deriving (Eq, Show)
 
 -- | The shell's model: what the console shows, whether the
