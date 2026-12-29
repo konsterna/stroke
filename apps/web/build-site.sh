@@ -90,6 +90,7 @@ printf 'window.strokeBuildInfo = {version: "%s", hash: "%s"};\n' \
 # working directory, not from the project file's home.
 (cd ../.. && cabal run -v0 exe:stroke-css -- "$SITE_DIR/$OUT/shell.css")
 cp .build/glue.js "$OUT/glue.js"
+cp .build/tags.js "$OUT/tags.js"
 cp .build/blocks/*.js "$OUT/blocks/"
 cp "$JSEXE_DIR/all.js" "$OUT/all.js"
 cp "$BLOCKLY_DIR/blockly_compressed.js" "$OUT/blockly/"

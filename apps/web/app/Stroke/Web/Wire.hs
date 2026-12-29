@@ -27,11 +27,12 @@ module Stroke.Web.Wire
   , downloadProject
   , pickProjectFile
   , showAlert
+  , sendTagReports
   )
 where
 
 import Control.Monad (void, when)
-import Data.Aeson (eitherDecodeStrict, encode)
+import Data.Aeson (eitherDecodeStrict, encode, object, (.=))
 import qualified Data.Aeson as Aeson
 import qualified Data.ByteString.Lazy as LazyByteString
 import Data.Maybe (fromMaybe)
@@ -39,12 +40,19 @@ import Data.Ratio ((%))
 import Data.Text (Text)
 import qualified Data.Text as Text
 import Data.Text.Encoding (decodeUtf8, encodeUtf8)
+import qualified Data.Vector as Vector
 import Miso (Sub)
 import Miso.DSL (JSVal, fromJSVal, toJSVal)
 import Miso.FFI (syncCallback, syncCallback1)
 import Stroke.Blockly (BlocklyError (..), parseWorkspaceJson)
 import Stroke.Project (ProjectFile (..), renderProjectFile)
-import Stroke.Web.Types (Action (..), Model)
+import Stroke.Web.Types
+  ( Action (..)
+  , Model
+  , TagNote (..)
+  , TagNoteState (..)
+  , TagReport (..)
+  )
 
 -- | The workspace serialization of no blocks at all, in the
 -- shape Blockly's serializer writes: the state the model
@@ -132,6 +140,50 @@ workspaceValue workspaceJson =
   case eitherDecodeStrict (encodeUtf8 workspaceJson) of
     Right value -> value
     Left _ -> Aeson.Object mempty
+
+-- | Hand the workspace's tag reports to the glue, which
+-- draws each tag's note on its block (ADR 0027): the reports
+-- go over as one JSON text, addressed by block id, each note
+-- carrying its claim, its verdict, and its state's name. The
+-- reports are recomputed from every workspace report and sent
+-- whole - the wire keeps no tag state, as the shell keeps
+-- none: the workspace is the state, and this is its shadow.
+-- A page without the glue has no notes to draw, and the call
+-- is without effect there rather than an error, as with the
+-- file picker.
+sendTagReports :: [TagReport] -> IO ()
+sendTagReports reports = do
+  argument <-
+    toJSVal
+      ( decodeUtf8
+          ( LazyByteString.toStrict
+              (encode (Aeson.Array (Vector.fromList (map reportValue reports))))
+          )
+      )
+  setTagStates argument
+  where
+    reportValue report =
+      object
+        [ "block" .= reportBlockId report
+        , "notes" .= map noteValue (reportNotes report)
+        ]
+    noteValue note =
+      object
+        [ "claim" .= noteClaim note
+        , "verdict" .= noteVerdict note
+        , "state" .= stateName (noteState note)
+        ]
+    stateName state = case state of
+      TagNoteHolds -> "holds" :: Text
+      TagNoteMisses -> "misses" :: Text
+      TagNoteBlind -> "blind" :: Text
+
+-- | The glue's receiver of tag reports,
+-- @window.strokeSetTagStates@: the notes' states, as the one
+-- JSON text 'sendTagReports' encoded.
+foreign import javascript unsafe
+  "((statesJson) => { if (window.strokeSetTagStates) { window.strokeSetTagStates(statesJson); } })"
+  setTagStates :: JSVal -> IO ()
 
 -- | The build stamp the toolbar carries (ADR 0016): the
 -- release this page was built from, and the commit it was

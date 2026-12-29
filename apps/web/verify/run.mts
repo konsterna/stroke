@@ -24,7 +24,7 @@
 // check primitives, the block builders) lives in harness.mts,
 // and the checks live in the per-area modules - shell.mts,
 // blocks.mts, pictures.mts, sound.mts, projects.mts,
-// activities.mts, examples.mts - which main calls in the
+// tags.mts, activities.mts, examples.mts - which main calls in the
 // order the checks have always run, because the areas share
 // one page and build on each other's programs.
 //
@@ -47,6 +47,7 @@ import {runExpressionChecks, runOpeningChecks} from './blocks.mts';
 import {runPictureChecks} from './pictures.mts';
 import {runProjectChecks} from './projects.mts';
 import {runSoundChecks} from './sound.mts';
+import {runTagChecks} from './tags.mts';
 import {runActivityChecks} from './activities.mts';
 import {runExampleChecks} from './examples.mts';
 
@@ -70,6 +71,7 @@ async function main(): Promise<void> {
   await runExpressionChecks(outcomes, workspace);
   await runPictureChecks(outcomes, workspace);
   await runSoundChecks(outcomes, workspace);
+  await runTagChecks(outcomes, workspace);
   await runActivityChecks(outcomes, workspace);
   await runExampleChecks(outcomes, workspace);
   runCategoryStripChecks(outcomes);

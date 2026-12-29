@@ -476,6 +476,13 @@ function reportWorkspace(): void {
   // reload restores it. The write is the glue's own storage
   // business, done whether or not the shell is listening yet.
   saveAutosave(stateJson);
+  // The tag notes stand or fall with the blocks' data on every
+  // report (ADR 0027, site/tags.ts): a report is every change,
+  // including the loads that bring tags in with a project, so
+  // this is the one place the icons are kept in step. It runs
+  // before the hand-over below, so the notes stand ready when
+  // the shell's tag states come back for them.
+  syncTagNotes(workspace);
   const callback = window.strokeOnWorkspaceChanged;
   if (callback === undefined) return;
   callback(stateJson);
@@ -609,11 +616,23 @@ function initEditor(): boolean {
     toolbox: toolbox,
     renderer: 'zelos',
     sounds: false,
+    // Stroke has no comments (ADR 0027): where Scratch's notes
+    // of free prose would stand, Stroke has tags - claims the
+    // editor checks. Blockly's comments are off here, at the
+    // workspace's root, and the block menu's comment item is
+    // unregistered in site/tags.ts, which holds the Add Tag
+    // item in its seat.
+    comments: false,
     trashcan: true,
     zoom: {controls: true, wheel: true, startScale: 0.9},
     grid: {spacing: 24, length: 2, colour: '#d8dee9', snap: true},
   });
   workspace = injected;
+
+  // The tags' half of the glue (site/tags.ts) reports the
+  // changes it makes itself - a tag written or removed in a
+  // note - through the same report every other change takes.
+  installTags(() => reportWorkspace());
 
   // The verification harness (apps/web/verify) and curious readers
   // can reach the workspace here; it is Blockly's surface, and the

@@ -1,3 +1,5 @@
+{-# LANGUAGE OverloadedStrings #-}
+
 -- | What a workspace report means, decided purely: the
 -- shell's one end-to-end path from workspace JSON to what
 -- the console and stage show.
@@ -13,23 +15,38 @@
 -- expression evaluation the shell has always done.
 module Stroke.Web.Present
   ( presentWorkspace
+  , presentTags
   , startingDisplay
   )
 where
 
+import Data.Aeson (eitherDecodeStrict)
 import Data.Text (Text)
 import Data.Text.Encoding (encodeUtf8)
 import Stroke.Ast (Expr)
 import Stroke.Blockly (WorkspaceProgram (..), parseProgramJson)
 import Stroke.Eval (eval)
 import Stroke.Program (Program, startProgram)
+import Stroke.Tag
+  ( BlockTags (..)
+  , checkBlockTag
+  , workspaceTags
+  )
 import Stroke.Value (Value (..))
 import Stroke.Web.Format
   ( describeBlocklyError
   , describeEvalError
+  , describeTagOutcome
   , formatValue
+  , tagClaim
   )
-import Stroke.Web.Types (ActivityState (..), Display (..))
+import Stroke.Web.Types
+  ( ActivityState (..)
+  , Display (..)
+  , TagNote (..)
+  , TagNoteState (..)
+  , TagReport (..)
+  )
 
 -- | The whole end-to-end path of the shell, as a pure function:
 -- workspace JSON in, console display and activity state out.
@@ -49,6 +66,35 @@ presentWorkspace workspaceJson =
     Right (ExpressionProgram expr) -> (evaluateExpression expr, NoActivity)
     Right (ActivityProgram program) ->
       (startingDisplay program, ActivityIdle program)
+
+-- | The tag reports of a workspace: every tagged block, with
+-- each of its tags checked and worded for its note (ADR 0027).
+-- The path is the workspace path's smaller sibling - the same
+-- JSON, read by the tag reader instead of the program reader -
+-- and it is deliberately separate from 'presentWorkspace': a
+-- tag is not part of the program, so its states are not part
+-- of the display, and a workspace whose program is refused
+-- still has its tags reported (each one blind, with the
+-- refusal as its reason). A workspace that is not JSON at all
+-- has no tags to report; its refusal is the display's story.
+presentTags :: Text -> [TagReport]
+presentTags workspaceJson =
+  case eitherDecodeStrict (encodeUtf8 workspaceJson) of
+    Left _ -> []
+    Right value -> map tagReport (workspaceTags value)
+  where
+    tagReport blockTags =
+      TagReport
+        (taggedBlockId blockTags)
+        (map (tagNote blockTags) (taggedTags blockTags))
+    tagNote blockTags slot = case slot of
+      Left _ -> TagNote "this tag could not be read" "" TagNoteBlind
+      Right tag ->
+        let (state, verdict) =
+              describeTagOutcome
+                tag
+                (checkBlockTag (taggedProgram blockTags) slot)
+         in TagNote (tagClaim tag) verdict state
 
 -- | An expression, evaluated live: the shell's original
 -- behaviour, kept as its own function so the two modes of

@@ -40,4 +40,5 @@ executable stroke-web
     miso >= 1.15 && < 1.16,
     stroke-core,
     stroke-style,
-    text >= 2.0 && < 3
+    text >= 2.0 && < 3,
+    vector >= 0.13 && < 0.14
