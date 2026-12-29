@@ -42,6 +42,13 @@ declare global {
     // the shell's call site runs on pages the glue may not
     // have reached; the call site checks for it before calling.
     strokePlaySound?: (eventsJson: string, tempoBeatsPerMinute: number) => void;
+    // Installed by the glue when it loads (site/tags.ts); the
+    // Haskell shell calls it with the workspace's tag reports
+    // as JSON text - each tagged block's notes, claim and
+    // verdict and state name, worded by the shell (ADR 0027) -
+    // whenever the workspace is reported. The glue draws the
+    // notes; the wording is never the glue's.
+    strokeSetTagStates?: (statesJson: string) => void;
     // Installed by the Haskell shell when it starts; the glue
     // calls it with the contents of a project file the learner
     // picked, read as text (ADR 0021). The core parses the
