@@ -24,21 +24,33 @@ import Data.Aeson (eitherDecodeStrict)
 import Data.Text (Text)
 import Data.Text.Encoding (encodeUtf8)
 import Stroke.Ast (Expr)
-import Stroke.Blockly (WorkspaceProgram (..), parseProgramJson)
+import Stroke.Blockly
+  ( BlocklyError (..)
+  , WorkspaceProgram (..)
+  , parseProgramJson
+  )
 import Stroke.Eval (eval)
+import Stroke.Name (Name (..))
 import Stroke.Program (Program, startProgram)
 import Stroke.Tag
   ( BlockTags (..)
+  , Tag
+  , TagBlindness (..)
+  , TagOutcome (..)
   , checkBlockTag
+  , checkFrameTag
+  , literalValue
+  , parameterNames
+  , tagExpected
   , workspaceTags
   )
-import Stroke.Value (Value (..))
+import Stroke.Value (Value (..), ValueKind, kindOf)
 import Stroke.Web.Format
   ( describeBlocklyError
   , describeEvalError
   , describeTagOutcome
   , formatValue
-  , tagClaim
+  , tagClaimParts
   )
 import Stroke.Web.Types
   ( ActivityState (..)
@@ -77,24 +89,99 @@ presentWorkspace workspaceJson =
 -- still has its tags reported (each one blind, with the
 -- refusal as its reason). A workspace that is not JSON at all
 -- has no tags to report; its refusal is the display's story.
+-- A tag on the activity frame is checked the other way -
+-- through the workspace's program, by the activity check -
+-- because its claim is about a run, and the frame's own
+-- subtree is no expression to check against; the program is
+-- read once, here, and a workspace that holds no program
+-- answers the frame's tags with that refusal, the frame
+-- standing where no frame can be read being the refusal the
+-- workspace reader itself gives a frame inside an expression.
 presentTags :: Text -> [TagReport]
 presentTags workspaceJson =
   case eitherDecodeStrict (encodeUtf8 workspaceJson) of
     Left _ -> []
-    Right value -> map tagReport (workspaceTags value)
+    Right value -> map (tagReport frameProgram) (workspaceTags value)
   where
-    tagReport blockTags =
+    frameProgram = case parseProgramJson (encodeUtf8 workspaceJson) of
+      Right (ActivityProgram program) -> Right program
+      Right (ExpressionProgram _) ->
+        Left (NestedActivityFrame "stroke_activity")
+      Left refusal -> Left refusal
+    tagReport program blockTags =
       TagReport
         (taggedBlockId blockTags)
-        (map (tagNote blockTags) (taggedTags blockTags))
-    tagNote blockTags slot = case slot of
-      Left _ -> TagNote "this tag could not be read" "" TagNoteBlind
+        (map (tagNote program blockTags) (taggedTags blockTags))
+    tagNote program blockTags slot = case slot of
+      Left _ ->
+        TagNote
+          Nothing
+          ""
+          ""
+          "this tag could not be read"
+          TagNoteBlind
+          (fallbackKind blockTags)
+          (map (\(Name name) -> name) (paramsOf blockTags))
       Right tag ->
-        let (state, verdict) =
-              describeTagOutcome
-                tag
-                (checkBlockTag (taggedProgram blockTags) slot)
-         in TagNote (tagClaim tag) verdict state
+        let outcome =
+              if onFrame
+                then checkFrameTag program slot
+                else checkBlockTag (taggedProgram blockTags) slot
+            (state, verdict) = describeTagOutcome tag outcome
+            params = paramsOf blockTags
+            (lead, bindings, answer) = tagClaimParts params tag
+            metKind = case answerKind tag outcome of
+              Just kind -> Just kind
+              Nothing -> fallbackKind blockTags
+         in TagNote
+              lead
+              bindings
+              answer
+              verdict
+              state
+              metKind
+              (map (\(Name name) -> name) params)
+      where
+        onFrame = taggedBlockType blockTags == "stroke_activity"
+    paramsOf blockTags
+      | taggedBlockType blockTags == "stroke_activity" = []
+      | otherwise = case taggedProgram blockTags of
+          Right expr -> parameterNames expr
+          Left _ -> []
+
+-- | The kind of the answer a tag's check met, when it met
+-- one: the kind the note's editor adapts its answer blank
+-- to. A claim that holds met the answer its literal names;
+-- a claim that misses met the real answer; a claim that
+-- could not be checked because the answer - or the value
+-- the givens ran into - is of a kind no literal names met
+-- that kind. Every other blindness met no answer at all: a
+-- tag that did not read, a program that refused before
+-- answering, a claim whose form does not fit its block.
+answerKind :: Tag -> TagOutcome -> Maybe ValueKind
+answerKind tag outcome = case outcome of
+  Holds -> Just (kindOf (literalValue (tagExpected tag)))
+  DoesNotHold actual -> Just (kindOf actual)
+  CannotCheck (UncheckableAnswer kind) -> Just kind
+  CannotCheck (GivenToNonFunction kind) -> Just kind
+  CannotCheck _ -> Nothing
+
+-- | The kind of a tagged block's own answer, when its
+-- program evaluates to one: the editor's fallback for a tag
+-- whose check met no answer. A fresh tag - its expected
+-- blank still empty, its claim not yet readable - deserves
+-- an answer blank fitted to what its block answers, and so
+-- does a tag on a program that refuses only once the tag's
+-- own givens are applied. A frame's subtree is no
+-- expression, so a frame's tags have no fallback here;
+-- their claims are about a run's model, and the model's
+-- kind is the check's to meet or no one's.
+fallbackKind :: BlockTags -> Maybe ValueKind
+fallbackKind blockTags = case taggedProgram blockTags of
+  Right expr -> case eval expr of
+    Right value -> Just (kindOf value)
+    Left _ -> Nothing
+  Left _ -> Nothing
 
 -- | An expression, evaluated live: the shell's original
 -- behaviour, kept as its own function so the two modes of

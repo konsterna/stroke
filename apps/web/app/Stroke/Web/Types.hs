@@ -31,7 +31,7 @@ import Data.Text (Text)
 import Stroke.Picture (Picture)
 import Stroke.Program (Program)
 import Stroke.Sound (Sound)
-import Stroke.Value (Value)
+import Stroke.Value (Value, ValueKind)
 
 -- | What the stage is showing, as data: a learner either has
 -- no complete program yet, is looking at a value in the
@@ -95,16 +95,30 @@ data TagNoteState
   | TagNoteBlind
   deriving (Eq, Show)
 
--- | One tag, worded for its note: the claim as the learner
--- stated it, the verdict the check came to (empty when the
--- claim itself is the whole message, as for a tag that could
--- not be read), and the state the note's chip shows. The
+-- | One tag, worded for its note, in the parts the
+-- notation is drawn from (ADR 0027, second form): the lead
+-- word, if the claim has one ("for" for an example, "after"
+-- for an activity's script; a value tag leads with nothing),
+-- the bindings the lead introduces (the givens as name =
+-- value pairs, or the script's events), the claimed answer,
+-- the verdict the check came to (empty when the claim itself
+-- is the whole message, as for a tag that could not be
+-- read), and the state the note's chip shows. Two further
+-- facts ride along for the note's editor, not its face: the
+-- kind of the target's actual answer, when the check met
+-- one, which is what the editor's answer blank adapts to;
+-- and the target function's parameter names, in order, which
+-- are what the editor completes given names from. The
 -- wording is the shell's ('Stroke.Web.Format'); the note is
--- the glue's drawing of these three facts.
+-- the glue's drawing of these facts.
 data TagNote = TagNote
-  { noteClaim :: Text
+  { noteLead :: Maybe Text
+  , noteBindings :: Text
+  , noteAnswer :: Text
   , noteVerdict :: Text
   , noteState :: TagNoteState
+  , noteAnswerKind :: Maybe ValueKind
+  , noteParams :: [Text]
   }
   deriving (Eq, Show)
 

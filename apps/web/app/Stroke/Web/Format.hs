@@ -16,7 +16,7 @@
 module Stroke.Web.Format
   ( formatValue
   , formatLiteral
-  , tagClaim
+  , tagClaimParts
   , describeTagOutcome
   , describeBlocklyError
   , describeProjectError
@@ -35,10 +35,12 @@ import Stroke.Picture (Color (..), colorHex)
 import Stroke.Project (ProjectError (..))
 import Stroke.Sound (soundLength)
 import Stroke.Tag
-  ( Literal (..)
+  ( Given (..)
+  , Literal (..)
   , Tag (..)
   , TagBlindness (..)
   , TagOutcome (..)
+  , tagExpected
   )
 import Stroke.Value (Value (..), ValueKind (..))
 import Stroke.Web.Types (TagNoteState (..))
@@ -106,29 +108,63 @@ beatsWord total = if total == 1 then "beat" else "beats"
 
 -- | A tag's literal, written the way a learner reads it: a
 -- number exact, as every Stroke number is written; a text in
--- its quotes, the clothing it was claimed in; a list in its
--- brackets. This is the written form the tag was stated in,
--- come back - a claim should be shown in its own words.
+-- its quotes, the clothing it was claimed in; a color by its
+-- name, the word it was claimed in; a list in its brackets.
+-- This is the written form the tag was stated in, come
+-- back - a claim should be shown in its own words.
 formatLiteral :: Literal -> Text
 formatLiteral literal = case literal of
   LitNumber number -> formatNumber number
   LitText text -> "\"" <> text <> "\""
   LitBool bool -> if bool then "true" else "false"
+  LitColor color -> Text.pack (show color)
   LitList literals ->
     "[" <> Text.intercalate ", " (map formatLiteral literals) <> "]"
 
--- | A tag's claim, as one short sentence on its note's face:
--- a value tag claims the answer; an example tag claims the
--- answer for the input it gives. The sentence is the claim
--- and nothing else - the verdict stands on its own line.
-tagClaim :: Tag -> Text
-tagClaim tag = case tagGiven tag of
-  Nothing -> "the answer is " <> formatLiteral (tagExpected tag)
-  Just given ->
-    "for "
-      <> formatLiteral given
-      <> ", the answer is "
-      <> formatLiteral (tagExpected tag)
+-- | A tag's claim, in the parts its notation is drawn from
+-- (ADR 0027, second form): the lead word, the bindings, and
+-- the claimed answer, which the glue sets as @for (x = 3,
+-- y = 4)@, a drawn arrow, and the answer - notation, not a
+-- sentence, the sheet being a side note beside the blocks. A
+-- value tag has neither lead nor bindings: the answer alone
+-- is the claim. An example tag leads with "for" and binds
+-- each given to a name: the function's current parameter at
+-- that position, when the shell could read the function -
+-- the names are passed in for that - and the name the given
+-- was stored under where the function offers none, the
+-- check being positional either way. An activity tag leads
+-- with "after" and binds the script's events, in the
+-- console's own event words.
+tagClaimParts :: [Name] -> Tag -> (Maybe Text, Text, Text)
+tagClaimParts params tag = case tag of
+  ValueTag expected -> (Nothing, "", formatLiteral expected)
+  ExampleTag givens expected ->
+    ( Just "for"
+    , Text.intercalate ", " (givenBindings params givens)
+    , formatLiteral expected
+    )
+  ActivityTag events expected ->
+    ( Just "after"
+    , Text.intercalate ", " (map formatEvent events)
+    , formatLiteral expected
+    )
+
+-- | The bindings of an example tag's givens, in order: each
+-- given shown against the function's current parameter at
+-- its position while parameters last, then against the name
+-- it was stored under, and a given with no name from either
+-- stands as its bare value - the first form's givens all
+-- stand so until the function's name is read for them.
+givenBindings :: [Name] -> [Given] -> [Text]
+givenBindings = go
+  where
+    go (param : rest) (given : more) =
+      binding (Just param) given : go rest more
+    go [] (given : more) = binding (givenName given) given : go [] more
+    go _ [] = []
+    binding shownName given = case shownName of
+      Just (Name name) -> name <> " = " <> formatLiteral (givenValue given)
+      Nothing -> formatLiteral (givenValue given)
 
 -- | A tag check's outcome, worded for the note's verdict
 -- line, with the state the note's chip shows. A claim that
@@ -165,6 +201,22 @@ describeTagBlindness blindness = case blindness of
     "tags cannot check " <> kindName kind <> " yet"
   GivenToNonFunction kind ->
     "this block's answer is " <> kindName kind <> ", not a function"
+  GivenToActivity ->
+    "this tag gives an input, but an activity takes events"
+  EventsOnNonActivity ->
+    "this tag gives events, but this block is not an activity"
+  TickOffTheStep seconds ->
+    "a tick of "
+      <> formatNumber seconds
+      <> " "
+      <> secondsWord seconds
+      <> " is not a whole number of clock ticks"
+
+-- | The word for a span of seconds: the singular for exactly
+-- one, the plural otherwise, as 'beatsWord' words a span of
+-- beats.
+secondsWord :: Rational -> Text
+secondsWord total = if total == 1 then "second" else "seconds"
 
 -- | A value's kind, named the way a sentence names it: with
 -- its article, as a learner would say it.

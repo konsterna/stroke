@@ -17,18 +17,33 @@
 -- whose three outcomes are the whole vocabulary a tag's face
 -- needs: it holds, it does not hold and the real answer is
 -- named, or it cannot be checked and the reason is named.
+--
+-- The second form of tags (ADR 0027, amended) widens what a
+-- claim can say without changing what a tag is. An example
+-- tag may give several arguments, named, applied one at a
+-- time through the currying; a color may be claimed by its
+-- name, a color being a value with a name and an equality;
+-- and a tag on an activity frame claims what a run's model
+-- becomes after a short script of events, checked by running
+-- the activity the way the runner runs it.
 module Stroke.Tag
   ( Literal (..)
+  , Given (..)
   , Tag (..)
   , TagError (..)
   , TagBlindness (..)
   , TagOutcome (..)
   , BlockTags (..)
   , parseLiteral
+  , parseEvent
   , literalValue
+  , tagExpected
   , parseTagData
   , checkTag
+  , checkActivityTag
   , checkBlockTag
+  , checkFrameTag
+  , parameterNames
   , workspaceTags
   ) where
 
@@ -36,28 +51,36 @@ import Data.Aeson (eitherDecodeStrict)
 import qualified Data.Aeson as Aeson
 import qualified Data.Aeson.Key as Key
 import qualified Data.Aeson.KeyMap as KeyMap
-import Data.Char (isDigit)
-import Data.Ratio ((%))
+import Data.Char (isDigit, isLetter)
+import Data.Ratio (denominator, numerator, (%))
 import Data.Text (Text)
 import qualified Data.Text as Text
 import Data.Text.Encoding (encodeUtf8)
 import qualified Data.Vector as Vector
-import Stroke.Ast (Expr)
+import Stroke.Ast (Expr (..))
 import Stroke.Blockly (BlocklyError, parseBlock)
 import Stroke.Eval (EvalError, applyValue, eval)
+import Stroke.Event (Event (..), stepsPerSecond, tickAtStep)
+import Stroke.Name (Name (..))
+import Stroke.Picture (Color (..))
+import Stroke.Program (Program, runProgram)
 import Stroke.Value (Value (..), ValueKind, kindOf)
 
 -- | A literal: a value written in the small written form a
 -- tag's claim is stated in. The forms are the ones a learner
 -- can write plainly in a tag's editor - a number, a text in
--- quotes, a boolean, a list of literals - and no others: a
--- picture, a sound, or a function has no written form here,
--- which is why a tag cannot claim one (a later form of tag,
--- named in ADR 0027, may teach it one).
+-- quotes, a boolean, a color by its name, a list of
+-- literals - and no others: a picture or a sound has no
+-- written form here, which is why a tag cannot claim one (a
+-- later form of tag, named in ADR 0027, may teach it one).
+-- A color has one because a color is a value with a finite
+-- palette of names and an equality: the name is the whole
+-- written form, the way the console names the value.
 data Literal
   = LitNumber Rational
   | LitText Text
   | LitBool Bool
+  | LitColor Color
   | LitList [Literal]
   deriving (Eq, Show)
 
@@ -69,23 +92,64 @@ literalValue literal = case literal of
   LitNumber number -> VNumber number
   LitText text -> VText text
   LitBool bool -> VBool bool
+  LitColor color -> VColor color
   LitList literals -> VList (map literalValue literals)
 
--- | A tag: one claim tied to one block. A value tag claims
--- what the block's expression answers; an example tag - one
--- carrying a given input - claims what the block's function
--- answers for that input. Stroke's functions are curried, so
--- an example tag gives the first argument only (ADR 0027):
--- one example is one call, and a function earns several tags
--- the way it earns several examples.
-data Tag = Tag
-  { -- | The input an example tag gives the function, if it
-    -- gives one. A tag with no given input is a value tag.
-    tagGiven :: Maybe Literal
-  , -- | The answer the tag claims.
-    tagExpected :: Literal
+-- | One argument an example tag gives its function: the
+-- value it passes, and the name it was stored under, if it
+-- was stored under one. The name is for reading and for the
+-- editor's completion - it says which parameter the learner
+-- meant - and never for checking: a call is positional, so
+-- the check applies the givens in their order whatever their
+-- names say, and a name the function has since outgrown
+-- changes nothing but the row's wording, which is the
+-- shell's business (it shows the function's current names,
+-- ADR 0027). A given stored by the first form of tags - one
+-- unnamed @given@ text - reads as a given with no name.
+data Given = Given
+  { -- | The name the given was stored under, if any.
+    givenName :: Maybe Name
+  , -- | The argument's value, as a literal.
+    givenValue :: Literal
   }
   deriving (Eq, Show)
+
+-- | A tag: one claim tied to one block, in one of its three
+-- forms. A value tag claims what the block's expression
+-- answers. An example tag claims what the block's function
+-- answers for the arguments it gives, applied in order
+-- through the currying - one example is one call, and a
+-- function earns several tags the way it earns several
+-- examples. An activity tag, which stands on an activity
+-- frame and nowhere else, claims what the run's model
+-- becomes after its script of events, starting from the
+-- frame's own init - a value tag on a frame is the same
+-- claim with an empty script.
+data Tag
+  = -- | A claim about a block's own answer.
+    ValueTag Literal
+  | -- | A claim about a function's answer for its givens.
+    ExampleTag [Given] Literal
+  | -- | A claim about a run's model after a script of
+    -- events.
+    ActivityTag [Event] Literal
+  deriving (Eq, Show)
+
+-- | The answer a tag claims, whichever form it takes: the
+-- one part every claim has.
+tagExpected :: Tag -> Literal
+tagExpected tag = case tag of
+  ValueTag expected -> expected
+  ExampleTag _ expected -> expected
+  ActivityTag _ expected -> expected
+
+-- | The givens an example tag gives, in their order: a
+-- value tag and an activity tag give none.
+tagGivens :: Tag -> [Given]
+tagGivens tag = case tag of
+  ValueTag _ -> []
+  ExampleTag givens _ -> givens
+  ActivityTag _ _ -> []
 
 -- | Everything that can go wrong while reading a block's
 -- stored tags, as data: one constructor per refusal, each
@@ -103,12 +167,17 @@ data TagError
     -- tag list this reader wrote.
     NotTagData
   | -- | One entry of the list was not a tag: not an object,
-    -- or an object whose expected answer (or given input) is
-    -- missing or not a written literal at all.
+    -- an object claiming two forms at once, or an object
+    -- whose parts (the expected answer, a given, a script)
+    -- are missing or not of their written kinds at all.
     MalformedTagEntry
   | -- | A literal in an entry did not read in the literal
     -- grammar. Carries the text that did not read.
     UnreadableLiteral Text
+  | -- | An event in an activity tag's script did not read
+    -- in the event grammar. Carries the text that did not
+    -- read.
+    UnreadableEvent Text
   deriving (Eq, Show)
 
 -- | Why a tag cannot be checked, as data: the check's third
@@ -125,13 +194,29 @@ data TagBlindness
     -- evaluate. Carries the evaluator's refusal.
     ProgramRefused EvalError
   | -- | The answer is of a kind a tag cannot claim: a
-    -- picture, a sound, a function, an event, a color. The
-    -- claim forms for those are a later form of tag
-    -- (ADR 0027). Carries the answer's kind.
+    -- picture, a sound, a function, an event. The claim
+    -- forms for those are a later form of tag (ADR 0027).
+    -- Carries the answer's kind.
     UncheckableAnswer ValueKind
   | -- | An example tag gave an input to a block whose answer
-    -- is not a function. Carries the answer's kind.
+    -- is not a function - at the first given, or partway
+    -- through several, where the calls ran out of function.
+    -- Carries the answer's kind at that point.
     GivenToNonFunction ValueKind
+  | -- | An example tag stands on an activity frame: a frame
+    -- takes events, not an input, so the claim's form does
+    -- not fit the block it stands on.
+    GivenToActivity
+  | -- | An activity tag stands on a block that is not an
+    -- activity frame: the claim gives events to something
+    -- that has no run for them to happen in.
+    EventsOnNonActivity
+  | -- | A tick in an activity tag's script does not land on
+    -- a whole number of the clock's steps - the clock ticks
+    -- in fixed steps of a thirtieth of a second, and a run
+    -- can only be delivered in those. Carries the tick's
+    -- seconds.
+    TickOffTheStep Rational
   | -- | The tag itself did not read. Carries the reading's
     -- refusal.
     TagUnreadable TagError
@@ -154,13 +239,14 @@ data TagOutcome
   deriving (Eq, Show)
 
 -- | Read one literal from its written form: the grammar is
--- the four forms of 'Literal' and nothing else - a number
+-- the five forms of 'Literal' and nothing else - a number
 -- (whole, decimal, or a fraction, all exact, as every Stroke
 -- number is), a text in double quotes (a quote or a backslash
 -- inside it is escaped with a backslash, as is a newline), a
--- boolean, or a list of literals between square brackets,
--- separated by commas. Spaces around a literal, and around a
--- list's commas, are ignored. Anything else - a bare word, an
+-- boolean, a color by its name, or a list of literals between
+-- square brackets, separated by commas. Spaces around a
+-- literal, and around a list's commas, are ignored. Anything
+-- else - a bare word that is no boolean and no color, an
 -- unterminated text, a fraction over zero, a second point in
 -- a number - does not read, and the refusal names the whole
 -- text that was offered, because that text is what the
@@ -185,17 +271,52 @@ readLiteral text = case Text.uncons (skipSpaces text) of
   Just ('[', rest) -> do
     (literals, after) <- readListLiteral rest
     pure (LitList literals, after)
-  Just ('t', _) -> do
-    after <- Text.stripPrefix "true" (skipSpaces text)
-    pure (LitBool True, after)
-  Just ('f', _) -> do
-    after <- Text.stripPrefix "false" (skipSpaces text)
-    pure (LitBool False, after)
   Just (first, _)
     | isDigit first || first == '-' -> do
         (number, after) <- readNumberLiteral (skipSpaces text)
         pure (LitNumber number, after)
+    | isLetter first -> readWordLiteral (skipSpaces text)
     | otherwise -> Nothing
+
+-- | A literal that is written as a word: the two booleans,
+-- and the palette's colors by name. The word is read whole -
+-- the longest run of letters - so a word that merely starts
+-- like one of these ("trueish", "Redwood") is none of them,
+-- and a color's written form is the name the console calls
+-- the color, capitalised as the value's own name is: the
+-- word a claim is stated in is the word its verdict answers
+-- in, because the shell words both from the same value.
+readWordLiteral :: Text -> Maybe (Literal, Text)
+readWordLiteral text =
+  let (word, rest) = Text.span isLetter text
+   in case word of
+        "true" -> Just (LitBool True, rest)
+        "false" -> Just (LitBool False, rest)
+        _ -> case colorOfName word of
+          Just color -> Just (LitColor color, rest)
+          Nothing -> Nothing
+
+-- | The color a written name names, if it names one: the
+-- palette of 'Stroke.Picture.Color', by the name each color
+-- is called - the same names the workspace parser accepts
+-- in a color block's field, in the capitalisation the
+-- console writes. A mixed color has no name, so no literal
+-- names one: a tag can claim a color the palette names,
+-- and no other.
+colorOfName :: Text -> Maybe Color
+colorOfName name = case name of
+  "Red" -> Just Red
+  "Orange" -> Just Orange
+  "Yellow" -> Just Yellow
+  "Green" -> Just Green
+  "Blue" -> Just Blue
+  "Purple" -> Just Purple
+  "Pink" -> Just Pink
+  "Brown" -> Just Brown
+  "Black" -> Just Black
+  "White" -> Just White
+  "Teal" -> Just Teal
+  _ -> Nothing
 
 -- | The contents of a text literal, up to its closing quote:
 -- the walk accumulates the characters read so far, reversed,
@@ -249,10 +370,10 @@ readNumberLiteral text = do
           fraction = digitsValue fractionDigits % (10 ^ places)
       pure (fromInteger whole + fraction, afterDigits)
     Just ('/', afterBar) -> do
-      (denominator, afterDenominator) <- readWholePart afterBar
-      if denominator == 0
+      (denominatorValue, afterDenominator) <- readWholePart afterBar
+      if denominatorValue == 0
         then Nothing
-        else pure (whole % denominator, afterDenominator)
+        else pure (whole % denominatorValue, afterDenominator)
     _ -> pure (fromInteger whole, afterWhole)
   pure (if negative then negate magnitude else magnitude, rest)
 
@@ -283,6 +404,42 @@ digitsValue =
 skipSpaces :: Text -> Text
 skipSpaces = Text.dropWhile (== ' ')
 
+-- | Read one event of an activity tag's script from its
+-- written form: the grammar is the runner's own vocabulary
+-- at literal size - @tick@ and the seconds it spans, or
+-- @click@ and its two coordinates - each number read by the
+-- literal grammar's own number reader, exact as every
+-- Stroke number is. A tick's seconds are a span of time, so
+-- they are never negative; a click's coordinates are the
+-- stage's, which run negative as happily as positive.
+-- Anything else - another word, a missing number, words
+-- after the event - does not read, and the refusal names
+-- the whole text that was offered.
+parseEvent :: Text -> Either TagError Event
+parseEvent offered = case readEventText offered of
+  Just event -> Right event
+  Nothing -> Left (UnreadableEvent offered)
+
+-- | One event from the front of a text, whole: the word
+-- names the event, and the numbers it carries follow it.
+-- The reader answers only a complete event - a word with
+-- half its numbers is no event at all.
+readEventText :: Text -> Maybe Event
+readEventText text = case Text.stripPrefix "tick" (skipSpaces text) of
+  Just rest -> do
+    (seconds, after) <- readNumberLiteral (skipSpaces rest)
+    if seconds < 0 || not (Text.null (skipSpaces after))
+      then Nothing
+      else Just (Tick seconds)
+  Nothing -> case Text.stripPrefix "click" (skipSpaces text) of
+    Just rest -> do
+      (x, afterX) <- readNumberLiteral (skipSpaces rest)
+      (y, afterY) <- readNumberLiteral (skipSpaces afterX)
+      if Text.null (skipSpaces afterY)
+        then Just (Click x y)
+        else Nothing
+    Nothing -> Nothing
+
 -- | Read a block's stored tag list: the text Blockly kept in
 -- the block's data, as the entries it holds, each read on its
 -- own - one entry that does not read refuses alone, and the
@@ -303,22 +460,100 @@ parseTagData stored = case eitherDecodeStrict (encodeUtf8 stored) of
     _ -> [Left NotTagData]
 
 -- | Read one entry of a stored tag list: an object holding
--- an @expected@ literal, and, for an example tag, a @given@
--- one - each a written literal, as text. An entry of any
--- other shape is 'MalformedTagEntry'; a literal that does
--- not read refuses with its own name, so the learner is told
--- which of their words failed, not merely that something did.
+-- an @expected@ literal, and the parts of one claim form -
+-- a @givens@ list of named arguments (or the first form's
+-- one unnamed @given@), or an @events@ script. An entry
+-- claiming two forms at once is malformed, a claim being
+-- one claim; an entry whose @givens@ list is empty claims
+-- no call at all, and reads as the value tag it is. A part
+-- of any other shape is 'MalformedTagEntry'; a literal or
+-- an event that does not read refuses with its own name, so
+-- the learner is told which of their words failed, not
+-- merely that something did.
 parseTagEntry :: Aeson.Value -> Either TagError Tag
 parseTagEntry entry = case entry of
   Aeson.Object fields -> do
     expectedText <- literalTextOf fields "expected"
-    givenText <- case KeyMap.lookup "given" fields of
-      Nothing -> Right Nothing
-      Just (Aeson.String given) -> Right (Just given)
-      Just _ -> Left MalformedTagEntry
     expected <- parseLiteral expectedText
-    given <- traverse parseLiteral givenText
-    Right (Tag given expected)
+    tagForm fields expected
+  _ -> Left MalformedTagEntry
+
+-- | The claim form of one entry, from the parts it carries:
+-- a script makes an activity tag, a givens list an example
+-- tag, the first form's single @given@ an example tag with
+-- one unnamed given, and no parts at all a value tag. Two
+-- forms claimed at once - a script beside either kind of
+-- given - is no claim, and refuses as malformed.
+tagForm ::
+  KeyMap.KeyMap Aeson.Value -> Literal -> Either TagError Tag
+tagForm fields expected
+  | hasScript && (hasGivens || hasGiven) = Left MalformedTagEntry
+  | hasScript = do
+      texts <- scriptTextsOf fields
+      script <- traverse parseEvent texts
+      Right (ActivityTag script expected)
+  | hasGivens = do
+      givens <- storedGivensOf fields
+      Right
+        ( if null givens
+            then ValueTag expected
+            else ExampleTag givens expected
+        )
+  | hasGiven = case KeyMap.lookup "given" fields of
+      Just (Aeson.String givenText) -> do
+        given <- parseLiteral givenText
+        Right (ExampleTag [Given Nothing given] expected)
+      _ -> Left MalformedTagEntry
+  | otherwise = Right (ValueTag expected)
+  where
+    hasScript = KeyMap.member "events" fields
+    hasGivens = KeyMap.member "givens" fields
+    hasGiven = KeyMap.member "given" fields
+
+-- | The event texts of an entry's script: the @events@ part
+-- as a list of texts, each one event's written form. A part
+-- that is not a list, or holds something that is not a text,
+-- is the entry's own malformedness - the events themselves
+-- are read one by one afterwards, by 'parseEvent'.
+scriptTextsOf ::
+  KeyMap.KeyMap Aeson.Value -> Either TagError [Text]
+scriptTextsOf fields = case KeyMap.lookup "events" fields of
+  Just (Aeson.Array entries) -> traverse eventTextOf (Vector.toList entries)
+  _ -> Left MalformedTagEntry
+  where
+    eventTextOf value = case value of
+      Aeson.String text -> Right text
+      _ -> Left MalformedTagEntry
+
+-- | The givens of an entry's @givens@ list, in their order:
+-- each an object holding a @value@ literal and, if the
+-- learner stored one, a @name@. A name stored empty is no
+-- name - the given stands unnamed, as the first form's
+-- givens all do.
+storedGivensOf ::
+  KeyMap.KeyMap Aeson.Value -> Either TagError [Given]
+storedGivensOf fields = case KeyMap.lookup "givens" fields of
+  Just (Aeson.Array entries) -> traverse storedGivenOf (Vector.toList entries)
+  _ -> Left MalformedTagEntry
+
+-- | One stored given: its value, read by the literal
+-- grammar, and its name if it carries a usable one. A given
+-- of any other shape is the entry's malformedness.
+storedGivenOf :: Aeson.Value -> Either TagError Given
+storedGivenOf entry = case entry of
+  Aeson.Object fields -> do
+    valueText <- literalTextOf fields "value"
+    name <- case KeyMap.lookup "name" fields of
+      Nothing -> Right Nothing
+      Just (Aeson.String nameText) ->
+        Right
+          ( if Text.null nameText
+              then Nothing
+              else Just (Name nameText)
+          )
+      Just _ -> Left MalformedTagEntry
+    value <- parseLiteral valueText
+    Right (Given name value)
   _ -> Left MalformedTagEntry
 
 -- | The written literal an entry holds under one key, as
@@ -331,29 +566,96 @@ literalTextOf fields key = case KeyMap.lookup (Key.fromText key) fields of
   _ -> Left MalformedTagEntry
 
 -- | Check one tag against one expression: evaluate the
--- expression, apply it first if the tag gives an input, and
--- compare the answer with the claim. The comparison is value
--- equality over the kinds a literal can name - a number, a
--- text, a boolean, a list of those - and an answer of any
--- other kind is not a failed claim but an uncheckable one:
--- a tag cannot yet say what a picture should be.
+-- expression, apply it to the tag's givens one at a time if
+-- it gives any, and compare the answer with the claim. The
+-- comparison is value equality over the kinds a literal can
+-- name - a number, a text, a boolean, a color, a list of
+-- those - and an answer of any other kind is not a failed
+-- claim but an uncheckable one: a tag cannot yet say what a
+-- picture should be. An activity tag has no check here: its
+-- claim is about a run, and an expression has no run - that
+-- mismatch is named, not evaluated past.
 checkTag :: Expr -> Tag -> TagOutcome
-checkTag expr tag = case tagGiven tag of
-  Nothing -> judge (eval expr)
-  Just given -> case eval expr of
+checkTag expr tag = case tag of
+  ActivityTag {} -> CannotCheck EventsOnNonActivity
+  _ -> case eval expr of
     Left refusal -> CannotCheck (ProgramRefused refusal)
-    Right value -> case value of
-      VClosure {} -> judge (applyValue value (literalValue given))
-      other -> CannotCheck (GivenToNonFunction (kindOf other))
+    Right value -> applyGivens value (tagGivens tag)
   where
-    judge evaluated = case evaluated of
+    applyGivens value [] = judge value
+    applyGivens value (given : rest) = case value of
+      VClosure {} ->
+        case applyValue value (literalValue (givenValue given)) of
+          Left refusal -> CannotCheck (ProgramRefused refusal)
+          Right next -> applyGivens next rest
+      other -> CannotCheck (GivenToNonFunction (kindOf other))
+    judge answer
+      | comparable answer =
+          if literalValue (tagExpected tag) == answer
+            then Holds
+            else DoesNotHold answer
+      | otherwise = CannotCheck (UncheckableAnswer (kindOf answer))
+
+-- | Check one tag against one activity: the tag's script is
+-- unfolded into the run's own events and folded through the
+-- runner ('Stroke.Program.runProgram'), and the model the
+-- run arrives at is compared with the claim, under the same
+-- equality and the same blindnesses as an expression's
+-- check. A value tag is the claim with an empty script -
+-- the starting model, before anything happens. An example
+-- tag has no check here: a frame takes events, not an
+-- input, and that mismatch is named, not evaluated past.
+checkActivityTag :: Program -> Tag -> TagOutcome
+checkActivityTag program tag = case tag of
+  ExampleTag {} -> CannotCheck GivenToActivity
+  _ -> case unfoldScript (tagScript tag) of
+    Left blindness -> CannotCheck blindness
+    Right events -> case runProgram program events of
       Left refusal -> CannotCheck (ProgramRefused refusal)
-      Right answer
-        | comparable answer ->
-            if literalValue (tagExpected tag) == answer
-              then Holds
-              else DoesNotHold answer
-        | otherwise -> CannotCheck (UncheckableAnswer (kindOf answer))
+      Right (model, _picture) -> judge model
+  where
+    judge model
+      | comparable model =
+          if literalValue (tagExpected tag) == model
+            then Holds
+            else DoesNotHold model
+      | otherwise = CannotCheck (UncheckableAnswer (kindOf model))
+
+-- | The script an activity claim runs: a value tag's empty
+-- script, or an activity tag's own. (An example tag's claim
+-- is refused before this is asked.)
+tagScript :: Tag -> [Event]
+tagScript tag = case tag of
+  ValueTag _ -> []
+  ExampleTag _ _ -> []
+  ActivityTag script _ -> script
+
+-- | Unfold a script into the events of the run it names: a
+-- click is delivered as it stands, and a tick of @n@ seconds
+-- is the clock's own ticks arriving one by one - @n@ times
+-- the steps in a second of them, each carrying the time
+-- since the run started, the count running on across the
+-- script's other events, because the clock does not restart
+-- at a click. A tick that does not land on a whole count of
+-- steps cannot be delivered at all, and refuses with its
+-- seconds named.
+unfoldScript :: [Event] -> Either TagBlindness [Event]
+unfoldScript = unfoldFrom 0
+  where
+    unfoldFrom _ [] = Right []
+    unfoldFrom step (event : rest) = case event of
+      Click x y -> (Click x y :) <$> unfoldFrom step rest
+      Tick seconds ->
+        let scaled = seconds * fromIntegral stepsPerSecond
+         in if denominator scaled /= 1 || scaled < 0
+              then Left (TickOffTheStep seconds)
+              else
+                let count = numerator scaled
+                    ticks =
+                      map
+                        (tickAtStep . fromInteger)
+                        [step + 1 .. step + fromInteger count]
+                 in (ticks ++) <$> unfoldFrom (step + fromInteger count) rest
 
 -- | Whether a value is one a tag can claim: the kinds a
 -- literal names, with a list comparable exactly when every
@@ -364,6 +666,7 @@ comparable value = case value of
   VNumber _ -> True
   VText _ -> True
   VBool _ -> True
+  VColor _ -> True
   VList values -> all comparable values
   _ -> False
 
@@ -381,13 +684,43 @@ checkBlockTag program tagSlot = case tagSlot of
     Left blockError -> CannotCheck (ProgramUnreadable blockError)
     Right expr -> checkTag expr tag
 
+-- | Check one of a frame's tags, refusals first, as
+-- 'checkBlockTag' checks a block's: the frame's reading is
+-- a whole program rather than one expression, so the check
+-- is the activity check - the two paths stand side by side
+-- because a workspace holds both kinds of tagged block.
+checkFrameTag ::
+  Either BlocklyError Program -> Either TagError Tag -> TagOutcome
+checkFrameTag program tagSlot = case tagSlot of
+  Left tagError -> CannotCheck (TagUnreadable tagError)
+  Right tag -> case program of
+    Left blockError -> CannotCheck (ProgramUnreadable blockError)
+    Right activity -> checkActivityTag activity tag
+
+-- | The parameter names an expression offers a tag's
+-- editor: a function written as nested lambdas - which is
+-- every multi-argument function in Stroke, currying being
+-- the one construction - offers its binders in order, and
+-- anything else offers none. The names are for completion
+-- and for the claim's wording: the row shows the function's
+-- current names, so a stored name the function has outgrown
+-- is quietly superseded at the face, while the check, being
+-- positional, never notices (ADR 0027).
+parameterNames :: Expr -> [Name]
+parameterNames expr = case expr of
+  Lambda name body -> name : parameterNames body
+  _ -> []
+
 -- | The tags one block carries: its id (the editor's name
 -- for it, which is how the shell tells the editor which
--- block a state belongs to), the program its subtree parses
--- to - the reader's refusal if it does not parse - and its
--- stored tags, each read or refused on its own.
+-- block a state belongs to), its type (which is how the
+-- shell tells a frame from an expression block, the two
+-- being checked by different paths), the program its subtree
+-- parses to - the reader's refusal if it does not parse -
+-- and its stored tags, each read or refused on its own.
 data BlockTags = BlockTags
   { taggedBlockId :: Text
+  , taggedBlockType :: Text
   , taggedProgram :: Either BlocklyError Expr
   , taggedTags :: [Either TagError Tag]
   }
@@ -410,23 +743,26 @@ workspaceTags = walk
       found block ++ concatMap walk (KeyMap.elems block)
     walk (Aeson.Array items) = concatMap walk (Vector.toList items)
     walk _ = []
-    found block = case (blockIdOf block, blockDataOf block) of
-      (Just blockId, Just stored) ->
+    found block = case (blockIdentityOf block, blockDataOf block) of
+      (Just (blockType, blockId), Just stored) ->
         [ BlockTags
             blockId
+            blockType
             (parseBlock (Aeson.Object block))
             (parseTagData stored)
         ]
       _ -> []
 
--- | The id of a block object, if the object is a block: a
--- block is known by holding a type and an id, both as text -
--- the two facts Blockly's serialization gives every block
--- and nothing else in a workspace holds together.
-blockIdOf :: KeyMap.KeyMap Aeson.Value -> Maybe Text
-blockIdOf block = case (KeyMap.lookup "type" block, KeyMap.lookup "id" block) of
-  (Just (Aeson.String _), Just (Aeson.String blockId)) -> Just blockId
-  _ -> Nothing
+-- | The identity of a block object, if the object is a
+-- block: its type and its id, both as text - the two facts
+-- Blockly's serialization gives every block and nothing
+-- else in a workspace holds together.
+blockIdentityOf :: KeyMap.KeyMap Aeson.Value -> Maybe (Text, Text)
+blockIdentityOf block =
+  case (KeyMap.lookup "type" block, KeyMap.lookup "id" block) of
+    (Just (Aeson.String blockType), Just (Aeson.String blockId)) ->
+      Just (blockType, blockId)
+    _ -> Nothing
 
 -- | The stored data of a block object, if it carries any:
 -- Blockly keeps a block's data as one text, and a block with

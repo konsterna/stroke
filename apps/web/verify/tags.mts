@@ -2,8 +2,13 @@
 // block's right-click menu - "Add Tag", in the seat Scratch's
 // "Add Comment" occupies, there being no comments in Stroke -
 // one sheet of tags per block, tied to it by a rope, the tags
-// as rows in the sheet, each row showing its claim and its
-// state, edited in the row itself. The states are the Haskell
+// as rows in the sheet, each row showing its claim as
+// notation - the lead word in bold, its bindings, a drawn
+// arrow, the claimed answer - and its state, edited in the
+// row itself. The second form's claims are checked too:
+// several named givens on a function, a color claimed by its
+// name, and an activity tag on the frame, claiming the model
+// after a script of events. The states are the Haskell
 // shell's, computed by the core and handed over the wire; the
 // sheet and its rope are the glue's drawing of them. These
 // checks drive the real paths a learner takes: the registered
@@ -20,6 +25,7 @@ import {dirname, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import type {BlockSvg, WorkspaceSvg} from 'blockly';
 import {
+  boolBlock,
   checkNow,
   connect,
   document,
@@ -27,10 +33,12 @@ import {
   expectConsole,
   freshBlock,
   lambdaBlock,
+  namedColorBlock,
   numberBlock,
   pageBlockly,
   pickFileWith,
   varBlock,
+  waitFor,
   window,
 } from './harness.mts';
 
@@ -68,6 +76,63 @@ function rowState(row: Element): string | null {
   return (
     row.querySelector('.stroke-tag-chip')?.getAttribute('data-state') ?? null
   );
+}
+
+// The claim's lead word on a row's face, if it has one: the
+// bold word - "for", "after" - that opens the notation. A
+// value tag's row has none.
+function leadOf(row: Element): string | null {
+  const lead = row.querySelector('.stroke-tag-lead');
+  return lead === null ? null : (lead.textContent ?? '');
+}
+
+// Whether the row's lead stands in bold, as the notation
+// asks: the lead span carries the weight as its attribute.
+function leadIsBold(row: Element): boolean {
+  return (
+    row.querySelector('.stroke-tag-lead')?.getAttribute('font-weight') ===
+    'bold'
+  );
+}
+
+// The claim's bindings on a row's face, without their
+// parentheses: "x = 3, y = 4" for an example tag, a script's
+// events for an activity tag.
+function bindingsOf(row: Element): string {
+  const bindings = row.querySelector('.stroke-tag-bindings');
+  const text = (bindings?.textContent ?? '').trim();
+  return text.startsWith('(') && text.endsWith(')')
+    ? text.slice(1, -1)
+    : text;
+}
+
+// The claim's answer on a row's face: the value the tag
+// claims, standing after the arrow.
+function answerOf(row: Element): string {
+  return row.querySelector('.stroke-tag-answer')?.textContent ?? '';
+}
+
+// Whether the row's arrow stands drawn: the small path the
+// glue draws between the bindings and the answer, standing
+// when the claim has a lead and hidden for a value tag's
+// answer alone.
+function arrowDrawn(row: Element): boolean {
+  const arrow = row.querySelector('.stroke-tag-arrow') as
+    | (Element & {style: CSSStyleDeclaration})
+    | null;
+  return arrow !== null && arrow.style.display !== 'none';
+}
+
+// The editor's given rows in a tag row, in their order: each
+// holds a name blank and a value blank.
+function givenRowsOf(row: Element): Element[] {
+  return Array.from(row.querySelectorAll('.stroke-tag-given-row'));
+}
+
+// The editor's event rows in a tag row, in their order: each
+// holds a kind blank and its number blanks.
+function eventRowsOf(row: Element): Element[] {
+  return Array.from(row.querySelectorAll('.stroke-tag-event-row'));
 }
 
 // The editor open in a row, if one is: the row's own form,
@@ -359,16 +424,27 @@ export async function runTagChecks(
   outcomes.push(
     await expectCondition(
       'a true value tag holds',
-      'the row claims “the answer is 6” and its chip says holds',
+      'the row claims its answer alone, 6, and its chip says holds',
       () => {
         const rows = rowsOf(sheetsOf(six.id)[0]!);
         return (
           rows.length === 1 &&
-          rowText(rows[0]!).includes('the answer is 6') &&
+          leadOf(rows[0]!) === null &&
+          answerOf(rows[0]!) === '6' &&
           rowText(rows[0]!).includes('right') &&
           rowState(rows[0]!) === 'holds'
         );
       },
+    ),
+  );
+  outcomes.push(
+    checkNow(
+      'a value tag’s row is its answer alone: no lead, no arrow',
+      (() => {
+        const row = rowsOf(sheetsOf(six.id)[0]!)[0]!;
+        return leadOf(row) === null && !arrowDrawn(row);
+      })(),
+      'the row shows no lead word and its arrow stands hidden',
     ),
   );
   outcomes.push(
@@ -469,7 +545,7 @@ export async function runTagChecks(
         const rows = rowsOf(sheets[0]!);
         return (
           rows.length === 1 &&
-          rowText(rows[0]!).includes('the answer is 6') &&
+          answerOf(rows[0]!) === '6' &&
           rowState(rows[0]!) === 'holds'
         );
       },
@@ -678,15 +754,27 @@ export async function runTagChecks(
   outcomes.push(
     await expectCondition(
       'a true example tag holds',
-      'the row claims “for 3, the answer is 6” and holds',
+      'the row reads “for (x = 3)” and the answer 6, and holds',
       () => {
         const rows = rowsOf(sheetsOf(doubling.id)[0]!);
         return (
           rows.length === 1 &&
-          rowText(rows[0]!).includes('for 3, the answer is 6') &&
+          leadOf(rows[0]!) === 'for' &&
+          bindingsOf(rows[0]!) === 'x = 3' &&
+          answerOf(rows[0]!) === '6' &&
           rowState(rows[0]!) === 'holds'
         );
       },
+    ),
+  );
+  outcomes.push(
+    checkNow(
+      'the example tag’s row is notation: a bold lead and a drawn arrow',
+      (() => {
+        const row = rowsOf(sheetsOf(doubling.id)[0]!)[0]!;
+        return leadIsBold(row) && arrowDrawn(row);
+      })(),
+      'the lead stands in bold and the arrow stands drawn, not typed',
     ),
   );
   addTag(doubling);
@@ -821,8 +909,449 @@ export async function runTagChecks(
         const rows = rowsOf(sheets[0]!);
         return (
           rows.length === 1 &&
-          rowText(rows[0]!).includes('the answer is [2, 4, 6, 8]') &&
+          leadOf(rows[0]!) === null &&
+          answerOf(rows[0]!) === '[2, 4, 6, 8]' &&
           rowState(rows[0]!) === 'holds'
+        );
+      },
+    ),
+  );
+
+  // Several givens, named: a two-argument function tagged
+  // through both of its arguments at once. The editor opens
+  // with one given row named for the first parameter, the
+  // name blank's list offers both parameters in order, and
+  // "Add another input" opens a second row named for the
+  // second parameter. The row then reads as the notation
+  // states it: for (x = 3, y = 4), the arrow, and 7.
+  workspace.clear();
+  const addXy = freshBlock(workspace, 'stroke_add');
+  connect(addXy, 'A', varBlock(workspace, 'x'));
+  connect(addXy, 'B', varBlock(workspace, 'y'));
+  const adder = lambdaBlock(
+    workspace,
+    'x',
+    lambdaBlock(workspace, 'y', addXy),
+  );
+  outcomes.push(
+    await expectConsole('a two-argument function on its own', '= <function>'),
+  );
+  addTag(adder);
+  await expectCondition(
+    'the two-argument tag opens its editor',
+    'one sheet with one row stands on the function, editing',
+    () => {
+      const sheets = sheetsOf(adder.id);
+      return (
+        sheets.length === 1 &&
+        rowsOf(sheets[0]!).length === 1 &&
+        editorOf(rowsOf(sheets[0]!)[0]!) !== null
+      );
+    },
+  );
+  const adderRow = rowsOf(sheetsOf(adder.id)[0]!)[0]!;
+  outcomes.push(
+    await expectCondition(
+      'the editor’s first given is named for the first parameter, and its list offers both',
+      'one given row named x, and the datalist offers x then y',
+      () => {
+        const givens = givenRowsOf(adderRow);
+        if (givens.length !== 1) return false;
+        const name = givens[0]!.querySelector<HTMLInputElement>(
+          '.stroke-tag-name',
+        );
+        const options = Array.from(
+          adderRow.querySelectorAll('datalist option'),
+        ).map((option) => option.getAttribute('value'));
+        return (
+          name?.value === 'x' &&
+          options.length === 2 &&
+          options[0] === 'x' &&
+          options[1] === 'y'
+        );
+      },
+    ),
+  );
+  setEditorField(givenRowsOf(adderRow)[0]!, 'stroke-tag-given', '3');
+  clickElement(
+    adderRow.querySelector('.stroke-tag-add-row'),
+    'the editor’s Add another input button',
+  );
+  outcomes.push(
+    checkNow(
+      'adding another input opens a row named for the next parameter',
+      (() => {
+        const givens = givenRowsOf(adderRow);
+        if (givens.length !== 2) return false;
+        const name = givens[1]!.querySelector<HTMLInputElement>(
+          '.stroke-tag-name',
+        );
+        return name?.value === 'y';
+      })(),
+      'two given rows, the second named y',
+    ),
+  );
+  setEditorField(givenRowsOf(adderRow)[1]!, 'stroke-tag-given', '4');
+  setEditorField(adderRow, 'stroke-tag-expected', '7');
+  finishEditing(adderRow);
+  outcomes.push(
+    await expectCondition(
+      'a two-given tag holds, read as notation',
+      'the row reads “for (x = 3, y = 4)” and the answer 7, and holds',
+      () => {
+        const rows = rowsOf(sheetsOf(adder.id)[0]!);
+        return (
+          rows.length === 1 &&
+          leadOf(rows[0]!) === 'for' &&
+          bindingsOf(rows[0]!) === 'x = 3, y = 4' &&
+          answerOf(rows[0]!) === '7' &&
+          rowState(rows[0]!) === 'holds'
+        );
+      },
+    ),
+  );
+
+  // Too few givens: the answer is still a function, and a
+  // tag cannot check a function yet - the row says so.
+  addTag(adder);
+  await expectCondition(
+    'a second tag on the adder opens its editor',
+    'the sheet has two rows, the new one editing',
+    () => {
+      const sheets = sheetsOf(adder.id);
+      return (
+        sheets.length === 1 &&
+        rowsOf(sheets[0]!).length === 2 &&
+        editorOf(rowsOf(sheets[0]!)[1]!) !== null
+      );
+    },
+  );
+  const shortRow = rowsOf(sheetsOf(adder.id)[0]!)[1]!;
+  setEditorField(givenRowsOf(shortRow)[0]!, 'stroke-tag-given', '3');
+  setEditorField(shortRow, 'stroke-tag-expected', '7');
+  finishEditing(shortRow);
+  outcomes.push(
+    await expectCondition(
+      'too few givens cannot be checked: the answer is a function',
+      'the row says tags cannot check a function yet, and its chip says blind',
+      () => {
+        const rows = rowsOf(sheetsOf(adder.id)[0]!);
+        return (
+          rows.length === 2 &&
+          rowText(rows[1]!).includes('tags cannot check a function yet') &&
+          rowState(rows[1]!) === 'blind'
+        );
+      },
+    ),
+  );
+
+  // Too many givens: partway through the calls the answer
+  // stops being a function, and the row names what it is.
+  addTag(adder);
+  await expectCondition(
+    'a third tag on the adder opens its editor',
+    'the sheet has three rows, the new one editing',
+    () => {
+      const sheets = sheetsOf(adder.id);
+      return (
+        sheets.length === 1 &&
+        rowsOf(sheets[0]!).length === 3 &&
+        editorOf(rowsOf(sheets[0]!)[2]!) !== null
+      );
+    },
+  );
+  const longRow = rowsOf(sheetsOf(adder.id)[0]!)[2]!;
+  setEditorField(givenRowsOf(longRow)[0]!, 'stroke-tag-given', '3');
+  clickElement(
+    longRow.querySelector('.stroke-tag-add-row'),
+    'the editor’s Add another input button',
+  );
+  setEditorField(givenRowsOf(longRow)[1]!, 'stroke-tag-given', '4');
+  clickElement(
+    longRow.querySelector('.stroke-tag-add-row'),
+    'the editor’s Add another input button',
+  );
+  setEditorField(givenRowsOf(longRow)[2]!, 'stroke-tag-given', '5');
+  setEditorField(longRow, 'stroke-tag-expected', '7');
+  finishEditing(longRow);
+  outcomes.push(
+    await expectCondition(
+      'too many givens cannot be checked: the calls run out of function',
+      'the row says the answer is a number, not a function, and its chip says blind',
+      () => {
+        const rows = rowsOf(sheetsOf(adder.id)[0]!);
+        return (
+          rows.length === 3 &&
+          rowText(rows[2]!).includes(
+            "this block's answer is a number, not a function",
+          ) &&
+          rowState(rows[2]!) === 'blind'
+        );
+      },
+    ),
+  );
+
+  // The stored forms of both generations, loaded together:
+  // the first form's one unnamed "given" - the compatibility
+  // the second form owes the first - and a given stored
+  // under a name the function no longer has. Checking is
+  // positional, so both hold, and both rows show the
+  // function's current name, x.
+  workspace.clear();
+  const timesLegacy = freshBlock(workspace, 'stroke_multiply');
+  connect(timesLegacy, 'A', varBlock(workspace, 'x'));
+  connect(timesLegacy, 'B', numberBlock(workspace, 2));
+  const doublingLegacy = lambdaBlock(workspace, 'x', timesLegacy);
+  doublingLegacy.data = JSON.stringify({
+    strokeTags: [
+      {given: '3', expected: '6'},
+      {givens: [{name: 'z', value: '4'}], expected: '8'},
+    ],
+  });
+  loadWorkspace(
+    JSON.stringify(Blockly.serialization.workspaces.save(workspace)),
+  );
+  outcomes.push(
+    await expectCondition(
+      'a first-form tag and an outgrown name both hold, under the current name',
+      'two rows read “for (x = 3)” → 6 and “for (x = 4)” → 8, and both hold',
+      () => {
+        const sheets = sheetsOf(doublingLegacy.id);
+        if (sheets.length !== 1) return false;
+        const rows = rowsOf(sheets[0]!);
+        return (
+          rows.length === 2 &&
+          leadOf(rows[0]!) === 'for' &&
+          bindingsOf(rows[0]!) === 'x = 3' &&
+          answerOf(rows[0]!) === '6' &&
+          rowState(rows[0]!) === 'holds' &&
+          bindingsOf(rows[1]!) === 'x = 4' &&
+          answerOf(rows[1]!) === '8' &&
+          rowState(rows[1]!) === 'holds'
+        );
+      },
+    ),
+  );
+
+  // The typed answer blank: on a color block the blank is a
+  // picker over the named colors, and the claim is the
+  // color's name; on a boolean block it is the two-word
+  // switch. The kind is the check's own knowledge, handed to
+  // the editor by the shell's report.
+  workspace.clear();
+  const red = namedColorBlock(workspace, 'RED');
+  outcomes.push(await expectConsole('a named color on its own', '= Red'));
+  addTag(red);
+  await expectCondition(
+    'the color tag opens its editor',
+    'one sheet with one row stands on the color block, editing',
+    () => {
+      const sheets = sheetsOf(red.id);
+      return (
+        sheets.length === 1 &&
+        rowsOf(sheets[0]!).length === 1 &&
+        editorOf(rowsOf(sheets[0]!)[0]!) !== null
+      );
+    },
+  );
+  const colorRow = rowsOf(sheetsOf(red.id)[0]!)[0]!;
+  outcomes.push(
+    await expectCondition(
+      'the color tag’s answer blank is a picker over the named colors',
+      'the answer blank is a select offering the palette’s names',
+      () => {
+        const blank = colorRow.querySelector('select.stroke-tag-expected');
+        if (blank === null) return false;
+        const options = Array.from(blank.querySelectorAll('option')).map(
+          (option) => option.getAttribute('value'),
+        );
+        return options.includes('Red') && options.includes('Teal');
+      },
+    ),
+  );
+  setEditorField(colorRow, 'stroke-tag-expected', 'Red');
+  finishEditing(colorRow);
+  outcomes.push(
+    await expectCondition(
+      'a color tag holds, claimed by the color’s name',
+      'the row claims Red and holds',
+      () => {
+        const rows = rowsOf(sheetsOf(red.id)[0]!);
+        return (
+          rows.length === 1 &&
+          answerOf(rows[0]!) === 'Red' &&
+          rowState(rows[0]!) === 'holds'
+        );
+      },
+    ),
+  );
+
+  workspace.clear();
+  const truth = boolBlock(workspace, 'TRUE');
+  outcomes.push(await expectConsole('a boolean on its own', '= true'));
+  addTag(truth);
+  await expectCondition(
+    'the boolean tag opens its editor',
+    'one sheet with one row stands on the boolean block, editing',
+    () => {
+      const sheets = sheetsOf(truth.id);
+      return (
+        sheets.length === 1 &&
+        rowsOf(sheets[0]!).length === 1 &&
+        editorOf(rowsOf(sheets[0]!)[0]!) !== null
+      );
+    },
+  );
+  const boolRow = rowsOf(sheetsOf(truth.id)[0]!)[0]!;
+  outcomes.push(
+    await expectCondition(
+      'the boolean tag’s answer blank is the true/false switch',
+      'the answer blank is a select offering true and false',
+      () => {
+        const blank = boolRow.querySelector('select.stroke-tag-expected');
+        if (blank === null) return false;
+        const options = Array.from(blank.querySelectorAll('option')).map(
+          (option) => option.getAttribute('value'),
+        );
+        return options.includes('true') && options.includes('false');
+      },
+    ),
+  );
+  setEditorField(boolRow, 'stroke-tag-expected', 'true');
+  finishEditing(boolRow);
+  outcomes.push(
+    await expectCondition(
+      'a boolean tag holds',
+      'the row claims true and holds',
+      () => {
+        const rows = rowsOf(sheetsOf(truth.id)[0]!);
+        return (
+          rows.length === 1 &&
+          answerOf(rows[0]!) === 'true' &&
+          rowState(rows[0]!) === 'holds'
+        );
+      },
+    ),
+  );
+
+  // Activity tags: sample 08 ships one on its frame - after
+  // a tick of two seconds the model, which keeps the tick's
+  // seconds, is 2 - and the frame takes Add Tag like any
+  // block. Editing the shipped tag's script moves the claim
+  // with the run; a tick that lands between the clock's
+  // steps cannot be checked, and the row says why.
+  const sample08Text = readFileSync(
+    join(
+      dirname(fileURLToPath(import.meta.url)),
+      '..',
+      '..',
+      '..',
+      'examples',
+      '08-counting-seconds.stroke.json',
+    ),
+    'utf8',
+  );
+  await pickFileWith(sample08Text);
+  await waitFor('sample 08’s frame to load', () => {
+    const top = workspace.getTopBlocks(false)[0];
+    return top !== undefined && top.type === 'stroke_activity';
+  });
+  const frame = workspace.getTopBlocks(false)[0];
+  if (frame === undefined) {
+    throw new Error('Sample 08 did not load its activity frame.');
+  }
+  outcomes.push(
+    await expectCondition(
+      'sample 08’s activity tag stands and holds',
+      'the frame’s sheet holds a row reading “after (tick 2)” and the answer 2, holding',
+      () => {
+        const sheets = sheetsOf(frame.id);
+        if (sheets.length !== 1) return false;
+        const rows = rowsOf(sheets[0]!);
+        return (
+          rows.length === 1 &&
+          leadOf(rows[0]!) === 'after' &&
+          bindingsOf(rows[0]!) === 'tick 2' &&
+          answerOf(rows[0]!) === '2' &&
+          rowState(rows[0]!) === 'holds'
+        );
+      },
+    ),
+  );
+  outcomes.push(
+    checkNow(
+      'Add Tag is offered on the activity frame',
+      addTagItem.preconditionFn(
+        {block: frame},
+        new window.Event('contextmenu'),
+      ) === 'enabled',
+      'the item’s precondition answers enabled for the frame',
+    ),
+  );
+  openEditor(rowsOf(sheetsOf(frame.id)[0]!)[0]!);
+  const frameRow = rowsOf(sheetsOf(frame.id)[0]!)[0]!;
+  outcomes.push(
+    checkNow(
+      'the frame’s editor writes events, not givens',
+      eventRowsOf(frameRow).length === 1 && givenRowsOf(frameRow).length === 0,
+      'the editor holds one event row and no given rows',
+    ),
+  );
+  setEditorField(
+    eventRowsOf(frameRow)[0]!,
+    'stroke-tag-event-number',
+    '3',
+  );
+  setEditorField(frameRow, 'stroke-tag-expected', '5');
+  finishEditing(frameRow);
+  outcomes.push(
+    await expectCondition(
+      'an edited activity tag misses, naming the model the run reaches',
+      'the row says “you said 5; the answer is 3” and its chip says misses',
+      () => {
+        const rows = rowsOf(sheetsOf(frame.id)[0]!);
+        return (
+          rows.length === 1 &&
+          bindingsOf(rows[0]!) === 'tick 3' &&
+          rowText(rows[0]!).includes('you said 5; the answer is 3') &&
+          rowState(rows[0]!) === 'misses'
+        );
+      },
+    ),
+  );
+  addTag(frame);
+  await expectCondition(
+    'a second activity tag opens its editor on the frame',
+    'the frame’s sheet has two rows, the new one editing',
+    () => {
+      const sheets = sheetsOf(frame.id);
+      return (
+        sheets.length === 1 &&
+        rowsOf(sheets[0]!).length === 2 &&
+        editorOf(rowsOf(sheets[0]!)[1]!) !== null
+      );
+    },
+  );
+  const offStepRow = rowsOf(sheetsOf(frame.id)[0]!)[1]!;
+  setEditorField(
+    eventRowsOf(offStepRow)[0]!,
+    'stroke-tag-event-number',
+    '1/7',
+  );
+  setEditorField(offStepRow, 'stroke-tag-expected', '0');
+  finishEditing(offStepRow);
+  outcomes.push(
+    await expectCondition(
+      'a tick between the clock’s steps cannot be checked',
+      'the row says the tick is not a whole number of clock ticks, and its chip says blind',
+      () => {
+        const rows = rowsOf(sheetsOf(frame.id)[0]!);
+        return (
+          rows.length === 2 &&
+          rowText(rows[1]!).includes(
+            'is not a whole number of clock ticks',
+          ) &&
+          rowState(rows[1]!) === 'blind'
         );
       },
     ),
