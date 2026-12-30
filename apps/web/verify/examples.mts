@@ -333,7 +333,16 @@ export async function runExampleChecks(
   // edge it wraps to -90 and crosses again. The page's timer
   // ticks too, so the check drives ticks and watches the
   // console: the ball is seen away from the edge, then seen
-  // back at it - the wrap, observed rather than timed.
+  // back at it - the wrap, observed rather than timed. The
+  // driving bound is patience, not a frame rate: the wrap
+  // needs some forty ticks to land, and how fast a loaded
+  // machine lands them is the machine's business, not the
+  // claim's - the old bound of eighty drives assumed an
+  // answer rate the CI runner did not have (the deploy run
+  // of 2026-12-30 stopped at x 65, still climbing, when the
+  // drives ran out). Two thousand drives is the hang guard
+  // only: a ball that never wraps still fails, when they
+  // run out.
   if (loadable.includes('10-drifting-ball.stroke.json')) {
     const name = '10-drifting-ball';
     await loadSample(outcomes, `${name}.stroke.json`);
@@ -352,7 +361,7 @@ export async function runExampleChecks(
     await startRun(outcomes, name);
     let moved = false;
     let wrapped = false;
-    for (let step = 0; step < 80 && !wrapped; step++) {
+    for (let step = 0; step < 2000 && !wrapped; step++) {
       activityTick();
       await sleep(25);
       const value = consoleNumber();
