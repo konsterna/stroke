@@ -118,6 +118,7 @@ presentTags workspaceJson =
           Nothing
           ""
           ""
+          Nothing
           "this tag could not be read"
           TagNoteBlind
           (fallbackKind blockTags)
@@ -127,7 +128,7 @@ presentTags workspaceJson =
               if onFrame
                 then checkFrameTag program slot
                 else checkBlockTag (taggedProgram blockTags) slot
-            (state, verdict) = describeTagOutcome tag outcome
+            (state, actual, below) = describeTagOutcome outcome
             params = paramsOf blockTags
             (lead, bindings, answer) = tagClaimParts params tag
             metKind = case answerKind tag outcome of
@@ -137,7 +138,8 @@ presentTags workspaceJson =
               lead
               bindings
               answer
-              verdict
+              actual
+              below
               state
               metKind
               (map (\(Name name) -> name) params)

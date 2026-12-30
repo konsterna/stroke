@@ -57,10 +57,13 @@ unchanged) and the program parses and evaluates exactly as
 it would with no tags at all. Checking answers one of three
 outcomes:
 
-- **Holds** - the answer is the claimed one.
-- **Does not hold** - the note shows the actual answer
-  beside the claim: "you said 7; the answer is 9".
-- **Cannot check** - with the reason in words: the tag
+- **Holds** - the answer is the claimed one; the row is
+  the claim alone, its check mark the whole verdict.
+- **Does not hold** - the row corrects itself in the
+  claim: the claimed answer struck through, the actual
+  answer standing after it in bold red.
+- **Cannot check** - with the reason in words under the
+  claim: the tag
   itself does not read, the block's program does not parse
   or itself refuses, the answer is of a kind a literal
   cannot claim (a picture, a sound, a function, an event),
@@ -96,8 +99,9 @@ handle: dragging it moves the sheet, the rope following,
 and where a sheet is left is saved with the block's tags.
 Collapsing folds the whole sheet to its band; the band's
 close takes every tag on the block at once. Each row shows
-its tag's claim and verdict, with the tag's state as a chip
-- glyph, colour, and words together, never colour alone -
+its tag's claim, with the tag's state as a chip - glyph and
+colour - and the claim itself carrying a miss in words,
+never colour alone -
 and its own remove. The claim on the row is notation, not
 a sentence: the lead in bold, the bindings in parentheses,
 then a small arrow drawn in the sheet's faded colour - a
@@ -115,7 +119,11 @@ tick with its seconds, a click with its two coordinates.
 The answer blank adapts to the kind of the target's actual
 answer, which the check already knows: a true/false switch
 for a boolean, a picker over the named colors for a color,
-a plain blank for the rest. Rows left empty are left out
+a plain blank for the rest. The blanks wear the blocks' own
+field dress - the white, rounded fields the editor draws
+on the blocks themselves - and the editor stands as tall
+as what it holds, measured from the form itself, so its
+Done button is never clipped. Rows left empty are left out
 when the edit is done, so a tag whose givens are all
 cleared is the value tag it reads as.
 

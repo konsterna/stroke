@@ -11,8 +11,10 @@
 //
 // One report per workspace change, whole: a map from block id
 // to that block's rows, each with its claim in parts - the
-// lead word or null, the bindings, the claimed answer - its
-// verdict, and its state's name, all worded by the shell
+// lead word or null, the bindings, the claimed answer - the
+// real answer or null when the claim missed, the words
+// under the claim (a cannot-check reason, or empty), and
+// its state's name, all worded by the shell
 // (ADR 0027: the wording is Format's, the drawing is this
 // file's), and, for the row's editor, the kind of the answer
 // the check met and the target function's parameter names.
@@ -68,7 +70,8 @@ interface TagNoteData {
   readonly lead: string | null;
   readonly bindings: string;
   readonly answer: string;
-  readonly verdict: string;
+  readonly actual: string | null;
+  readonly below: string;
   readonly state: TagNoteStateName;
   readonly answerKind: TagAnswerKindName | null;
   readonly params: readonly string[];
@@ -113,7 +116,8 @@ function readTagStates(
       const lead = noteFields.get('lead');
       const bindings = noteFields.get('bindings');
       const answer = noteFields.get('answer');
-      const verdict = noteFields.get('verdict');
+      const actual = noteFields.get('actual');
+      const below = noteFields.get('below');
       const state = noteFields.get('state');
       const answerKind = noteFields.get('answerKind');
       const params = noteFields.get('params');
@@ -121,7 +125,8 @@ function readTagStates(
         (lead !== null && typeof lead !== 'string') ||
         typeof bindings !== 'string' ||
         typeof answer !== 'string' ||
-        typeof verdict !== 'string' ||
+        (actual !== null && typeof actual !== 'string') ||
+        typeof below !== 'string' ||
         (state !== 'holds' && state !== 'misses' && state !== 'blind') ||
         (answerKind !== null &&
           !TAG_ANSWER_KINDS.includes(answerKind as TagAnswerKindName)) ||
@@ -134,7 +139,8 @@ function readTagStates(
         lead: lead as string | null,
         bindings,
         answer,
-        verdict,
+        actual: actual as string | null,
+        below,
         state,
         answerKind: answerKind as TagAnswerKindName | null,
         params: params as string[],

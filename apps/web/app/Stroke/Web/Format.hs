@@ -40,7 +40,6 @@ import Stroke.Tag
   , Tag (..)
   , TagBlindness (..)
   , TagOutcome (..)
-  , tagExpected
   )
 import Stroke.Value (Value (..), ValueKind (..))
 import Stroke.Web.Types (TagNoteState (..))
@@ -166,25 +165,21 @@ givenBindings = go
       Just (Name name) -> name <> " = " <> formatLiteral (givenValue given)
       Nothing -> formatLiteral (givenValue given)
 
--- | A tag check's outcome, worded for the note's verdict
--- line, with the state the note's chip shows. A claim that
--- does not hold is worded with both numbers - what the
--- learner said, and what the answer is - because the gap
--- between them is the thing to learn from; a claim that
--- cannot be checked is worded with its reason, in the same
--- sentences the console uses for the same refusals.
-describeTagOutcome :: Tag -> TagOutcome -> (TagNoteState, Text)
-describeTagOutcome tag outcome = case outcome of
-  Holds -> (TagNoteHolds, "right")
-  DoesNotHold actual ->
-    ( TagNoteMisses
-    , "you said "
-        <> formatLiteral (tagExpected tag)
-        <> "; the answer is "
-        <> formatValue actual
-    )
+-- | A tag check's outcome, in the parts its note is drawn
+-- from: the state the chip shows; the real answer, when the
+-- claim missed - drawn in the claim itself, after the
+-- struck claim, so a miss corrects itself in its one line
+-- and no sentence stands under it; and the words under the
+-- claim, which only a claim that cannot be checked has -
+-- its reason, in the same sentences the console uses for
+-- the same refusals. A claim that holds has neither part:
+-- the check mark is the whole verdict.
+describeTagOutcome :: TagOutcome -> (TagNoteState, Maybe Text, Text)
+describeTagOutcome outcome = case outcome of
+  Holds -> (TagNoteHolds, Nothing, "")
+  DoesNotHold actual -> (TagNoteMisses, Just (formatValue actual), "")
   CannotCheck blindness ->
-    (TagNoteBlind, describeTagBlindness blindness)
+    (TagNoteBlind, Nothing, describeTagBlindness blindness)
 
 -- | Why a tag cannot be checked, in words: a tag that could
 -- not be read says so; a block that cannot be read, or a

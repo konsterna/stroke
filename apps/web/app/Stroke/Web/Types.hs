@@ -87,7 +87,8 @@ data FileMenuState
 -- the claim holds, the claim does not hold, or the claim
 -- cannot be checked yet. Three situations, three
 -- constructors; the note's chip carries the state as a glyph
--- and a colour, and its verdict line carries it in words, so
+-- and a colour, and the claim itself carries a miss in
+-- words - the claim struck, the real answer named - so
 -- the state never rides on colour alone.
 data TagNoteState
   = TagNoteHolds
@@ -101,9 +102,12 @@ data TagNoteState
 -- for an activity's script; a value tag leads with nothing),
 -- the bindings the lead introduces (the givens as name =
 -- value pairs, or the script's events), the claimed answer,
--- the verdict the check came to (empty when the claim itself
--- is the whole message, as for a tag that could not be
--- read), and the state the note's chip shows. Two further
+-- the real answer when the claim missed (drawn in the
+-- claim itself, after the struck claim; a claim that holds
+-- or cannot be checked has none), the words under the
+-- claim (a cannot-check reason, empty otherwise - a tag
+-- that could not be read carries its saying so here), and
+-- the state the note's chip shows. Two further
 -- facts ride along for the note's editor, not its face: the
 -- kind of the target's actual answer, when the check met
 -- one, which is what the editor's answer blank adapts to;
@@ -115,7 +119,8 @@ data TagNote = TagNote
   { noteLead :: Maybe Text
   , noteBindings :: Text
   , noteAnswer :: Text
-  , noteVerdict :: Text
+  , noteActual :: Maybe Text
+  , noteBelow :: Text
   , noteState :: TagNoteState
   , noteAnswerKind :: Maybe ValueKind
   , noteParams :: [Text]

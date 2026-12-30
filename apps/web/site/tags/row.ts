@@ -3,8 +3,9 @@
 // One part of the tags family of companion scripts - the
 // parts under tags/, entered by tags.ts. This part is one
 // tag's row in its sheet: the claim's face - its chip, its
-// words, and its verdict - and the editor that opens in
-// the row when the claim is restated.
+// words, its correction when it misses, and the reason
+// under it when it cannot be checked - and the editor that
+// opens in the row when the claim is restated.
 
 // What the row's editor needs beyond the tag itself: whether
 // the block is the activity frame (its editor writes events,
@@ -65,8 +66,10 @@ class TagRow {
   private readonly leadElement: SVGTextElement;
   private readonly arrowPath: SVGPathElement;
   private readonly answerElement: SVGTextElement;
-  private readonly verdictElement: SVGTextElement;
+  private readonly actualElement: SVGTextElement;
+  private readonly belowElement: SVGTextElement;
   private editorObject: SVGForeignObjectElement | null = null;
+  private editorContainer: HTMLDivElement | null = null;
   private givenRows: GivenRowControls[] = [];
   private eventRows: EventRowControls[] = [];
   private answerControl: HTMLInputElement | HTMLSelectElement | null =
@@ -79,7 +82,8 @@ class TagRow {
   private faceLead: string | null = null;
   private faceBindings = '';
   private faceAnswer = '';
-  private faceVerdict = '';
+  private faceActual: string | null = null;
+  private faceBelow = '';
   private faceState: TagNoteStateName = 'blind';
   private laidOutHeight = 0;
 
@@ -107,14 +111,14 @@ class TagRow {
     ) as SVGGElement;
     this.chipCircle = dom.createSvgElement(
       svg.CIRCLE,
-      {cx: 14, cy: 12, r: 7.5, fill: STATE_COLOURS.blind},
+      {cx: 14, cy: 14, r: 7.5, fill: STATE_COLOURS.blind},
       this.chipGroup,
     ) as SVGCircleElement;
     this.chipGlyph = dom.createSvgElement(
       svg.TEXT,
       {
         'x': 14,
-        'y': 16,
+        'y': 18,
         'text-anchor': 'middle',
         'font-size': 11,
         'font-weight': 'bold',
@@ -128,7 +132,7 @@ class TagRow {
       svg.TEXT,
       {
         'x': 28,
-        'y': 17,
+        'y': 19,
         'class': 'stroke-tag-claim',
         'font-size': 13,
         'fill': SHEET_TEXT,
@@ -152,19 +156,31 @@ class TagRow {
       svg.TEXT,
       {
         'x': 28,
-        'y': 17,
+        'y': 19,
         'class': 'stroke-tag-answer',
         'font-size': 13,
         'fill': SHEET_TEXT,
       },
       this.group,
     ) as SVGTextElement;
-    this.verdictElement = dom.createSvgElement(
+    this.actualElement = dom.createSvgElement(
       svg.TEXT,
       {
         'x': 28,
-        'y': 35,
-        'class': 'stroke-tag-verdict',
+        'y': 19,
+        'class': 'stroke-tag-actual',
+        'font-size': 13,
+        'font-weight': 'bold',
+        'fill': ACTUAL_COLOUR,
+      },
+      this.group,
+    ) as SVGTextElement;
+    this.belowElement = dom.createSvgElement(
+      svg.TEXT,
+      {
+        'x': 28,
+        'y': 40,
+        'class': 'stroke-tag-below',
         'font-size': 12,
         'fill': STATE_VERDICT_COLOURS.blind,
       },
@@ -191,7 +207,7 @@ class TagRow {
       removeGroup,
     ) as SVGTextElement;
     removeGlyph.appendChild(document.createTextNode('✕'));
-    removeGroup.setAttribute('transform', 'translate(0, 17)');
+    removeGroup.setAttribute('transform', 'translate(0, 19)');
     removeGroup.addEventListener('click', (event) => {
       event.stopPropagation();
       this.host.rowRemoved(this.rowIndex);
@@ -221,17 +237,21 @@ class TagRow {
 
   // The width this row's words ask for: the chip's place,
   // the longer of the claim (its prefix, the arrow's run,
-  // and its answer) and the verdict, and the remove button's
-  // place. While editing, the editor's own width.
+  // its answer, and a miss's real answer after it) and the
+  // words under the claim, and the remove button's place.
+  // While editing, the editor's own width.
   contentWidth(): number {
     if (this.editing) return EDITOR_WIDTH + 16;
     const claimWidth =
       this.measuredWidth(this.leadElement, this.facePrefix()) +
       (this.faceLead === null ? 0 : ARROW_LENGTH + 10) +
-      this.measuredWidth(this.answerElement, this.faceAnswer);
+      this.measuredWidth(this.answerElement, this.faceAnswer) +
+      (this.faceActual === null
+        ? 0
+        : 6 + this.measuredWidth(this.actualElement, this.faceActual));
     const longest = Math.max(
       claimWidth,
-      this.measuredWidth(this.verdictElement, this.faceVerdict),
+      this.measuredWidth(this.belowElement, this.faceBelow),
     );
     return longest + 28 + 24;
   }
@@ -242,14 +262,15 @@ class TagRow {
     this.group.setAttribute('transform', `translate(0, ${top})`);
     this.removeGroup.setAttribute(
       'transform',
-      `translate(${width - 11}, 17)`,
+      `translate(${width - 11}, 19)`,
     );
     if (this.editing) {
       this.chipGroup.style.display = 'none';
       this.leadElement.style.display = 'none';
       this.arrowPath.style.display = 'none';
       this.answerElement.style.display = 'none';
-      this.verdictElement.style.display = 'none';
+      this.actualElement.style.display = 'none';
+      this.belowElement.style.display = 'none';
       if (this.editorObject !== null) {
         this.editorObject.style.display = 'block';
         this.editorObject.setAttribute(
@@ -266,18 +287,20 @@ class TagRow {
     this.chipGroup.style.display = 'block';
     this.leadElement.style.display = 'block';
     this.answerElement.style.display = 'block';
+    this.actualElement.style.display =
+      this.faceActual === null ? 'none' : 'block';
     this.chipGroup.setAttribute('data-state', this.faceState);
     this.chipCircle.setAttribute('fill', STATE_COLOURS[this.faceState]);
     this.chipGlyph.textContent = STATE_GLYPHS[this.faceState];
     this.drawClaim();
-    this.verdictElement.textContent = this.faceVerdict;
-    this.verdictElement.setAttribute(
+    this.belowElement.textContent = this.faceBelow;
+    this.belowElement.setAttribute(
       'fill',
       STATE_VERDICT_COLOURS[this.faceState],
     );
-    const hasVerdict = this.faceVerdict !== '';
-    this.verdictElement.style.display = hasVerdict ? 'block' : 'none';
-    this.laidOutHeight = hasVerdict ? 42 : 24;
+    const hasBelow = this.faceBelow !== '';
+    this.belowElement.style.display = hasBelow ? 'block' : 'none';
+    this.laidOutHeight = hasBelow ? 52 : 30;
     return this.laidOutHeight;
   }
 
@@ -285,7 +308,10 @@ class TagRow {
   // bindings in parentheses, the drawn arrow, and the
   // answer, each standing where the one before it ends. A
   // claim with no lead - a value tag's - is its answer
-  // alone, standing where the chip leaves off.
+  // alone, standing where the chip leaves off. A claim that
+  // missed strikes its answer through, and the real answer
+  // stands after it in bold red: the correction is in the
+  // claim itself, in the one line.
   private drawClaim(): void {
     this.leadElement.replaceChildren();
     if (this.faceLead !== null) {
@@ -310,39 +336,55 @@ class TagRow {
       this.leadElement,
       this.facePrefix(),
     );
+    let answerX = 28;
     if (this.faceLead !== null) {
       this.arrowPath.style.display = 'block';
       this.arrowPath.setAttribute(
         'transform',
-        `translate(${28 + prefixWidth + 5}, 12)`,
+        `translate(${28 + prefixWidth + 5}, 14)`,
       );
-      this.answerElement.setAttribute(
-        'x',
-        String(28 + prefixWidth + 5 + ARROW_LENGTH + 5),
-      );
+      answerX = 28 + prefixWidth + 5 + ARROW_LENGTH + 5;
     } else {
       this.arrowPath.style.display = 'none';
-      this.answerElement.setAttribute('x', '28');
     }
+    this.answerElement.setAttribute('x', String(answerX));
+    this.answerElement.setAttribute(
+      'text-decoration',
+      this.faceActual === null ? 'none' : 'line-through',
+    );
     this.answerElement.textContent = this.faceAnswer;
+    if (this.faceActual !== null) {
+      const answerWidth = this.measuredWidth(
+        this.answerElement,
+        this.faceAnswer,
+      );
+      this.actualElement.setAttribute(
+        'x',
+        String(answerX + answerWidth + 6),
+      );
+      this.actualElement.textContent = this.faceActual;
+    }
   }
 
-  // Show a face: the claim's parts, the verdict, and the
+  // Show a face: the claim's parts, the real answer when
+  // the claim missed, the words under the claim, and the
   // state, as the shell worded them. An empty answer and
-  // verdict - the state has not arrived yet - leaves the
-  // chip standing alone, which is honest: the tag is tied
-  // on, and its check is on its way.
+  // nothing under it - the state has not arrived yet -
+  // leaves the chip standing alone, which is honest: the
+  // tag is tied on, and its check is on its way.
   showFace(
     lead: string | null,
     bindings: string,
     answer: string,
-    verdict: string,
+    actual: string | null,
+    below: string,
     state: TagNoteStateName,
   ): void {
     this.faceLead = lead;
     this.faceBindings = bindings;
     this.faceAnswer = answer;
-    this.faceVerdict = verdict;
+    this.faceActual = actual;
+    this.faceBelow = below;
     this.faceState = state;
   }
 
@@ -411,13 +453,14 @@ class TagRow {
     this.eventRows = [];
     const editorObject = dom.createSvgElement(
       svg.FOREIGNOBJECT,
-      {x: 2, y: 2, width: EDITOR_WIDTH, height: EDITOR_BASE_HEIGHT},
+      {x: 4, y: 2, width: EDITOR_WIDTH, height: EDITOR_BASE_HEIGHT},
       this.group,
     );
     this.editorObject = editorObject;
 
     const container = document.createElement('div');
     container.className = 'stroke-tag-editor';
+    this.editorContainer = container;
     container.setAttribute('xmlns', 'http://www.w3.org/1999/xhtml');
     container.addEventListener('pointerdown', (event) => {
       event.stopPropagation();
@@ -738,14 +781,25 @@ class TagRow {
     return events;
   }
 
-  // The editor's height, from its rows' count, restated on
-  // the foreign object and in the sheet's layout: the
-  // editor stands as tall as what it holds.
+  // The editor's height, restated on the foreign object and
+  // in the sheet's layout: the editor stands as tall as
+  // what it holds, measured from the form itself - a
+  // platform whose words stand taller than any estimate
+  // (a wrapped hint, a larger font) grows the frame with
+  // the words, so the form's tail, the Done button, is
+  // never clipped at the frame's edge. A page that cannot
+  // measure - a headless DOM, whose measurements are
+  // stubs - falls back to the estimate from its rows'
+  // count.
   private refreshEditorHeight(): void {
     const rows = this.editorActivity
       ? this.eventRows.length
       : this.givenRows.length;
-    this.editorHeight = EDITOR_BASE_HEIGHT + rows * EDITOR_ROW_HEIGHT;
+    const measured = this.editorContainer?.scrollHeight ?? 0;
+    this.editorHeight =
+      measured > 0
+        ? measured
+        : EDITOR_BASE_HEIGHT + rows * EDITOR_ROW_HEIGHT;
     this.editorObject?.setAttribute('height', String(this.editorHeight));
     this.host.rowLayoutChanged();
   }

@@ -329,11 +329,12 @@ class TagSheet implements TagRowHost {
           data.lead,
           data.bindings,
           data.answer,
-          data.verdict,
+          data.actual,
+          data.below,
           data.state,
         );
       } else {
-        row.showFace(null, '', '', '', 'blind');
+        row.showFace(null, '', '', null, '', 'blind');
       }
     });
     if (this.pendingEditorIndex !== null) {
@@ -490,10 +491,10 @@ class TagSheet implements TagRowHost {
           );
     let rowsHeight = 0;
     if (!this.collapsed) {
-      let top = BAND_HEIGHT + 4;
+      let top = BAND_HEIGHT + 8;
       for (const row of this.rows) {
         const height = row.layout(top, width);
-        top += height + 2;
+        top += height + 4;
         rowsHeight = top - BAND_HEIGHT;
       }
     }
