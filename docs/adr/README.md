@@ -17,7 +17,7 @@ in [../SPEC.md](../SPEC.md); ADRs record why it is that way.
 | [0008](0008-supply-chain-security.md) | Supply-chain security: pnpm, Flatt, 3-day quarantine, pins everywhere |
 | [0009](0009-formal-verification-roadmap.md) | Formal verification as a staged roadmap (roadmap only, not implemented) |
 | [0010](0010-static-analysis.md) | Static analysis: GHC first, then HLint and cabal-audit in CI |
-| [0011](0011-strict-typescript-glue.md) | The glue is strict TypeScript, not plain JavaScript (supersedes ADR 0004's glue clause) |
+| [0011](0011-strict-typescript-glue.md) | The glue is strict TypeScript, not plain JavaScript (supersedes ADR 0004's glue clause; its harness part is superseded by ADR 0028) |
 | [0012](0012-dependabot-hybrid.md) | Dependency automation is a hybrid: Dependabot for Actions and JS, cabal-audit for Haskell |
 | [0013](0013-deployment-cloudflare-pages.md) | Deployment is an Actions-built direct upload to Cloudflare Pages |
 | [0014](0014-clay-for-own-styles.md) | Stroke's own styles are written in Clay; Blockly overrides stay plain CSS |
@@ -34,3 +34,4 @@ in [../SPEC.md](../SPEC.md); ADRs record why it is that way.
 | [0025](0025-pattern-matching.md) | Pattern matching: patterns as blocks with their own check, cases as stacked blocks, no static exhaustiveness |
 | [0026](0026-activity-skeleton.md) | The activity skeleton: one frame block, events as data with constructor patterns, a fixed clock, running as a pure fold |
 | [0027](0027-tags-not-notes.md) | Tags, not notes: verified claims tied to blocks as metadata, checked live by evaluation, and prose comments deliberately absent |
+| [0028](0028-playwright-harness.md) | The verify harness runs in a real browser (Playwright), not jsdom (supersedes ADR 0011's harness part) |

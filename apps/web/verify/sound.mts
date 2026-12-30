@@ -1,7 +1,7 @@
 // The sound checks (ADR 0020): programs whose value is a
 // sound, the Play control the stage offers for them, and
 // the performance data a press hands to the audio layer -
-// asserted at that boundary, because jsdom cannot hear.
+// asserted at that boundary, because the harness does not listen.
 
 import type {WorkspaceSvg} from 'blockly';
 import {
@@ -36,8 +36,8 @@ export async function runSoundChecks(
 ): Promise<void> {
   // Sound (ADR 0020): a program whose value is a sound shows
   // "= <sound: N beats>" in the console, like every value, and
-  // the stage offers a Play control for it. jsdom cannot hear -
-  // it has no Web Audio - so these checks assert at the data
+  // the stage offers a Play control for it. The harness does
+  // not listen - so these checks assert at the data
   // boundary, as the task of this harness always is: the
   // recorder below stands in for the glue's audio layer at
   // window.strokePlaySound, and the performance JSON the shell

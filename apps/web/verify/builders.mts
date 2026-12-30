@@ -7,8 +7,8 @@
 // its File menu).
 //
 // This is the second half of the shared plumbing the per-area
-// check modules stand on; the page itself - the jsdom page,
-// its faked browser APIs, the check primitives - lives in
+// check modules stand on; the page itself - the real page,
+// its recorded browser boundaries, the check primitives - lives in
 // page.mts, which the builders read the page's window and
 // document from. harness.mts re-exports both halves as the
 // one surface the areas import.
@@ -495,7 +495,8 @@ export const canonicalJson = (value: unknown): string => {
 // Load a project file the way a learner does: open the File
 // menu, choose Load from your computer, and give the glue's
 // hidden file input a file holding the given text, firing the
-// change a real pick fires. jsdom has no file dialog, so the
+// change a real pick fires. A headless browser has no one
+// to pick, so the
 // pick itself is staged; the input, the reading of the file,
 // and everything the shell does with its text are the page's
 // own.
@@ -781,8 +782,8 @@ export const activityControlLabels = (): string[] =>
 // glue itself calls: window.strokeOnStageClick is where the
 // glue's pixel-to-coordinate mapping arrives (site/glue.ts),
 // so the checks drive the mapping's answer - a point in the
-// picture's coordinates - rather than a pixel jsdom cannot
-// place on a stage it cannot lay out. The shell installs the
+// picture's coordinates - rather than a pixel of the
+// stage's own layout. The shell installs the
 // callback when it starts; its absence is a broken page.
 export function stageClick(x: number, y: number): void {
   const callback = window.strokeOnStageClick;

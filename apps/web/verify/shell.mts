@@ -164,7 +164,15 @@ export function runCategoryStripChecks(outcomes: boolean[]): void {
   outcomes.push(
     checkNow(
       'category rows size to their content',
-      categoryRows.every((row) => computed(row, 'height') === 'auto'),
+      categoryRows.every((row) => {
+        const icon = rowIcon(row);
+        const height = row.getBoundingClientRect().height;
+        return (
+          icon !== null &&
+          height !== 22 &&
+          height > icon.getBoundingClientRect().height
+        );
+      }),
       "no row keeps Blockly's fixed 22px height; each row's box " +
         'grows around its circle and label',
     ),
@@ -195,8 +203,8 @@ export async function runNarrowLayoutChecks(
 ): Promise<void> {
   // The narrow layout (docs/spec/homage.md): the same
   // editor under a viewport at most 720px wide, driven through
-  // the fake matchMedia installed above. The stage strip and the
-  // sheet's look are the stylesheet's, which jsdom cannot judge;
+  // a real resize of the driver's viewport. The stage strip and the
+  // sheet's look are the stylesheet's, which these checks do not judge;
   // what it can judge is the behaviour the glue switches: the
   // standing palette hides, the Blocks button the glue adds opens
   // the palette as a sheet, the backdrop and a dragged-out block
@@ -227,7 +235,7 @@ export async function runNarrowLayoutChecks(
   binaryBlock(workspace, 'stroke_add', 1, 2);
   outcomes.push(await expectConsole('a program before the switches', '= 3'));
 
-  setNarrowViewport(true);
+  await setNarrowViewport(true);
   outcomes.push(
     await expectCondition(
       'a narrow viewport hides the standing palette',
@@ -312,7 +320,7 @@ export async function runNarrowLayoutChecks(
     await expectConsole('the dragged-out program evaluates', '= 9'),
   );
 
-  setNarrowViewport(false);
+  await setNarrowViewport(false);
   outcomes.push(
     await expectCondition(
       'widening restores the standing palette',

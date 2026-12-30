@@ -291,6 +291,20 @@ jobs:
         working-directory: apps/web
         run: bash ./build-site.sh
 
+      # The verified build is the deployed build (ADR 0028):
+      # the harness runs against the assembled site in a real
+      # Chromium before anything is uploaded, and a failure
+      # here stops the deployment. The browser is the one the
+      # pinned Playwright package names; --with-deps adds its
+      # system libraries on the runner.
+      - name: Install the harness browser
+        working-directory: apps/web
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Verify the assembled site in a real browser
+        working-directory: apps/web
+        run: pnpm verify
+
       # Wrangler is Cloudflare's own CLI, run from a pinned npm
       # package via pnpm dlx - deliberately not a dependency of
       # the workspace: adding it to the lockfile would pull its

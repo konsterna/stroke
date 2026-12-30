@@ -1,266 +1,165 @@
 // Headless end-to-end verification of the assembled site
-// (apps/web/out/, produced by build-site.sh).
+// (apps/web/out/, produced by build-site.sh), in a real
+// browser: the harness drives Chromium through Playwright
+// (ADR 0028, superseding the jsdom harness of ADR 0011).
 //
-// This is a verification harness, not part of the product: it
-// loads the real static site into jsdom (the devDependency in
-// apps/web/package.json), waits for the Haskell shell and the
-// Blockly glue to come up, builds small programs out of real
-// blocks in the injected workspace, and checks what the stage
-// console shows after each one. It proves the whole wire - blocks
-// -> workspace JSON -> Haskell parse -> evaluate -> console -
-// works in the assembled site. It does NOT prove the site works
-// in a real browser: jsdom is a DOM implementation, not a browser
-// (docs/toolchain.md records the distinction).
+// This is a verification harness, not part of the product: the
+// driver (run.mts, a Node program) serves the real static site
+// and this suite to one origin, opens the site in Chromium,
+// and injects the suite as a module script. The suite builds
+// small programs out of real blocks in the injected workspace
+// and checks what the stage console shows after each one. It
+// proves the whole wire - blocks -> workspace JSON -> Haskell
+// parse -> evaluate -> console - works in the assembled site,
+// in the same kind of browser a learner opens.
 //
 // TypeScript under the project's strictest configuration
-// (apps/web/tsconfig.json, ADR 0011), executed directly by Node's
-// type stripping - which is why only erasable syntax appears
-// here. The window it drives is jsdom's; the two Stroke
-// properties on it are the FFI surface declared in
+// (apps/web/tsconfig.json, ADR 0011), transpiled by the driver
+// (only erasable syntax appears here, as before). The window
+// it drives is the page's own; the two Stroke properties on
+// it are the FFI surface declared in
 // apps/web/types/stroke-globals.d.ts.
 //
 // The harness is split by area, and then by kind. This
-// module is the page: the assembled site opened in jsdom,
-// the browser APIs faked around it, and the check primitives
-// every area asserts with. The block builders live in
-// builders.mts, and harness.mts re-exports both halves, so
-// the per-area modules (shell.mts, blocks.mts, pictures.mts,
-// sound.mts, projects.mts, activities.mts, examples.mts)
-// import one shared surface, as they always have; run.mts is
-// the runner that calls them in order.
-import {JSDOM, VirtualConsole} from 'jsdom';
-import {readFileSync, writeFileSync} from 'node:fs';
-import {dirname, join} from 'node:path';
-import {fileURLToPath, pathToFileURL} from 'node:url';
+// module is the page: the real page the driver opened, the
+// few browser APIs the harness still records at their
+// boundary, and the check primitives every area asserts
+// with. The block builders live in builders.mts, and
+// harness.mts re-exports both halves, so the per-area modules
+// (shell.mts, blocks.mts, pictures.mts, sound.mts,
+// projects.mts, activities.mts, examples.mts) import one
+// shared surface, as they always have; suite.mts is the
+// in-page runner that calls them in order, and run.mts is
+// the driver around it.
 
-// A controllable stand-in for window.matchMedia, installed in
-// beforeParse below. jsdom's own matchMedia always answers "does
-// not match", which would leave the glue's narrow-layout switch
-// untestable; this fake starts at the wide answer and lets the
-// checks flip it, firing the change listeners the glue registered
-// - the contract a browser honours when a window crosses the
-// breakpoint. The query text is the glue's own: the breakpoint
-// constant lives in site/glue.ts (NARROW_MAX_WIDTH_PX) and in
-// the Clay stylesheet's media query (ADR 0014), and the three
-// must move together.
-// Any other query answers "does not match", as a wide viewport
-// answers most of them.
-const narrowMediaQuery = '(max-width: 720px)';
-type MediaChangeListener = (event: {matches: boolean; media: string}) => void;
-// One listener set per opened page: the harness opens the page
-// twice (see openPage), and a flip of the fake viewport is a
-// fact about the first page's window - the second page is a
-// reload, closed again before any flipping happens.
-const pageMediaListeners: Array<Set<MediaChangeListener>> = [];
-let viewportIsNarrow = false;
-
-function fakeMatchMedia(
-  listeners: Set<MediaChangeListener>,
-  query: string,
-): {
-  matches: boolean;
-  media: string;
-  onchange: null;
-  addEventListener: (type: string, listener: MediaChangeListener) => void;
-  removeEventListener: (type: string, listener: MediaChangeListener) => void;
-  addListener: (listener: MediaChangeListener) => void;
-  removeListener: (listener: MediaChangeListener) => void;
-  dispatchEvent: () => boolean;
-} {
-  return {
-    get matches() {
-      return query === narrowMediaQuery ? viewportIsNarrow : false;
-    },
-    media: query,
-    onchange: null,
-    addEventListener: (_type, listener) => {
-      listeners.add(listener);
-    },
-    removeEventListener: (_type, listener) => {
-      listeners.delete(listener);
-    },
-    addListener: (listener) => {
-      listeners.add(listener);
-    },
-    removeListener: (listener) => {
-      listeners.delete(listener);
-    },
-    dispatchEvent: () => false,
+// The bridge the driver installs before any site script runs
+// (an init script) and the functions it exposes from Node.
+// The recorders below are the observation points the checks
+// read; they are installed in-page because that is where the
+// glue calls them, and a real browser's own dialogs cannot be
+// read back at all - the same reasoning that faked them under
+// jsdom, kept deliberately (ADR 0028).
+interface StrokeHarnessBridge {
+  alerts: string[];
+  blobs: Blob[];
+  confirmAnswer: boolean;
+  pageErrors: string[];
+  files: {
+    names: string[];
+    texts: Record<string, string>;
   };
 }
 
-// Flip the fake viewport across the breakpoint, notifying the
-// listeners the first page registered, as a browser would on a
-// resize or a rotation.
-export function setNarrowViewport(narrow: boolean): void {
-  viewportIsNarrow = narrow;
-  for (const listener of pageMediaListeners[0] ?? []) {
-    listener({matches: narrow, media: narrowMediaQuery});
-  }
+interface StrokeDriver {
+  setNarrow: (narrow: boolean) => Promise<void>;
+  reloadFacts: () => Promise<{
+    consoleText: string | null;
+    blockCount: number;
+  }>;
+  finish: (failures: number) => Promise<void>;
 }
 
-// Three more browser APIs jsdom answers too weakly, faked the
-// same way as matchMedia above, for the project-file checks
-// (ADR 0021):
-//
-// - localStorage: jsdom refuses it for the harness's file://
-//   origin ("not available for opaque origins"), so the fake
-//   below is an in-memory store. It is backed by one Map shared
-//   by every page the harness opens, which is what makes the
-//   reload check possible: a second page over the same Map is
-//   the same browser's storage, reopened.
-// - confirm: jsdom's is unimplemented and answers undefined;
-//   the fake answers the variable below, which the New checks
-//   set to yes or no as a learner at the dialog would.
-// - alert: jsdom's is unimplemented; the fake records every
-//   message it is shown, in order, so the load-refusal checks
-//   can read exactly what a learner would be told, and count
-//   how many times they were told it.
-// - URL.createObjectURL: jsdom has none; the fake records the
-//   blob it is handed, so the download check can read the exact
-//   bytes the glue offered the browser, and answers a harmless
-//   URL for the anchor the glue clicks.
-export const harnessStorageData = new Map<string, string>();
-let harnessConfirmAnswer = true;
+const bridge = (
+  window as unknown as {__strokeHarness: StrokeHarnessBridge}
+).__strokeHarness;
 
-// The New checks answer the confirm dialog the way a learner
-// would; the fake above reads the variable, so the areas set
-// it through this function rather than reaching for it.
-export function setHarnessConfirmAnswer(answer: boolean): void {
-  harnessConfirmAnswer = answer;
-}
+const driver = window as unknown as {
+  __strokeSetNarrow: StrokeDriver['setNarrow'];
+  __strokeReloadFacts: StrokeDriver['reloadFacts'];
+  __strokeFinish: StrokeDriver['finish'];
+};
+
+// The page's own window and document: the suite runs in the
+// page, so there is nothing to unwrap.
+const pageWindow = window;
+const pageDocument = window.document;
+export {pageWindow as window, pageDocument as document};
 
 // Every alert the page has shown, in the order it showed
-// them, recorded by the fake below: the refusal checks read
-// this the way a learner reads the dialog.
-export const harnessAlerts: string[] = [];
-export const downloadedBlobs: Blob[] = [];
+// them, recorded by the bridge: the refusal checks read this
+// the way a learner reads the dialog.
+export const harnessAlerts: string[] = bridge.alerts;
 
-function fakeLocalStorage(): Storage {
-  return {
-    get length() {
-      return harnessStorageData.size;
-    },
-    clear: () => {
-      harnessStorageData.clear();
-    },
-    getItem: (key: string) => harnessStorageData.get(key) ?? null,
-    key: (index: number) =>
-      Array.from(harnessStorageData.keys())[index] ?? null,
-    removeItem: (key: string) => {
-      harnessStorageData.delete(key);
-    },
-    setItem: (key: string, value: string) => {
-      harnessStorageData.set(key, value);
-    },
-  };
+// Every blob the glue handed to URL.createObjectURL, in
+// order: the download check reads the exact bytes the glue
+// offered the browser.
+export const downloadedBlobs: Blob[] = bridge.blobs;
+
+// Page errors the bridge observed, informational only (the
+// runner prints them at the end; no check stands on them).
+export const pageErrors: string[] = bridge.pageErrors;
+
+// The New checks answer the confirm dialog the way a learner
+// would; the bridge's confirm reads this variable, so the
+// areas set it through this function rather than reaching
+// for it.
+export function setHarnessConfirmAnswer(answer: boolean): void {
+  bridge.confirmAnswer = answer;
 }
 
-const siteDir = join(dirname(fileURLToPath(import.meta.url)), '..', 'out');
-const pageUrl = pathToFileURL(join(siteDir, 'index.html')).href;
-const html = readFileSync(join(siteDir, 'index.html'), 'utf8');
+// The browser's own storage, under the harness's old name:
+// the project checks read the autosave the glue wrote, and
+// the real localStorage of the driver's origin is exactly
+// the store a learner's browser keeps. Only the reads and
+// writes the checks use are offered, over the real thing.
+export const harnessStorageData = {
+  get: (key: string): string | undefined =>
+    window.localStorage.getItem(key) ?? undefined,
+  set: (key: string, value: string): void => {
+    window.localStorage.setItem(key, value);
+  },
+  delete: (key: string): void => {
+    window.localStorage.removeItem(key);
+  },
+  clear: (): void => {
+    window.localStorage.clear();
+  },
+};
 
-// The build stamp (ADR 0016): build-site.sh generates
-// build-info.js into out/ from the VERSION file and the git
-// checkout, and the shell reads it before it starts. The harness
-// replaces it with a known stamp, so the toolbar check below can
-// assert the exact string the shell renders from it - the same
-// contract a deployed build honours, with a hash no real build
-// would have.
-writeFileSync(
-  join(siteDir, 'build-info.js'),
-  'window.strokeBuildInfo = {version: "0.2.0", hash: "cafe123"};\n',
-);
-
-const virtualConsole = new VirtualConsole();
-export const pageErrors: string[] = [];
-virtualConsole.on('jsdomError', (error) => {
-  pageErrors.push(error.message);
-});
-virtualConsole.on('error', (message) => {
-  pageErrors.push(String(message));
-});
-
-// Open the assembled site in a fresh page. The harness opens
-// the page twice: once for the checks themselves, and once
-// more over the same fake storage, which is what a reload is -
-// the same browser, the same store, a new page (ADR 0021).
-export function openPage(): JSDOM {
-  return new JSDOM(html, {
-    url: pageUrl,
-    resources: 'usable',
-    runScripts: 'dangerously',
-    pretendToBeVisual: true,
-    virtualConsole,
-    beforeParse(window) {
-      // jsdom does not implement SVG geometry. Blockly's renderer
-      // measures text and blocks through these APIs; the stubs give
-      // every measurement the same harmless answer, which is all a
-      // logic check needs (nothing here asserts pixels). They are
-      // installed with Object.assign because that is the honest API
-      // for extending a prototype with properties its type does not
-      // declare - the SVGElement prototype has no getBBox in the DOM
-      // types, and a stub is exactly an undeclared addition.
-      Object.assign(window.SVGElement.prototype, {
-        getBBox: () => ({x: 0, y: 0, width: 20, height: 20}),
-        getComputedTextLength: () => 20,
-        getScreenCTM: () => ({
-          a: 1, b: 0, c: 0, d: 1, e: 0, f: 0,
-          inverse() {
-            return this;
-          },
-          multiply() {
-            return this;
-          },
-        }),
-      });
-      window.scrollTo = () => undefined;
-      Object.assign(window.Element.prototype, {
-        scrollIntoView: () => undefined,
-      });
-      // The fake matchMedia above, for the same reason as the SVG
-      // stubs: it replaces a browser API jsdom answers too weakly
-      // with one the harness controls. Object.assign for the same
-      // reason as above - the fake's listener shape is the harness's
-      // own, narrower than the DOM type's. Each page gets its own
-      // listener set, so the second page's glue cannot hear the
-      // first page's viewport flips.
-      const mediaListeners = new Set<MediaChangeListener>();
-      pageMediaListeners.push(mediaListeners);
-      Object.assign(window, {
-        matchMedia: (query: string) => fakeMatchMedia(mediaListeners, query),
-      });
-      // The project-file fakes above, installed the same way:
-      // the storage as an own property (jsdom's own localStorage
-      // is a throwing getter for this origin), the confirm and
-      // the alert as shadowing own properties, and the
-      // object-URL pair as statics on the page's URL
-      // constructor.
-      Object.defineProperty(window, 'localStorage', {
-        value: fakeLocalStorage(),
-        configurable: true,
-      });
-      Object.assign(window, {
-        confirm: () => harnessConfirmAnswer,
-        alert: (message: string) => {
-          harnessAlerts.push(message);
-        },
-      });
-      Object.assign(window.URL, {
-        createObjectURL: (blob: Blob) => {
-          downloadedBlobs.push(blob);
-          return 'blob:harness-download';
-        },
-        revokeObjectURL: () => undefined,
-      });
-    },
-  });
+// The sample projects, served by the driver from the
+// repository's examples/ folder: the checks read the files
+// from here rather than from copies kept in the harness, as
+// they always have - the folder's listing is itself a check.
+export function sampleFileNames(): string[] {
+  return bridge.files.names;
 }
 
-const dom = openPage();
+export function sampleFileText(name: string): string {
+  const text = bridge.files.texts[name];
+  if (text === undefined) {
+    throw new Error(`The driver did not serve the sample ${name}.`);
+  }
+  return text;
+}
 
-export const {window} = dom;
-export const {document} = window;
+// Flip the viewport across the narrow breakpoint, through
+// the driver: a real resize, so the page's own matchMedia
+// answers and its change listeners fire, as a browser honours
+// on a resize or a rotation. The query the glue asks is its
+// own (site/glue.ts, NARROW_MAX_WIDTH_PX, and the Clay
+// stylesheet's media query, ADR 0014); the driver's two
+// widths stand on either side of it.
+export async function setNarrowViewport(narrow: boolean): Promise<void> {
+  await driver.__strokeSetNarrow(narrow);
+}
+
+// A reload, staged by the driver as a second page in the
+// same browser context - the same store, a new page (ADR
+// 0021). The driver opens it, waits for its console to
+// settle, counts its blocks, and closes it; what comes back
+// is what the reload check asserts on.
+export async function reloadFacts(): Promise<{
+  consoleText: string | null;
+  blockCount: number;
+}> {
+  return driver.__strokeReloadFacts();
+}
+
+// The suite's verdict, handed to the driver, which exits
+// with it.
+export async function finishSuite(failures: number): Promise<void> {
+  await driver.__strokeFinish(failures);
+}
 
 export const sleep = (ms: number): Promise<void> =>
   new Promise<void>((resolve) => {
@@ -364,4 +263,3 @@ export function checkNow(step: string, ok: boolean, detail: string): boolean {
   console.log(`${ok ? 'PASS' : 'FAIL'} ${step}: ${detail}`);
   return ok;
 }
-

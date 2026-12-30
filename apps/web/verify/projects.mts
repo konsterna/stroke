@@ -10,7 +10,7 @@ import {
   harnessStorageData,
   harnessAlerts,
   downloadedBlobs,
-  openPage,
+  reloadFacts,
   sleep,
   waitFor,
   expectConsole,
@@ -50,41 +50,28 @@ export async function runProjectChecks(
     ),
   );
 
-  // A reload, staged as a second page over the same store: the
-  // autosaved program comes back on its own, evaluated.
-  const secondPage = openPage();
-  const secondWindow = secondPage.window;
-  const secondDocument = secondWindow.document;
-  const secondConsoleText = (): string | null =>
-    secondDocument.querySelector('#console')?.textContent ?? null;
-  try {
-    await waitFor(
-      'the reopened page to restore the autosaved program',
-      () => secondConsoleText() === '= 3',
-      20000,
-    );
-    console.log(
-      'PASS reopening the page restores the autosaved program: ' +
-        'the new page\'s console shows "= 3" without a touch',
-    );
-    outcomes.push(true);
-  } catch {
-    console.log(
-      'FAIL reopening the page restores the autosaved program: ' +
-        `last seen ${JSON.stringify(secondConsoleText())}`,
-    );
-    outcomes.push(false);
-  }
+  // A reload, staged by the driver as a second page over
+  // the same store: the autosaved program comes back on its
+  // own, evaluated. The driver opens the page, waits for its
+  // console to settle, counts its blocks, and closes it; the
+  // facts it hands back are what a reopened browser shows.
+  const reloaded = await reloadFacts();
+  outcomes.push(
+    checkNow(
+      'reopening the page restores the autosaved program',
+      reloaded.consoleText === '= 3',
+      'the new page\'s console shows "= 3" without a touch; ' +
+        `last seen ${JSON.stringify(reloaded.consoleText)}`,
+    ),
+  );
   outcomes.push(
     checkNow(
       'the reopened page holds the same blocks',
-      secondWindow.strokeWorkspace !== undefined &&
-        secondWindow.strokeWorkspace.getAllBlocks(false).length === 3,
+      reloaded.blockCount === 3,
       'the second page\'s workspace holds the add and its two ' +
         'numbers, restored from the store alone',
     ),
   );
-  secondWindow.close();
   outcomes.push(
     checkNow(
       'the restore showed no alert',
