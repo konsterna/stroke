@@ -28,6 +28,12 @@ const STATE_GLYPHS: Record<TagNoteStateName, string> = {
   blind: '?',
 };
 
+// The colour a miss's real answer stands in, in the claim
+// itself: the deep red of the misses family, dark enough to
+// read as a word on the pale paper, where the chip's
+// brighter red is a colour for a glyph, not for text.
+const ACTUAL_COLOUR = '#C0392B';
+
 // The band's height, and the sheet's least widths: the band
 // needs its two ends and its word, and a sheet narrower
 // than its rows' furniture is no sheet at all.
@@ -39,13 +45,17 @@ const MAX_SHEET_WIDTH = 900;
 const SHEET_GAP = 30;
 
 // The editor's size, in workspace units: wide enough for a
-// given's name and value side by side, and as tall as its
-// rows stand - a base for the lead word, the answer line,
-// the hint, and the button, and one line per claim row (a
-// given, an event) above them.
+// given's name and value side by side. Its height is the
+// measured height of what it holds (the row measures its
+// form and stands that tall, so no platform's taller words
+// can clip the form's tail); the base and row heights here
+// are only the estimate a page without measurements - a
+// headless DOM - falls back to: a base for the lead word,
+// the answer line, the hint, and the button, and one line
+// per claim row (a given, an event) above them.
 const EDITOR_WIDTH = 264;
-const EDITOR_BASE_HEIGHT = 132;
-const EDITOR_ROW_HEIGHT = 27;
+const EDITOR_BASE_HEIGHT = 150;
+const EDITOR_ROW_HEIGHT = 30;
 
 // The arrow drawn between a claim's bindings and its
 // answer: a short shaft with a small head, in the sheet's

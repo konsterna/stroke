@@ -146,8 +146,10 @@ workspaceValue workspaceJson =
 -- draws each tag's note on its block (ADR 0027): the reports
 -- go over as one JSON text, addressed by block id, each note
 -- carrying its claim in parts - the lead word or null, the
--- bindings, the claimed answer - its verdict, and its
--- state's name, and, for the note's editor, the kind of the
+-- bindings, the claimed answer - the real answer or null
+-- when the claim missed, the words under the claim (a
+-- cannot-check reason, or empty), and its state's name,
+-- and, for the note's editor, the kind of the
 -- answer the check met (or null) and the target function's
 -- parameter names. The reports are recomputed from every
 -- workspace report and sent whole - the wire keeps no tag
@@ -176,7 +178,8 @@ sendTagReports reports = do
         [ "lead" .= noteLead note
         , "bindings" .= noteBindings note
         , "answer" .= noteAnswer note
-        , "verdict" .= noteVerdict note
+        , "actual" .= noteActual note
+        , "below" .= noteBelow note
         , "state" .= stateName (noteState note)
         , "answerKind" .= fmap kindWireName (noteAnswerKind note)
         , "params" .= noteParams note

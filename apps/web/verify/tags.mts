@@ -5,7 +5,12 @@
 // as rows in the sheet, each row showing its claim as
 // notation - the lead word in bold, its bindings, a drawn
 // arrow, the claimed answer - and its state, edited in the
-// row itself. The second form's claims are checked too:
+// row itself. A claim that holds is that one line alone; a
+// claim that misses corrects itself in the line, the claimed
+// answer struck through and the real answer standing after
+// it in bold red; a claim that cannot be checked says its
+// reason under the line. The second form's claims are
+// checked too:
 // several named givens on a function, a color claimed by its
 // name, and an activity tag on the frame, claiming the model
 // after a script of events. The states are the Haskell
@@ -121,6 +126,45 @@ function arrowDrawn(row: Element): boolean {
     | (Element & {style: CSSStyleDeclaration})
     | null;
   return arrow !== null && arrow.style.display !== 'none';
+}
+
+// The real answer a missing row names in its own claim,
+// standing after the struck claim: the value the check met.
+// A row that does not miss names none: its correction
+// element stands empty and hidden.
+function actualOf(row: Element): string | null {
+  const actual = row.querySelector('.stroke-tag-actual');
+  if (actual === null) return null;
+  const text = actual.textContent ?? '';
+  return text === '' ? null : text;
+}
+
+// Whether the row's claimed answer stands struck through:
+// a miss strikes its claim, the real answer standing after
+// it - the decoration rides as the answer's attribute.
+function answerStruck(row: Element): boolean {
+  return (
+    row
+      .querySelector('.stroke-tag-answer')
+      ?.getAttribute('text-decoration') === 'line-through'
+  );
+}
+
+// Whether the row's real answer stands bold, as a miss's
+// correction stands: the weight rides as its attribute.
+function actualIsBold(row: Element): boolean {
+  return (
+    row.querySelector('.stroke-tag-actual')?.getAttribute('font-weight') ===
+    'bold'
+  );
+}
+
+// The words under a row's claim: a cannot-check reason, and
+// nothing else. A holding tag says nothing under its claim -
+// the check mark is the whole verdict - and a missing tag
+// corrects itself in the claim, so this is empty for both.
+function belowOf(row: Element): string {
+  return row.querySelector('.stroke-tag-below')?.textContent ?? '';
 }
 
 // The editor's given rows in a tag row, in their order: each
@@ -424,14 +468,16 @@ export async function runTagChecks(
   outcomes.push(
     await expectCondition(
       'a true value tag holds',
-      'the row claims its answer alone, 6, and its chip says holds',
+      'the row claims its answer alone, 6, its chip says holds, and nothing stands under the claim',
       () => {
         const rows = rowsOf(sheetsOf(six.id)[0]!);
         return (
           rows.length === 1 &&
           leadOf(rows[0]!) === null &&
           answerOf(rows[0]!) === '6' &&
-          rowText(rows[0]!).includes('right') &&
+          !answerStruck(rows[0]!) &&
+          actualOf(rows[0]!) === null &&
+          belowOf(rows[0]!) === '' &&
           rowState(rows[0]!) === 'holds'
         );
       },
@@ -451,21 +497,56 @@ export async function runTagChecks(
     await expectConsole('the program is untouched by its tag', '= 6'),
   );
 
+  // The editor stands as tall as its content measures, not
+  // as tall as a formula guesses: on a platform whose words
+  // stand taller than the guess, the content would overflow
+  // the editor's frame and its tail - the Done button -
+  // would be clipped at the frame's edge. jsdom's own
+  // measurements are stubs, so for this one opening the
+  // page is told its content measures 400, and the editor's
+  // frame must follow the telling; the patch comes off
+  // before anything else reads a measurement.
+  const htmlPrototype = window.HTMLElement.prototype;
+  Object.defineProperty(htmlPrototype, 'scrollHeight', {
+    configurable: true,
+    get: () => 400,
+  });
+  openEditor(rowsOf(sheetsOf(six.id)[0]!)[0]!);
+  outcomes.push(
+    checkNow(
+      'the editor stands as tall as its content measures',
+      (() => {
+        const row = rowsOf(sheetsOf(six.id)[0]!)[0]!;
+        const frame = row.getElementsByTagName('foreignObject')[0];
+        return frame?.getAttribute('height') === '400';
+      })(),
+      'the editor’s frame takes the measured height of its content, so nothing it holds stands clipped',
+    ),
+  );
+  Reflect.deleteProperty(htmlPrototype, 'scrollHeight');
+
   // Editing the claim in the row turns it into a miss, and
-  // the miss names the real answer beside the claim.
+  // the miss corrects itself in the claim: the claimed
+  // answer struck through, the real answer in bold red
+  // after it, and no sentence under the row.
   openEditor(rowsOf(sheetsOf(six.id)[0]!)[0]!);
   const editingRow = rowsOf(sheetsOf(six.id)[0]!)[0]!;
   setEditorField(editingRow, 'stroke-tag-expected', '7');
   finishEditing(editingRow);
   outcomes.push(
     await expectCondition(
-      'a false value tag misses, naming the real answer',
-      'the row says “you said 7; the answer is 6” and its chip says misses',
+      'a false value tag misses, correcting itself in the claim',
+      'the row strikes its claimed 7, names the real answer 6 in bold red after it, and its chip says misses',
       () => {
         const rows = rowsOf(sheetsOf(six.id)[0]!);
         return (
           rows.length === 1 &&
-          rowText(rows[0]!).includes('you said 7; the answer is 6') &&
+          answerOf(rows[0]!) === '7' &&
+          answerStruck(rows[0]!) &&
+          actualOf(rows[0]!) === '6' &&
+          actualIsBold(rows[0]!) &&
+          belowOf(rows[0]!) === '' &&
+          !rowText(rows[0]!).includes('you said') &&
           rowState(rows[0]!) === 'misses'
         );
       },
@@ -797,13 +878,17 @@ export async function runTagChecks(
   finishEditing(secondRow);
   outcomes.push(
     await expectCondition(
-      'the second example tag misses, naming the real answer',
-      'the second row says “you said 11; the answer is 10”, the first still holds',
+      'the second example tag misses, correcting itself in the claim',
+      'the second row strikes its claimed 11 and names the real answer 10 in bold red, the first still holds',
       () => {
         const rows = rowsOf(sheetsOf(doubling.id)[0]!);
         return (
           rows.length === 2 &&
-          rowText(rows[1]!).includes('you said 11; the answer is 10') &&
+          answerOf(rows[1]!) === '11' &&
+          answerStruck(rows[1]!) &&
+          actualOf(rows[1]!) === '10' &&
+          actualIsBold(rows[1]!) &&
+          belowOf(rows[1]!) === '' &&
           rowState(rows[1]!) === 'misses' &&
           rowState(rows[0]!) === 'holds'
         );
@@ -863,7 +948,7 @@ export async function runTagChecks(
         const rows = rowsOf(sheets[0]!);
         return (
           rows.length === 1 &&
-          rowText(rows[0]!).includes('this tag could not be read') &&
+          belowOf(rows[0]!).includes('this tag could not be read') &&
           rowState(rows[0]!) === 'blind'
         );
       },
@@ -1038,7 +1123,7 @@ export async function runTagChecks(
         const rows = rowsOf(sheetsOf(adder.id)[0]!);
         return (
           rows.length === 2 &&
-          rowText(rows[1]!).includes('tags cannot check a function yet') &&
+          belowOf(rows[1]!).includes('tags cannot check a function yet') &&
           rowState(rows[1]!) === 'blind'
         );
       },
@@ -1082,7 +1167,7 @@ export async function runTagChecks(
         const rows = rowsOf(sheetsOf(adder.id)[0]!);
         return (
           rows.length === 3 &&
-          rowText(rows[2]!).includes(
+          belowOf(rows[2]!).includes(
             "this block's answer is a number, not a function",
           ) &&
           rowState(rows[2]!) === 'blind'
@@ -1306,14 +1391,18 @@ export async function runTagChecks(
   finishEditing(frameRow);
   outcomes.push(
     await expectCondition(
-      'an edited activity tag misses, naming the model the run reaches',
-      'the row says “you said 5; the answer is 3” and its chip says misses',
+      'an edited activity tag misses, correcting itself in the claim',
+      'the row strikes its claimed 5 and names the model the run reaches, 3, in bold red, and its chip says misses',
       () => {
         const rows = rowsOf(sheetsOf(frame.id)[0]!);
         return (
           rows.length === 1 &&
           bindingsOf(rows[0]!) === 'tick 3' &&
-          rowText(rows[0]!).includes('you said 5; the answer is 3') &&
+          answerOf(rows[0]!) === '5' &&
+          answerStruck(rows[0]!) &&
+          actualOf(rows[0]!) === '3' &&
+          actualIsBold(rows[0]!) &&
+          belowOf(rows[0]!) === '' &&
           rowState(rows[0]!) === 'misses'
         );
       },
@@ -1348,7 +1437,7 @@ export async function runTagChecks(
         const rows = rowsOf(sheetsOf(frame.id)[0]!);
         return (
           rows.length === 2 &&
-          rowText(rows[1]!).includes(
+          belowOf(rows[1]!).includes(
             'is not a whole number of clock ticks',
           ) &&
           rowState(rows[1]!) === 'blind'
