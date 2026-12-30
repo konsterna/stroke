@@ -40,7 +40,7 @@ import {createServer} from 'node:http';
 import {mkdtempSync, readFileSync, readdirSync, writeFileSync} from 'node:fs';
 import {stripTypeScriptTypes} from 'node:module';
 import {tmpdir} from 'node:os';
-import {dirname, extname, join} from 'node:path';
+import {dirname, extname, join, resolve, sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {chromium} from 'playwright';
 
@@ -109,9 +109,33 @@ const contentTypes: Record<string, string> = {
   '.txt': 'text/plain',
 };
 
+// The one input this server does not control is the request
+// path: confine what it names to the directory it is served
+// from. A '..' segment is refused outright, and the resolved
+// path must stay under the resolved root - a request can
+// name a file of the site or the suite, and nothing else
+// (CodeQL's js/path-injection, found on PR #78).
+function confinedPath(base: string, relative: string): string | null {
+  const segments = relative
+    .split('/')
+    .filter((segment) => segment !== '' && segment !== '.');
+  if (segments.some((segment) => segment === '..')) return null;
+  const root = resolve(base);
+  const target = resolve(root, ...segments);
+  return target === root || target.startsWith(root + sep) ? target : null;
+}
+
 function serve(suiteDir: string): Promise<{origin: string; close: () => void}> {
   const server = createServer((request, response) => {
-    const path = (request.url ?? '/').split('?')[0] ?? '/';
+    const rawPath = (request.url ?? '/').split('?')[0] ?? '/';
+    let path = rawPath;
+    try {
+      path = decodeURIComponent(rawPath);
+    } catch {
+      response.writeHead(400);
+      response.end('unreadable path');
+      return;
+    }
     try {
       if (path === '/build-info.js') {
         response.writeHead(200, {'content-type': 'text/javascript'});
@@ -125,10 +149,16 @@ function serve(suiteDir: string): Promise<{origin: string; close: () => void}> {
         : path === '/'
           ? 'index.html'
           : path.slice(1);
-      const body = readFileSync(join(base, relative));
+      const target = confinedPath(base, relative);
+      if (target === null) {
+        response.writeHead(404);
+        response.end('not found');
+        return;
+      }
+      const body = readFileSync(target);
       response.writeHead(200, {
         'content-type':
-          contentTypes[extname(relative)] ?? 'application/octet-stream',
+          contentTypes[extname(target)] ?? 'application/octet-stream',
       });
       response.end(body);
     } catch {
