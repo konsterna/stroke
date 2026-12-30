@@ -11,9 +11,6 @@
 // folder's listing is itself a check: a sample added without
 // a promise here, or a promise whose file is gone, fails.
 
-import {readdirSync, readFileSync} from 'node:fs';
-import {dirname, join} from 'node:path';
-import {fileURLToPath} from 'node:url';
 import type {WorkspaceSvg} from 'blockly';
 import {
   activityControl,
@@ -26,18 +23,12 @@ import {
   harnessAlerts,
   pickFileWith,
   playControl,
+  sampleFileNames,
+  sampleFileText,
   sleep,
   stageClick,
   stagePicture,
 } from './harness.mts';
-
-const examplesDir = join(
-  dirname(fileURLToPath(import.meta.url)),
-  '..',
-  '..',
-  '..',
-  'examples',
-);
 
 // The samples, in the order examples/README.md presents
 // them: the listing check below compares the folder against
@@ -63,7 +54,7 @@ async function loadSample(
   outcomes: boolean[],
   name: string,
 ): Promise<void> {
-  const text = readFileSync(join(examplesDir, name), 'utf8');
+  const text = sampleFileText(name);
   const alertsBefore = harnessAlerts.length;
   await pickFileWith(text);
   outcomes.push(
@@ -147,14 +138,7 @@ export async function runExampleChecks(
   // The folder holds exactly the promised samples: a file
   // with no promise here, or a promise with no file, fails
   // this check before any of them is loaded.
-  let listing: string[] = [];
-  try {
-    listing = readdirSync(examplesDir)
-      .filter((name) => name.endsWith('.stroke.json'))
-      .sort();
-  } catch {
-    listing = [];
-  }
+  const listing: string[] = sampleFileNames();
   outcomes.push(
     checkNow(
       'the examples folder holds the ten samples',

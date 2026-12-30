@@ -1,14 +1,19 @@
 {
   // The verification harness target: the harness modules (the
-  // runner run.mts and the per-area modules it calls) are
-  // typechecked here (noEmit, inherited) and executed directly by Node's type
+  // driver run.mts, the in-page runner suite.mts, and the
+  // per-area modules it calls) are typechecked here (noEmit,
+  // inherited). The driver is executed directly by Node's type
   // stripping - which is why the base configuration's
-  // erasableSyntaxOnly is load-bearing. Adaptations from the base
-  // (ADR 0011):
-  // - lib gains DOM: the harness manipulates jsdom's window, whose
-  //   types are the DOM types.
-  // - types is node only: the harness is a Node program; jsdom's
-  //   types arrive through its module import, not ambiently.
+  // erasableSyntaxOnly is load-bearing - and it strips the
+  // in-page modules' types for the browser with Node's own
+  // stripper. Adaptations from the base (ADR 0011, ADR 0028):
+  // - lib gains DOM: the suite runs in the page and manipulates
+  //   its window, whose types are the DOM types; the driver
+  //   shares the target and uses the DOM types for the init
+  //   script it installs.
+  // - types is node only: the driver is a Node program;
+  //   Playwright's types arrive through its module import, not
+  //   ambiently.
   // - allowImportingTsExtensions: the harness is split into
   //   modules that import each other by their real .mts paths,
   //   which is the specifier Node's type stripping resolves at

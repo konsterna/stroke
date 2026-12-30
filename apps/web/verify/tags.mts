@@ -19,15 +19,12 @@
 // checks drive the real paths a learner takes: the registered
 // menu item's own callback (what a click on the menu calls),
 // the row's own editor fields and buttons, the sheet's header
-// furniture, and the load path of the File menu. jsdom cannot
-// see pixels, so - as everywhere in this harness - the
+// furniture, and the load path of the File menu. As
+// everywhere in this harness, the
 // assertions are on the DOM the page builds: the sheets' and
 // rows' text and states, the rope's endpoints against the
 // block's own geometry, and the data on the blocks.
 
-import {readFileSync} from 'node:fs';
-import {dirname, join} from 'node:path';
-import {fileURLToPath} from 'node:url';
 import type {BlockSvg, WorkspaceSvg} from 'blockly';
 import {
   boolBlock,
@@ -42,6 +39,7 @@ import {
   numberBlock,
   pageBlockly,
   pickFileWith,
+  sampleFileText,
   varBlock,
   waitFor,
   window,
@@ -970,17 +968,7 @@ export async function runTagChecks(
   // Sample 03 carries a tag on its map block claiming the
   // sample's headline answer: loaded through the File menu,
   // the sheet stands and its row holds.
-  const sampleText = readFileSync(
-    join(
-      dirname(fileURLToPath(import.meta.url)),
-      '..',
-      '..',
-      '..',
-      'examples',
-      '03-doubling-a-list.stroke.json',
-    ),
-    'utf8',
-  );
+  const sampleText = sampleFileText('03-doubling-a-list.stroke.json');
   await pickFileWith(sampleText);
   outcomes.push(
     await expectCondition(
@@ -1325,17 +1313,7 @@ export async function runTagChecks(
   // block. Editing the shipped tag's script moves the claim
   // with the run; a tick that lands between the clock's
   // steps cannot be checked, and the row says why.
-  const sample08Text = readFileSync(
-    join(
-      dirname(fileURLToPath(import.meta.url)),
-      '..',
-      '..',
-      '..',
-      'examples',
-      '08-counting-seconds.stroke.json',
-    ),
-    'utf8',
-  );
+  const sample08Text = sampleFileText('08-counting-seconds.stroke.json');
   await pickFileWith(sample08Text);
   await waitFor('sample 08’s frame to load', () => {
     const top = workspace.getTopBlocks(false)[0];

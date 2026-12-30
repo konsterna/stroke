@@ -82,7 +82,10 @@ on 2026-12-23:
   verification harness). Blockly's declared peer range
   (jsdom >=27.4 <32) is satisfied by that devDependency in the
   same workspace package, which `strictPeerDependencies` required
-  to be made explicit.
+  to be made explicit. Since 2026-12-30 the harness runs in a
+  real browser instead (Playwright, ADR 0028 below); the jsdom
+  pin stays, unused, because the peer requirement stands -
+  removing it would fail installs.
 
 ## Miso on the JavaScript backend (verified 2026-12-23, phase 2)
 
@@ -185,7 +188,33 @@ on 2026-12-23:
   logic depends on, and no check asserts pixels).
 - **Browser execution is still unverified.** Everything above ran
   under Node + jsdom. No real browser has loaded the assembled
-  site yet.
+  site yet. (Resolved for the harness path on 2026-12-30: the
+  assembled site now runs in Chromium under the verify harness
+  on every run - the next section. Other browsers remain
+  unverified.)
+
+## Verify harness in a real browser (verified 2026-12-30, ADR 0028)
+
+- **Playwright 1.66.1** (exact-pinned devDependency, ADR 0008;
+  published 2026-12-17, so the three-day quarantine did not
+  bind) drives its pinned Chromium. `pnpm verify` from
+  `apps/web` (after `build-site.sh`, and a one-time
+  `pnpm exec playwright install chromium`) runs the driver in
+  `apps/web/verify/run.mts`: it serves `apps/web/out/` and the
+  type-stripped suite from one origin on 127.0.0.1, opens the
+  site, injects `verify/suite.mts`, and exits with the suite's
+  verdict. The checks - all 328, coverage carried over one for
+  one from the jsdom harness - run in the page against its own
+  window and document; the recorders, the second page, and
+  the narrow-viewport resize are the driver's, as ADR 0028
+  records. At landing the harness ran five times: four full
+  passes of 328 of 328, and one run failing only the
+  timing-based drifting-ball check, which passed on the
+  re-run - the flake survives the migration and is reported,
+  as before, whenever it appears. The deploy workflow runs
+  the same verify after
+  assembling the site, so the deployed build is the verified
+  build.
 
 ## TypeScript surface (verified 2026-12-23, ADR 0011)
 
@@ -270,7 +299,9 @@ on 2026-12-23:
 
 ## Open items
 
-- **Browser execution is unverified** (see above): the hello
-  world, the Miso spike, and the full shell have run under Node
+- **Browser execution beyond the harness is unverified** (see
+  above): the assembled site runs in Chromium under the verify
+  harness (ADR 0028), but no other browser has loaded it, and
+  the hello world and the Miso spike were verified under Node
   (with jsdom as the DOM), not in a browser.
 - The GHC WebAssembly backend remains deferred (ADR 0002).
