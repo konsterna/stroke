@@ -62,6 +62,7 @@ class TagRow {
   private readonly group: SVGGElement;
   private readonly chipGroup: SVGGElement;
   private readonly chipCircle: SVGCircleElement;
+  private readonly chipTriangle: SVGPathElement;
   private readonly chipGlyph: SVGTextElement;
   private readonly leadElement: SVGTextElement;
   private readonly arrowPath: SVGPathElement;
@@ -114,6 +115,23 @@ class TagRow {
       {cx: 14, cy: 14, r: 7.5, fill: SHEET_LOOK.stateColours.blind},
       this.chipGroup,
     ) as SVGCircleElement;
+    // The unreadable state's chip (issue #95): a yellow
+    // warning triangle in place of the circle, the
+    // exclamation standing where the state's glyph stands.
+    // Hidden until the row's state calls for it.
+    this.chipTriangle = dom.createSvgElement(
+      svg.PATH,
+      {
+        'class': 'stroke-tag-warning',
+        'd': 'M14 5.5 L22.8 20.5 L5.2 20.5 Z',
+        'fill': SHEET_LOOK.warningFill,
+        'stroke': SHEET_LOOK.warningEdge,
+        'stroke-width': 1.2,
+        'stroke-linejoin': 'round',
+        'style': 'display: none',
+      },
+      this.chipGroup,
+    ) as SVGPathElement;
     this.chipGlyph = dom.createSvgElement(
       svg.TEXT,
       {
@@ -284,23 +302,38 @@ class TagRow {
     if (this.editorObject !== null) {
       this.editorObject.style.display = 'none';
     }
+    // The unreadable face (issue #95): no claim stands in
+    // the row - there is no claim to draw - so the row is
+    // one line: the warning chip and the short label where
+    // the claim would stand, never an empty claim line
+    // above a sentence.
+    const unreadable = this.faceState === 'unreadable';
     this.chipGroup.style.display = 'block';
-    this.leadElement.style.display = 'block';
-    this.answerElement.style.display = 'block';
+    this.leadElement.style.display = unreadable ? 'none' : 'block';
+    this.answerElement.style.display = unreadable ? 'none' : 'block';
     this.actualElement.style.display =
       this.faceActual === null ? 'none' : 'block';
     this.chipGroup.setAttribute('data-state', this.faceState);
     this.chipCircle.setAttribute('fill', SHEET_LOOK.stateColours[this.faceState]);
+    this.chipCircle.style.display = unreadable ? 'none' : 'block';
+    this.chipTriangle.style.display = unreadable ? 'block' : 'none';
+    this.chipTriangle.setAttribute('fill', SHEET_LOOK.warningFill);
+    this.chipTriangle.setAttribute('stroke', SHEET_LOOK.warningEdge);
     this.chipGlyph.textContent = STATE_GLYPHS[this.faceState];
+    this.chipGlyph.setAttribute(
+      'fill',
+      unreadable ? SHEET_LOOK.warningText : '#FFFFFF',
+    );
     this.drawClaim();
     this.belowElement.textContent = this.faceBelow;
     this.belowElement.setAttribute(
       'fill',
       SHEET_LOOK.verdictColours[this.faceState],
     );
+    this.belowElement.setAttribute('y', unreadable ? '19' : '40');
     const hasBelow = this.faceBelow !== '';
     this.belowElement.style.display = hasBelow ? 'block' : 'none';
-    this.laidOutHeight = hasBelow ? 52 : 30;
+    this.laidOutHeight = unreadable ? 30 : hasBelow ? 52 : 30;
     return this.laidOutHeight;
   }
 

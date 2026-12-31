@@ -22,7 +22,7 @@
 // place, so a block whose tags were removed simply stops
 // appearing.
 
-type TagNoteStateName = 'holds' | 'misses' | 'blind';
+type TagNoteStateName = 'holds' | 'misses' | 'blind' | 'unreadable';
 
 // The kinds an answer can be of, as the wire names them: the
 // editor's answer blank adapts to the one the check met.
@@ -127,7 +127,10 @@ function readTagStates(
         typeof answer !== 'string' ||
         (actual !== null && typeof actual !== 'string') ||
         typeof below !== 'string' ||
-        (state !== 'holds' && state !== 'misses' && state !== 'blind') ||
+        (state !== 'holds' &&
+          state !== 'misses' &&
+          state !== 'blind' &&
+          state !== 'unreadable') ||
         (answerKind !== null &&
           !TAG_ANSWER_KINDS.includes(answerKind as TagAnswerKindName)) ||
         !Array.isArray(params) ||

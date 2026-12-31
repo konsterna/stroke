@@ -52,6 +52,7 @@ import Stroke.Web.Format
   , formatValue
   , tagClaimParts
   )
+import Stroke.Web.Language (Words (..))
 import Stroke.Web.Types
   ( ActivityState (..)
   , Display (..)
@@ -97,8 +98,8 @@ presentWorkspace workspaceJson =
 -- answers the frame's tags with that refusal, the frame
 -- standing where no frame can be read being the refusal the
 -- workspace reader itself gives a frame inside an expression.
-presentTags :: Text -> [TagReport]
-presentTags workspaceJson =
+presentTags :: Words -> Text -> [TagReport]
+presentTags words workspaceJson =
   case eitherDecodeStrict (encodeUtf8 workspaceJson) of
     Left _ -> []
     Right value -> map (tagReport frameProgram) (workspaceTags value)
@@ -119,8 +120,8 @@ presentTags workspaceJson =
           ""
           ""
           Nothing
-          "this tag could not be read"
-          TagNoteBlind
+          (tagInvalidWord words)
+          TagNoteUnreadable
           (fallbackKind blockTags)
           (map (\(Name name) -> name) (paramsOf blockTags))
       Right tag ->
@@ -128,7 +129,7 @@ presentTags workspaceJson =
               if onFrame
                 then checkFrameTag program slot
                 else checkBlockTag (taggedProgram blockTags) slot
-            (state, actual, below) = describeTagOutcome outcome
+            (state, actual, below) = describeTagOutcome words outcome
             params = paramsOf blockTags
             (lead, bindings, answer) = tagClaimParts params tag
             metKind = case answerKind tag outcome of
