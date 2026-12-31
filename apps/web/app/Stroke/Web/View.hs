@@ -52,6 +52,10 @@ import Stroke.Web.Classes
   , settingsSubmenuListClass
   , colorModeIconClass
   , submenuCaretClass
+  , editMenuButtonClass
+  , editMenuClass
+  , editMenuItemClass
+  , editMenuListClass
   , soundControlsClass
   , stageClass
   , strokeAppId
@@ -67,6 +71,7 @@ import Stroke.Web.Types
   , ActivityState (..)
   , ColorMode (..)
   , Display (..)
+  , EditMenuState (..)
   , FileMenuState (..)
   , Model (..)
   , SettingsMenuState (..)
@@ -99,6 +104,13 @@ viewModel stamp model =
             [class_ (ms fileMenuClass)]
             ( fileMenuButtonView
                 : fileMenuDropdownViews (fileMenu model)
+            )
+        , H.nav_
+            [class_ (ms editMenuClass)]
+            ( editMenuButtonView
+                : editMenuDropdownViews
+                  (editMenu model)
+                  (turboMode model)
             )
         , H.span_ [class_ (ms buildStampClass)] [text (ms stamp)]
         ]
@@ -178,6 +190,52 @@ fileMenuItemView action label =
     , onClick action
     ]
     [text (ms label)]
+
+-- | The Edit menu's button (ADR 0031): Lucide's pencil, the
+-- word Edit, and a small caret, in the toolbar's menu-button
+-- form, in the seat after File that Scratch's arrangement
+-- gives it. Pressing it opens the menu, and pressing it
+-- again closes it.
+editMenuButtonView :: View context props Model Action
+editMenuButtonView =
+  H.button_
+    [ class_ (ms editMenuButtonClass)
+    , onClick ToggleEditMenu
+    ]
+    [ pencilIcon
+    , text "Edit"
+    , caretSvg
+    ]
+
+-- | What stands under the Edit button when the menu is open:
+-- the closing scrim, and the list - one item, Turbo Mode,
+-- carrying a check while the mode stands on, so the menu
+-- says which way the mode stands, not only that it offers
+-- it. Picking the item flips the mode and closes the menu
+-- (the pick's own update does that).
+editMenuDropdownViews ::
+  EditMenuState -> Bool -> [View context props Model Action]
+editMenuDropdownViews state standing = case state of
+  EditMenuClosed -> []
+  EditMenuOpen ->
+    [ H.div_
+        [ class_ (ms menuScrimClass)
+        , onClick CloseEditMenu
+        ]
+        []
+    , H.div_
+        [class_ (ms editMenuListClass)]
+        [ H.button_
+            [ class_ (ms editMenuItemClass)
+            , onClick ToggleTurboMode
+            ]
+            [ text (ms check)
+            , text "Turbo Mode"
+            ]
+        ]
+    ]
+  where
+    check = if standing then "\10003 " else ""
 
 -- | The Settings menu's button (ADR 0030): an original gear
 -- glyph and a small caret, in the toolbar's menu-button form,
@@ -337,6 +395,18 @@ contrastIcon =
   lucideIcon "contrast" [class_ (ms colorModeIconClass)]
     [ S.circle_ [SP.cx_ "12", SP.cy_ "12", SP.r_ "10"]
     , S.path_ [SP.d_ "M12 18a6 6 0 0 0 0-12z"]
+    ]
+
+-- | The Edit button's glyph: Lucide's pencil, the icon
+-- ADR 0030's amendment named for this menu before it stood.
+pencilIcon :: View context props Model Action
+pencilIcon =
+  lucideIcon "pencil" []
+    [ S.path_
+        [ SP.d_
+            "M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"
+        ]
+    , S.path_ [SP.d_ "m15 5 4 4"]
     ]
 
 -- | The Color Mode item's submenu caret: Lucide's

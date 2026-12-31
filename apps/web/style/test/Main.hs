@@ -24,6 +24,10 @@ import Stroke.Web.Classes
   , settingsSubmenuListClass
   , colorModeIconClass
   , submenuCaretClass
+  , editMenuButtonClass
+  , editMenuClass
+  , editMenuItemClass
+  , editMenuListClass
   , soundControlsClass
   , stageClass
   , tempoButtonClass
@@ -101,6 +105,14 @@ main = do
         , ("the color mode icon is styled", Text.isInfixOf ("." <> colorModeIconClass) shellCss)
         , ("submenu caret class is the shared constant", submenuCaretClass == "submenu-caret")
         , ("the submenu caret is styled", Text.isInfixOf ("." <> submenuCaretClass) shellCss)
+        , ("edit menu class is the shared constant", editMenuClass == "edit-menu")
+        , ("the edit menu is styled", Text.isInfixOf ("." <> editMenuClass) shellCss)
+        , ("edit menu button class is the shared constant", editMenuButtonClass == "edit-menu-button")
+        , ("the edit menu button is styled", Text.isInfixOf ("." <> editMenuButtonClass) shellCss)
+        , ("edit menu list class is the shared constant", editMenuListClass == "edit-menu-list")
+        , ("the edit menu list is styled", Text.isInfixOf ("." <> editMenuListClass) shellCss)
+        , ("edit menu item class is the shared constant", editMenuItemClass == "edit-menu-item")
+        , ("the edit menu item is styled", Text.isInfixOf ("." <> editMenuItemClass) shellCss)
         , ("the high-contrast rules hang from the root class", Text.isInfixOf "html.stroke-high-contrast" shellCss)
         , ("the high-contrast toolbar ground is rendered", Text.isInfixOf "#607c24" shellCss)
         , ("the high-contrast button teal is rendered", Text.isInfixOf "#18695d" shellCss)

@@ -20,6 +20,10 @@ import {
   settingsMenuItems,
   settingsSubmenuList,
   settingsSubmenuItems,
+  editMenuButton,
+  editMenuList,
+  editMenuItems,
+  turboModeFlag,
   freshBlock,
   numberBlock,
   pageBlockly,
@@ -646,6 +650,106 @@ export async function runSettingsMenuChecks(
         (sample) => restored.get(sample.category) === sample.defaultColour,
       ),
       'each category sample reports its shipped colour again',
+    ),
+  );
+}
+
+export async function runEditMenuChecks(
+  outcomes: boolean[],
+): Promise<void> {
+  // The Edit menu and Turbo Mode (ADR 0031): the pencil
+  // button after File, its one item with the check that
+  // follows the mode, the flag the wire publishes - and the
+  // mode's session-only standing, judged on a reloaded page.
+  const navs = Array.from(document.querySelectorAll('.toolbar nav'));
+  outcomes.push(
+    checkNow(
+      'the Edit menu button stands after File',
+      navs.length === 3 &&
+        navs[0]?.classList.contains('settings-menu') === true &&
+        navs[1]?.classList.contains('file-menu') === true &&
+        navs[2]?.classList.contains('edit-menu') === true &&
+        editMenuButton() !== null &&
+        (editMenuButton()?.textContent ?? '').includes('Edit') &&
+        editMenuButton()?.querySelector('svg[data-icon="pencil"]') !==
+          null &&
+        editMenuButton()?.querySelectorAll('svg').length === 2,
+      'the toolbar’s menus stand Settings, File, Edit; the ' +
+        'Edit button carries Lucide’s pencil, the word Edit, ' +
+        'and the caret',
+    ),
+  );
+  outcomes.push(
+    checkNow(
+      'the Edit menu starts closed and Turbo Mode stands off',
+      editMenuList() === null && !turboModeFlag(),
+      'no list stands, and the wire has published no turbo ' +
+        'flag, before the button is pressed',
+    ),
+  );
+  editMenuButton()?.click();
+  outcomes.push(
+    await expectCondition(
+      'pressing the pencil opens the Edit menu',
+      'the list holds exactly the Turbo Mode item, unchecked',
+      () =>
+        editMenuList() !== null &&
+        editMenuItems().length === 1 &&
+        (editMenuItems()[0]?.textContent ?? '').includes('Turbo Mode') &&
+        !(editMenuItems()[0]?.textContent ?? '').includes('✓'),
+    ),
+  );
+  editMenuItems()[0]?.click();
+  outcomes.push(
+    await expectCondition(
+      'picking Turbo Mode closes the menu and publishes the flag',
+      'the list is gone and window.strokeTurboMode stands true',
+      () => editMenuList() === null && turboModeFlag(),
+    ),
+  );
+  editMenuButton()?.click();
+  outcomes.push(
+    await expectCondition(
+      'the standing Turbo Mode carries its check',
+      'the item reads ✓ Turbo Mode while the mode stands on',
+      () =>
+        (editMenuItems()[0]?.textContent ?? '').includes('✓ Turbo Mode'),
+    ),
+  );
+  menuScrim()?.click();
+  outcomes.push(
+    await expectCondition(
+      'pressing away from the Edit menu closes it',
+      'the list and the scrim are gone',
+      () => editMenuList() === null && menuScrim() === null,
+    ),
+  );
+
+  // The mode is the session's only: a reloaded page stands
+  // unturboed, though this page has it on.
+  const reloaded = await reloadFacts();
+  outcomes.push(
+    checkNow(
+      'a reloaded page stands unturboed',
+      !reloaded.turboMode,
+      'the second page publishes no turbo flag: nothing was ' +
+        'stored for it to read',
+    ),
+  );
+
+  // And off again, the same way, leaving the page as found.
+  editMenuButton()?.click();
+  await expectCondition(
+    'the Edit menu opens for the way back',
+    'the list stands open',
+    () => editMenuList() !== null,
+  );
+  editMenuItems()[0]?.click();
+  outcomes.push(
+    await expectCondition(
+      'picking Turbo Mode again stands the mode down',
+      'the published flag is false once more',
+      () => !turboModeFlag(),
     ),
   );
 }

@@ -18,6 +18,7 @@ module Stroke.Web.Wire
   ( readBuildStamp
   , readColorMode
   , applyColorMode
+  , applyTurboMode
   , workspaceSubscription
   , projectFileSubscription
   , activityTickSubscription
@@ -286,6 +287,21 @@ foreign import javascript unsafe
   "((mode) => { if (window.strokeSetColorMode) { window.strokeSetColorMode(mode); } })"
   setColorMode :: JSVal -> IO ()
 
+-- | Publish Turbo Mode's standing (ADR 0031): the activity
+-- timer's callback reads @window.strokeTurboMode@ at each
+-- call and bursts while it stands. Nothing is stored - the
+-- flag lives on this page alone, and a reloaded page has
+-- none, which is the mode's session-only standing stated in
+-- the wire's own terms.
+applyTurboMode :: Bool -> IO ()
+applyTurboMode standing = do
+  argument <- toJSVal standing
+  setTurboMode argument
+
+foreign import javascript unsafe
+  "((on) => { window.strokeTurboMode = on; })"
+  setTurboMode :: JSVal -> IO ()
+
 -- | The subscription that connects the editor: it hands the glue
 -- a JavaScript callback, @window.strokeOnWorkspaceChanged@, and
 -- every workspace report the glue sends arrives here as an action.
@@ -424,8 +440,20 @@ activityTickSubscription sink _getModel = do
 -- the one fact in two languages, and the core's is the source
 -- of truth. The guard keeps a second subscription from
 -- starting a second timer.
+--
+-- What the page's callers call is a wrapper around the
+-- Haskell callback, and Turbo Mode lives in it (ADR 0031):
+-- unturboed, a call delivers the callback once, exactly as
+-- the timer always has. Turboed - @window.strokeTurboMode@
+-- standing, published by 'applyTurboMode' - a call delivers
+-- it in a burst, again and again until a 25 millisecond
+-- budget on the page's own clock is spent, against the
+-- timer's 33 millisecond step: the run advances as fast as
+-- the machine allows, and the page keeps its frame. There is
+-- no second stepping path - each burst delivery is the same
+-- callback, and so the same ordinary tick.
 foreign import javascript unsafe
-  "((callback) => { window.strokeOnActivityTick = callback; if (!window.strokeActivityTimer) { window.strokeActivityTimer = setInterval(() => { if (window.strokeOnActivityTick) { window.strokeOnActivityTick(); } }, 1000 / 30); } })"
+  "((callback) => { window.strokeOnActivityTick = () => { if (!window.strokeTurboMode) { callback(); return; } const deadline = performance.now() + 25; do { callback(); } while (performance.now() < deadline); }; if (!window.strokeActivityTimer) { window.strokeActivityTimer = setInterval(() => { if (window.strokeOnActivityTick) { window.strokeOnActivityTick(); } }, 1000 / 30); } })"
   installActivityTickCallback :: JSVal -> IO ()
 
 -- | The subscription that receives stage clicks: it hands

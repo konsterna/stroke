@@ -20,6 +20,7 @@ import {
 import {
   runCategoryStripChecks,
   runSettingsMenuChecks,
+  runEditMenuChecks,
   runNarrowLayoutChecks,
   runToolbarAndFileMenuChecks,
 } from './shell.mts';
@@ -56,6 +57,7 @@ async function main(): Promise<void> {
   await runExampleChecks(outcomes, workspace);
   runCategoryStripChecks(outcomes);
   await runSettingsMenuChecks(outcomes, workspace);
+  await runEditMenuChecks(outcomes);
   await runNarrowLayoutChecks(outcomes, workspace);
 
   if (pageErrors.length > 0) {

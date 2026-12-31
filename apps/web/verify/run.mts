@@ -245,6 +245,7 @@ async function main(): Promise<void> {
       blockCount: number;
       highContrastRoot: boolean;
       storedColorMode: string | null;
+      turboMode: boolean;
     }> => {
       const second = await context.newPage();
       try {
@@ -280,6 +281,9 @@ async function main(): Promise<void> {
               'stroke-high-contrast',
             ),
             storedColorMode: window.localStorage.getItem('stroke.color-mode'),
+            turboMode:
+              (window as unknown as {strokeTurboMode?: boolean})
+                .strokeTurboMode === true,
           };
         });
         return {consoleText, ...facts};

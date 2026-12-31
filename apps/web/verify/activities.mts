@@ -31,6 +31,8 @@ import {
   clickPatternBlock,
   connect,
   consoleText,
+  editMenuButton,
+  editMenuItems,
   expectCondition,
   expectConsole,
   freshBlock,
@@ -44,6 +46,7 @@ import {
   stageClick,
   stageShapes,
   tickPatternBlock,
+  turboModeFlag,
   varBlock,
   window,
   workspaceChangedCallback,
@@ -393,6 +396,60 @@ export async function runActivityChecks(
       'the model stops advancing when the run stops',
       haltedAt !== null && consoleValue() === haltedAt,
       `the model stands at ${haltedAt} across a pause after Stop`,
+    ),
+  );
+
+  // Turbo Mode (ADR 0031): the same ticker, sped up. The
+  // Edit menu's item turns the mode on; the run then takes
+  // only the page's own timer for company - no ticks are
+  // delivered by hand - and in about a second of it the model
+  // must far outrun the plain rate, which the same second
+  // would carry to about thirty-six. The mode is stood down
+  // again afterwards, so the checks that follow run unturboed.
+  workspace.clear();
+  tickerActivity(workspace);
+  outcomes.push(
+    await expectConsole('the turbo ticker shows its starting model', '= 0'),
+  );
+  editMenuButton()?.click();
+  outcomes.push(
+    await expectCondition(
+      'the Edit menu opens over the ticker',
+      'the Turbo Mode item stands in the list',
+      () => editMenuItems().length === 1,
+    ),
+  );
+  editMenuItems()[0]?.click();
+  outcomes.push(
+    await expectCondition(
+      'turbo stands on for the ticker run',
+      'the wire published the mode when the item was picked',
+      () => turboModeFlag(),
+    ),
+  );
+  activityControl('▶ Run')?.click();
+  await sleep(1200);
+  activityControl('■ Stop')?.click();
+  outcomes.push(
+    checkNow(
+      'a turboed run outruns the plain rate',
+      (consoleValue() ?? 0) > 150,
+      `the model reached ${consoleValue()} on the timer alone; ` +
+        'the plain rate reaches about 36 in the same time',
+    ),
+  );
+  editMenuButton()?.click();
+  await expectCondition(
+    'the Edit menu opens for the way back',
+    'the Turbo Mode item stands in the list',
+    () => editMenuItems().length === 1,
+  );
+  editMenuItems()[0]?.click();
+  outcomes.push(
+    await expectCondition(
+      'turbo stands down after the ticker run',
+      'the published flag is false once more',
+      () => !turboModeFlag(),
     ),
   );
 

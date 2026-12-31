@@ -21,6 +21,7 @@ module Stroke.Web.Types
   , FileMenuState (..)
   , ColorMode (..)
   , SettingsMenuState (..)
+  , EditMenuState (..)
   , TagNoteState (..)
   , TagNote (..)
   , TagReport (..)
@@ -107,6 +108,13 @@ data SettingsMenuState
   | SettingsMenuColorModeOpen
   deriving (Eq, Show)
 
+-- | Whether the toolbar's Edit menu stands open. A menu is
+-- open or it is not - two situations, two constructors.
+data EditMenuState
+  = EditMenuClosed
+  | EditMenuOpen
+  deriving (Eq, Show)
+
 -- | The state of one tag, as its note shows it (ADR 0027):
 -- the claim holds, the claim does not hold, or the claim
 -- cannot be checked yet. Three situations, three
@@ -180,6 +188,8 @@ data Model = Model
   { display :: Display
   , fileMenu :: FileMenuState
   , settingsMenu :: SettingsMenuState
+  , editMenu :: EditMenuState
+  , turboMode :: Bool
   , colorMode :: ColorMode
   , currentWorkspace :: Text
   , activity :: ActivityState
@@ -220,6 +230,16 @@ data Action
   | -- | Pick a Color Mode: the shell records it and hands it
     -- to the glue, which stores and applies it (ADR 0030).
     PickColorMode ColorMode
+  | -- | Open or close the toolbar's Edit menu (ADR 0031),
+    -- Turbo Mode's seat.
+    ToggleEditMenu
+  | -- | Close the Edit menu, from its scrim.
+    CloseEditMenu
+  | -- | Flip Turbo Mode: the shell records the new standing
+    -- and hands it to the wire, which publishes it for the
+    -- activity timer's callback (ADR 0031). The mode is the
+    -- session's only - nothing is stored.
+    ToggleTurboMode
   | NewProject
   | LoadProjectFromComputer
   | ProjectFileRead Text
