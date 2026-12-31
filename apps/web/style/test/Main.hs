@@ -22,6 +22,8 @@ import Stroke.Web.Classes
   , settingsMenuItemClass
   , settingsMenuListClass
   , settingsSubmenuListClass
+  , colorModeIconClass
+  , submenuCaretClass
   , soundControlsClass
   , stageClass
   , tempoButtonClass
@@ -95,6 +97,10 @@ main = do
         , ("the settings menu item is styled", Text.isInfixOf ("." <> settingsMenuItemClass) shellCss)
         , ("settings submenu list class is the shared constant", settingsSubmenuListClass == "settings-submenu-list")
         , ("the settings submenu list is styled", Text.isInfixOf ("." <> settingsSubmenuListClass) shellCss)
+        , ("color mode icon class is the shared constant", colorModeIconClass == "color-mode-icon")
+        , ("the color mode icon is styled", Text.isInfixOf ("." <> colorModeIconClass) shellCss)
+        , ("submenu caret class is the shared constant", submenuCaretClass == "submenu-caret")
+        , ("the submenu caret is styled", Text.isInfixOf ("." <> submenuCaretClass) shellCss)
         , ("the high-contrast rules hang from the root class", Text.isInfixOf "html.stroke-high-contrast" shellCss)
         , ("the high-contrast toolbar ground is rendered", Text.isInfixOf "#607c24" shellCss)
         , ("the high-contrast button teal is rendered", Text.isInfixOf "#18695d" shellCss)

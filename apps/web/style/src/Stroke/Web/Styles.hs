@@ -105,6 +105,8 @@ import Stroke.Web.Classes
   , settingsMenuItemClass
   , settingsMenuListClass
   , settingsSubmenuListClass
+  , colorModeIconClass
+  , submenuCaretClass
   , soundControlsClass
   , stageClass
   , strokeAppId
@@ -418,11 +420,24 @@ shellStylesheet = do
   -- unsized inline SVG would take its default viewport size
   -- and swamp the item, so the size is stated, as the menu
   -- buttons' glyphs state theirs.
-  (byOwnClass settingsMenuItemClass `Selector.deep` Elements.svg) ? do
-    width (Size.rem 0.8)
-    height (Size.rem 0.8)
+  ( byOwnClass settingsMenuItemClass
+      `Selector.deep` (Elements.svg Selector.# byClass submenuCaretClass)
+    )
+    ? do
+      width (Size.rem 0.8)
+      height (Size.rem 0.8)
+      Flex.flex 0 0 auto
+      Geometry.marginLeft auto
+
+  -- A Color Mode wheel icon: a circle of the palette's own
+  -- segments, standing before the item's word at the size
+  -- Scratch's menu icons stand at, with the gap the words
+  -- need from it.
+  byOwnClass colorModeIconClass ? do
+    width (Size.rem 1.5)
+    height (Size.rem 1.5)
     Flex.flex 0 0 auto
-    Geometry.marginLeft auto
+    Geometry.marginRight (Size.rem 0.5)
 
   -- The Color Mode submenu: the settings list's own dress,
   -- standing to the list's right at the first item's height.

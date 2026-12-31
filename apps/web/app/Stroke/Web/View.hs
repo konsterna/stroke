@@ -49,6 +49,8 @@ import Stroke.Web.Classes
   , settingsMenuItemClass
   , settingsMenuListClass
   , settingsSubmenuListClass
+  , colorModeIconClass
+  , submenuCaretClass
   , soundControlsClass
   , stageClass
   , strokeAppId
@@ -86,16 +88,16 @@ viewModel stamp model =
             ]
         , H.span_ [class_ (ms wordmarkClass)] [text "Stroke"]
         , H.nav_
-            [class_ (ms fileMenuClass)]
-            ( fileMenuButtonView
-                : fileMenuDropdownViews (fileMenu model)
-            )
-        , H.nav_
             [class_ (ms settingsMenuClass)]
             ( settingsMenuButtonView
                 : settingsMenuDropdownViews
                   (settingsMenu model)
                   (colorMode model)
+            )
+        , H.nav_
+            [class_ (ms fileMenuClass)]
+            ( fileMenuButtonView
+                : fileMenuDropdownViews (fileMenu model)
             )
         , H.span_ [class_ (ms buildStampClass)] [text (ms stamp)]
         ]
@@ -188,6 +190,7 @@ settingsMenuButtonView =
     , onClick ToggleSettingsMenu
     ]
     [ gearGlyphSvg
+    , text "Settings"
     , caretSvg
     ]
 
@@ -219,7 +222,10 @@ settingsMenuDropdownViews state mode = case state of
         [ class_ (ms settingsMenuItemClass)
         , onClick OpenColorModeMenu
         ]
-        [text "Color Mode", submenuCaretSvg]
+        [ colorWheelSvg defaultWheelSegments
+        , text "Color Mode"
+        , submenuCaretSvg
+        ]
 
 -- | The Color Mode submenu: the two palettes' names, the
 -- standing one checked. Picking one hands the choice to the
@@ -239,8 +245,10 @@ colorModeSubmenuViews state mode = case state of
     ]
   _ -> []
 
--- | One palette in the Color Mode submenu, checked when it
--- is the palette the page stands in.
+-- | One palette in the Color Mode submenu: a check when it
+-- is the palette the page stands in, the palette's own wheel
+-- icon, and its name - Scratch's arrangement of the three
+-- (ADR 0030).
 colorModeChoiceView ::
   ColorMode -> ColorMode -> Text -> View context props Model Action
 colorModeChoiceView standing choice label =
@@ -248,12 +256,60 @@ colorModeChoiceView standing choice label =
     [ class_ (ms settingsMenuItemClass)
     , onClick (PickColorMode choice)
     ]
-    [text (ms label')]
+    [ text (ms check)
+    , colorWheelSvg segments
+    , text (ms label)
+    ]
   where
-    label' =
-      if standing == choice
-        then "\10003 " <> label
-        else label
+    check = if standing == choice then "\10003 " else ""
+    segments = case choice of
+      DefaultColorMode -> defaultWheelSegments
+      HighContrastColorMode -> highContrastWheelSegments
+
+-- | The wheel icon's segments in the default palette: six
+-- of the categories' own colours, in the strip's order.
+defaultWheelSegments :: [Text]
+defaultWheelSegments =
+  ["#5b67a5", "#a55b99", "#86a55b", "#5ba55b", "#a58c5b", "#805ba5"]
+
+-- | The wheel icon's segments in the high-contrast palette:
+-- the same six categories, darkened as the mode darkens
+-- them (ADR 0030's table).
+highContrastWheelSegments :: [Text]
+highContrastWheelSegments =
+  ["#5b67a5", "#a55b99", "#657c44", "#478147", "#86724a", "#805ba5"]
+
+-- | A colour wheel: six wedges of the given colours around
+-- a centre, each separated by a hair of white - an original
+-- drawing in the idiom of Scratch's Color Mode icon, in
+-- Stroke's own colours, never Scratch's asset (ADR 0006).
+colorWheelSvg :: [Text] -> View context props Model Action
+colorWheelSvg segments =
+  S.svg_
+    [ SP.viewBox_ "0 0 24 24"
+    , class_ (ms colorModeIconClass)
+    ]
+    [ S.path_
+        [ SP.d_ (ms wedge)
+        , SP.fill_ (ms segment)
+        , textProp "stroke" "#ffffff"
+        , textProp "stroke-width" "0.75"
+        ]
+    | (wedge, segment) <- zip wheelWedges segments
+    ]
+
+-- | The six wedge paths of the wheel, on the 24-grid: from
+-- the centre out to a radius of 9 and along the arc, at
+-- sixty-degree steps from the top.
+wheelWedges :: [Text]
+wheelWedges =
+  [ "M12 12 L12.00 3.00 A9 9 0 0 1 19.79 7.50 Z"
+  , "M12 12 L19.79 7.50 A9 9 0 0 1 19.79 16.50 Z"
+  , "M12 12 L19.79 16.50 A9 9 0 0 1 12.00 21.00 Z"
+  , "M12 12 L12.00 21.00 A9 9 0 0 1 4.21 16.50 Z"
+  , "M12 12 L4.21 16.50 A9 9 0 0 1 4.21 7.50 Z"
+  , "M12 12 L4.21 7.50 A9 9 0 0 1 12.00 3.00 Z"
+  ]
 
 -- | The Settings button's glyph: a gear as a ring with eight
 -- short spokes - an original in the menu-button idiom, drawn
@@ -301,6 +357,7 @@ submenuCaretSvg =
   S.svg_
     [ SP.viewBox_ "0 0 24 24"
     , textProp "fill" "currentColor"
+    , class_ (ms submenuCaretClass)
     ]
     [S.path_ [SP.d_ "M8 5l8 7-8 7z"]]
 

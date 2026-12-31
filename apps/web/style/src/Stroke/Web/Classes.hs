@@ -34,6 +34,8 @@ module Stroke.Web.Classes
   , settingsMenuListClass
   , settingsMenuItemClass
   , settingsSubmenuListClass
+  , colorModeIconClass
+  , submenuCaretClass
   , menuScrimClass
   , buildStampClass
   , rightColumnClass
@@ -142,6 +144,19 @@ settingsMenuItemClass = "settings-menu-item"
 -- palettes' names, standing to the item's right (ADR 0030).
 settingsSubmenuListClass :: Text
 settingsSubmenuListClass = "settings-submenu-list"
+
+-- | The class of a Color Mode wheel icon: the small circle
+-- of palette segments that stands before the Color Mode
+-- item's word and before each palette's name in its submenu
+-- (ADR 0030) - an original drawing in Scratch's arrangement,
+-- its segments in the palette it names.
+colorModeIconClass :: Text
+colorModeIconClass = "color-mode-icon"
+
+-- | The class of the submenu caret inside a Settings item:
+-- the small right-pointing triangle at the item's right end.
+submenuCaretClass :: Text
+submenuCaretClass = "submenu-caret"
 
 -- | The class of the scrim behind an open menu: a transparent
 -- element over the whole page whose one job is to catch the

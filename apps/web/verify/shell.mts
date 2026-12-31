@@ -412,9 +412,10 @@ export async function runSettingsMenuChecks(
     checkNow(
       'the Settings menu button stands in the toolbar',
       settingsMenuButton() !== null &&
+        (settingsMenuButton()?.textContent ?? '').includes('Settings') &&
         settingsMenuButton()?.querySelectorAll('svg').length === 2,
-      'a .settings-menu-button in the toolbar, with the gear ' +
-        'glyph and caret the view draws as two inline SVGs',
+      'a .settings-menu-button labelled Settings, with the ' +
+        'gear glyph and caret the view draws as two inline SVGs',
     ),
   );
   outcomes.push(
@@ -482,6 +483,19 @@ export async function runSettingsMenuChecks(
       () =>
         settingsSubmenuItems().map((item) => item.textContent?.trim()).join('|') ===
         '✓ Default|High Contrast',
+    ),
+  );
+  outcomes.push(
+    checkNow(
+      'the Color Mode item and its choices carry wheel icons',
+      settingsMenuItems()[0]?.querySelectorAll('svg.color-mode-icon path')
+        .length === 6 &&
+        settingsSubmenuItems().every(
+          (item) =>
+            item.querySelectorAll('svg.color-mode-icon path').length === 6,
+        ),
+      'a six-segment wheel stands before the Color Mode word ' +
+        'and before each palette’s name, in the palette it names',
     ),
   );
   settingsSubmenuItems()
