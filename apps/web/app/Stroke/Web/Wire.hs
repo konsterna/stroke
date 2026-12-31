@@ -18,6 +18,8 @@ module Stroke.Web.Wire
   ( readBuildStamp
   , readColorMode
   , applyColorMode
+  , readLanguage
+  , applyLanguage
   , applyTurboMode
   , workspaceSubscription
   , projectFileSubscription
@@ -50,9 +52,11 @@ import Miso.FFI (syncCallback, syncCallback1)
 import Stroke.Blockly (BlocklyError (..), parseWorkspaceJson)
 import Stroke.Project (ProjectFile (..), renderProjectFile)
 import Stroke.Value (ValueKind (..))
+import Stroke.Web.Language (languageCode, languageFromCode)
 import Stroke.Web.Types
   ( Action (..)
   , ColorMode (..)
+  , Language (..)
   , Model
   , TagNote (..)
   , TagNoteState (..)
@@ -286,6 +290,41 @@ colorModeWord mode = case mode of
 foreign import javascript unsafe
   "((mode) => { if (window.strokeSetColorMode) { window.strokeSetColorMode(mode); } })"
   setColorMode :: JSVal -> IO ()
+
+-- | The language the page opened in (ADR 0032): the glue
+-- publishes its stored setting as @window.strokeLanguage@
+-- before the shell starts, the way it publishes the Color
+-- Mode. The shell reads it once, here, so the Settings menu
+-- can word itself in it and mark the standing choice from
+-- the first render; a page whose glue never ran - or a code
+-- this shell does not know - opens in the source language.
+readLanguage :: IO Language
+readLanguage = do
+  decoded <- fromJSVal =<< languageValue
+  pure $ case decoded of
+    Just code -> fromMaybe EnglishLanguage (languageFromCode code)
+    Nothing -> EnglishLanguage
+
+-- | The stored language code as the glue published it, or
+-- the empty text when the glue never published one.
+foreign import javascript unsafe
+  "(() => { const code = window.strokeLanguage; return code ? code : ''; })"
+  languageValue :: IO JSVal
+
+-- | Hand a language choice to the glue (ADR 0032), which
+-- stores it, publishes it, and rewords the whole editor in
+-- it - the block definitions, the toolbox, the tag sheets.
+-- A page without the glue keeps the shell's own record of
+-- the choice and nothing else happens, as with the Color
+-- Mode.
+applyLanguage :: Language -> IO ()
+applyLanguage language = do
+  argument <- toJSVal (languageCode language)
+  setLanguage argument
+
+foreign import javascript unsafe
+  "((code) => { if (window.strokeSetLanguage) { window.strokeSetLanguage(code); } })"
+  setLanguage :: JSVal -> IO ()
 
 -- | Publish Turbo Mode's standing (ADR 0031): the activity
 -- timer's callback reads @window.strokeTurboMode@ at each

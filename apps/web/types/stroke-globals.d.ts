@@ -91,6 +91,20 @@ declare global {
     // shell reads it when it starts, the way it reads the build
     // stamp, so the Settings menu can mark the current choice.
     strokeColorMode?: 'default' | 'high-contrast';
+    // Installed by the glue when it loads (ADR 0032); the
+    // Haskell shell calls it with the language code the learner
+    // picked in the Settings menu's Language submenu, and the
+    // glue stores, publishes and applies it - definitions,
+    // toolbox and tag sheets move together. Optional because
+    // the shell's call site checks for it before calling.
+    strokeSetLanguage?: (code: string) => void;
+    // Published by the glue when it loads, from its storage
+    // (ADR 0032): the language code the page opened in ('en',
+    // 'ja', 'ko', 'zh-Hans' or 'zh-Hant'). The Haskell shell
+    // reads it when it starts, the way it reads the build
+    // stamp, so the menu can mark the current choice and word
+    // itself in it.
+    strokeLanguage?: string;
     // Published by the glue after Blockly injection, for the
     // verification harness.
     strokeWorkspace?: WorkspaceSvg;

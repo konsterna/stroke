@@ -462,6 +462,17 @@ export const menuScrim = (): HTMLElement | null =>
 // items, and the Color Mode submenu's list and choices - the
 // shell's own elements, like the File menu's, existing only
 // while the menu stands open.
+// The toolbox's category names, in palette order, read from
+// the toolbox itself: the language checks (ADR 0032) read the
+// names the learner reads, in the language standing.
+export const toolboxCategoryNames = (workspace: WorkspaceSvg): string[] => {
+  const toolbox = workspace.getToolbox();
+  if (toolbox === null) return [];
+  return toolbox
+    .getToolboxItems()
+    .map((item) => (item as unknown as {name_: string}).name_);
+};
+
 export const settingsMenuButton = (): HTMLElement | null =>
   document.querySelector<HTMLElement>('.settings-menu-button');
 

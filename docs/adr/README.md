@@ -38,3 +38,4 @@ in [../SPEC.md](../SPEC.md); ADRs record why it is that way.
 | [0029](0029-versioning-dev-suffix.md) | Versions carry a -dev suffix during development, dropped when the version is settled |
 | [0030](0030-high-contrast-color-mode.md) | High contrast: a Color Mode for blocks and chrome, as two themes and a shell setting |
 | [0031](0031-turbo-mode.md) | Turbo mode: an Edit menu, a session-only shell setting, and a run sped up inside its one tick callback |
+| [0032](0032-localization.md) | Localization: five languages, one table each, notation translated too - the Scratch way |

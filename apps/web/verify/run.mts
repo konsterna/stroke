@@ -246,6 +246,8 @@ async function main(): Promise<void> {
       highContrastRoot: boolean;
       storedColorMode: string | null;
       turboMode: boolean;
+      storedLanguage: string | null;
+      settingsButtonText: string | null;
     }> => {
       const second = await context.newPage();
       try {
@@ -284,6 +286,10 @@ async function main(): Promise<void> {
             turboMode:
               (window as unknown as {strokeTurboMode?: boolean})
                 .strokeTurboMode === true,
+            storedLanguage: window.localStorage.getItem('stroke.language'),
+            settingsButtonText:
+              document.querySelector('.settings-menu-button')?.textContent ??
+              null,
           };
         });
         return {consoleText, ...facts};

@@ -44,10 +44,14 @@ bar's ground is the complement of Scratch's purple, #ADD65C;
 Scratch's purple itself is never used. Beside the logo stand
 the three menus, in Scratch's order: first the Settings menu
 (ADR 0030) - a gear button with the word Settings, opening a
-list whose one item is the Color Mode, with a submenu of the
-two palettes, Default and High Contrast, the standing one
-checked, the item and each palette carrying its icon from
-the shell's one icon family, Lucide (ADR 0030) - then
+list of two items: the Language (ADR 0032), with a submenu of
+the languages the editor speaks, each named in its own tongue
+- English, 日本語, 한국어, 简体中文, 繁體中文 - the standing
+one checked, its globe from the shell's one icon family; and
+the Color Mode, with a submenu of the two palettes, Default
+and High Contrast, the standing one checked, the item and
+each palette carrying its icon from the same family, Lucide
+(ADR 0030) - then
 the File menu
 (ADR 0021), modelled on Scratch's screen menu: a menu button
 with Lucide's file glyph, the word File, and a caret,
@@ -58,7 +62,15 @@ button with the word Edit, opening a list of one item, Turbo
 Mode, checked while it stands on. The Color Mode restyles the blocks and the
 whole chrome as one theme, and it is a shell setting, stored
 in the browser and never in the project file, so the same
-project opens identically on any machine. Turbo Mode is a
+project opens identically on any machine. The Language is a
+shell setting of the same kind: stored in the browser, never
+in the project file, and picking one rewords the whole
+editor - the menus, the blocks' labels and tooltips, the
+categories, the tag sheets - from the language's own table
+(ADR 0032), the program itself untouched, since a program
+names no word. The console and the error wording stay in
+English in every language: they are the core's text, and
+their presentation is a separate redesign (issue #88). Turbo Mode is a
 shell setting of the other kind: the session's only, stored
 nowhere, speeding a run up inside its own tick callback and
 painting only the states a frame is due, so a turboed run

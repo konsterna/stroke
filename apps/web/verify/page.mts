@@ -58,6 +58,8 @@ interface StrokeDriver {
     highContrastRoot: boolean;
     storedColorMode: string | null;
     turboMode: boolean;
+    storedLanguage: string | null;
+    settingsButtonText: string | null;
   }>;
   finish: (failures: number) => Promise<void>;
 }
@@ -157,6 +159,8 @@ export async function reloadFacts(): Promise<{
   highContrastRoot: boolean;
   storedColorMode: string | null;
   turboMode: boolean;
+  storedLanguage: string | null;
+  settingsButtonText: string | null;
 }> {
   return driver.__strokeReloadFacts();
 }

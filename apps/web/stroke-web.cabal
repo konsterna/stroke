@@ -24,6 +24,7 @@ executable stroke-web
   main-is:          Main.hs
   other-modules:
     Stroke.Web.Format,
+    Stroke.Web.Language,
     Stroke.Web.Picture,
     Stroke.Web.Playback,
     Stroke.Web.Present,

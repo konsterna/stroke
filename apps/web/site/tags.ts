@@ -193,7 +193,7 @@ function syncTagNotes(workspace: WorkspaceSvg): void {
 // through the menu.
 Blockly.ContextMenuRegistry.registry.unregister('blockComment');
 Blockly.ContextMenuRegistry.registry.register({
-  displayText: 'Add Tag',
+  displayText: tr('Add Tag'),
   preconditionFn(scope) {
     const block = scope.block;
     if (
