@@ -471,7 +471,9 @@ window.strokeColorMode = strokeStoredColorMode();
 // workspace from its own serialization - the blocks are built
 // again and read the new table as they are built, the
 // programmatic ones in their init, the defined ones from the
-// new definitions - and renames the toolbox's categories. The
+// new definitions - renames the toolbox's categories, and
+// re-selects the standing category so the flyout is rebuilt
+// from the new toolbox too (issue #92). The
 // reload reports the same serialization the shell already
 // holds, which the shell passes over (ADR 0026, as amended):
 // no run stops, nothing is re-evaluated, only the words move.
@@ -491,10 +493,29 @@ function strokeSetLanguage(code: string): void {
   setActiveLanguage(code);
   registerBlockDefinitions();
   if (workspace !== null) {
+    // The standing selection's position, remembered before
+    // the toolbox is replaced: afterwards the selection is a
+    // detached item of the old toolbox, and only its position
+    // still says where the learner was.
+    const toolboxBefore = currentToolbox();
+    const hadSelection =
+      toolboxBefore !== null && toolboxBefore.getSelectedItem() !== null;
+    if (toolboxBefore !== null) rememberCategoryPosition(toolboxBefore);
     const saved = Blockly.serialization.workspaces.save(workspace);
     workspace.clear();
     Blockly.serialization.workspaces.load(saved, workspace);
     workspace.updateToolbox(toolboxDefinition());
+    // Re-selecting the category is what rebuilds the flyout:
+    // updateToolbox replaces the categories but does not
+    // re-show the standing one's blocks, so without this the
+    // palette kept the previous language's blocks until a
+    // category was clicked (issue #92). With no selection -
+    // the narrow layout's closed sheet - there is no flyout
+    // standing to rebuild, and the sheet reopens on the
+    // remembered position in the new language as it is.
+    if (hadSelection) {
+      currentToolbox()?.selectItemByPosition(lastCategoryPosition);
+    }
   }
   const paletteButton = document.getElementById('blocks-button');
   if (paletteButton !== null) {

@@ -462,6 +462,17 @@ export const menuScrim = (): HTMLElement | null =>
 // items, and the Color Mode submenu's list and choices - the
 // shell's own elements, like the File menu's, existing only
 // while the menu stands open.
+// The palette's standing blocks, read from the flyout's own
+// workspace: the language checks read what the palette
+// actually offers, in the language standing (issue #92).
+export const flyoutBlockTexts = (workspace: WorkspaceSvg): string[] => {
+  const flyoutWorkspace = workspace.getFlyout()?.getWorkspace();
+  if (flyoutWorkspace === undefined || flyoutWorkspace === null) return [];
+  return flyoutWorkspace
+    .getTopBlocks(false)
+    .map((block) => block.toString());
+};
+
 // The toolbox's category names, in palette order, read from
 // the toolbox itself: the language checks (ADR 0032) read the
 // names the learner reads, in the language standing.
