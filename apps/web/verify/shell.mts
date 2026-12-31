@@ -25,6 +25,7 @@ import {
   editMenuItems,
   turboModeFlag,
   toolboxCategoryNames,
+  flyoutBlockTexts,
   freshBlock,
   numberBlock,
   pageBlockly,
@@ -832,6 +833,30 @@ export async function runLanguageChecks(
     ),
   );
 
+  // Stand the palette on Values, so the flyout's language
+  // can be judged before and after the switch without a
+  // category click doing the rebuilding (issue #92). The
+  // selection is only moved when it stands elsewhere:
+  // selecting the standing position again is Blockly's
+  // close-the-flyout gesture, and would leave nothing
+  // standing for the switch to rebuild.
+  const languageToolbox = workspace.getToolbox();
+  if (languageToolbox !== null) {
+    const standing = languageToolbox.getSelectedItem();
+    const standingIndex =
+      standing === null
+        ? -1
+        : languageToolbox.getToolboxItems().indexOf(standing);
+    if (standingIndex !== 0) languageToolbox.selectItemByPosition(0);
+  }
+  outcomes.push(
+    checkNow(
+      'the palette offers the Values blocks in English',
+      flyoutBlockTexts(workspace).join(' ').includes('true'),
+      'the flyout stands on Values, its word in English',
+    ),
+  );
+
   // The submenu: five languages, each by its own name, the
   // standing one checked.
   settingsMenuButton()?.click();
@@ -920,6 +945,15 @@ export async function runLanguageChecks(
   workspace.clear();
   outcomes.push(
     checkNow(
+      'the palette followed the switch without a click',
+      flyoutBlockTexts(workspace).join(' ').includes('真'),
+      'the flyout rebuilt itself on the switch: Values reads ' +
+        '真 where it read true, no category click needed ' +
+        '(issue #92)',
+    ),
+  );
+  outcomes.push(
+    checkNow(
       'the language is stored as a shell setting',
       window.localStorage.getItem('stroke.language') === 'ja' &&
         (window as unknown as {strokeLanguage?: string}).strokeLanguage ===
@@ -964,6 +998,14 @@ export async function runLanguageChecks(
       () =>
         settingsMenuList() === null &&
         (settingsMenuButton()?.textContent ?? '').includes('Settings'),
+    ),
+  );
+  outcomes.push(
+    checkNow(
+      'the palette followed the switch back',
+      flyoutBlockTexts(workspace).join(' ').includes('true'),
+      'Values reads true again: the rebuild happens on every ' +
+        'switch, not only into another language',
     ),
   );
 }
