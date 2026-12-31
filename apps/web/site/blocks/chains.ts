@@ -117,7 +117,7 @@ function makeChainBlock(shape: ChainShape): {
       // for external inputs explicitly, as the JSON-defined
       // containers get by their definitions' silence.
       this.setInputsInline(false);
-      this.setTooltip(shape.tooltip);
+      this.setTooltip(tr(shape.tooltip));
       this.rowCount_ = 2;
       this.updateShape_();
       this.setMutator(
@@ -271,7 +271,7 @@ function makeChainBlock(shape: ChainShape): {
           const input = this.appendValueInput(`ROW${i}`);
           input.setCheck(shape.check);
           if (i > 0) {
-            input.appendField(shape.leader);
+            input.appendField(tr(shape.leader));
           }
         }
       }
@@ -290,9 +290,9 @@ const strokeChainContainerBlock = {
   // program.
   init: function (this: StrokeBlockSvg): void {
     this.setStyle('scaffolding_blocks');
-    this.appendDummyInput().appendField('chain');
+    this.appendDummyInput().appendField(tr('chain'));
     this.appendStatementInput('STACK');
-    this.setTooltip('The rows of the chain, in order.');
+    this.setTooltip(tr('The rows of the chain, in order.'));
     this.contextMenu = false;
     this.mixin({isDuplicatable: (): boolean => false}, true);
   },
@@ -303,10 +303,10 @@ const strokeChainItemBlock = {
   // container adds a row; dragging it out removes one.
   init: function (this: StrokeBlockSvg): void {
     this.setStyle('scaffolding_blocks');
-    this.appendDummyInput().appendField('row');
+    this.appendDummyInput().appendField(tr('row'));
     this.setPreviousStatement(true);
     this.setNextStatement(true);
-    this.setTooltip('One row of the chain.');
+    this.setTooltip(tr('One row of the chain.'));
     this.contextMenu = false;
   },
 };
@@ -323,7 +323,7 @@ Blockly.Blocks['stroke_over_chain'] = makeChainBlock({
 Blockly.Blocks['stroke_sequence_chain'] = makeChainBlock({
   style: soundStyle,
   check: 'Sound',
-  leader: 'then',
+  leader: 'then (chain)',
   tooltip:
     'A melody of the sounds in the rows: each one starts when ' +
     'the one above it ends. The gear adds and removes rows.',

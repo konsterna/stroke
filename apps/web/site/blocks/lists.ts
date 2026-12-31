@@ -90,7 +90,7 @@ const strokeListBlock = {
     this.setOutput(true, 'Array');
     this.setInputsInline(true);
     this.setTooltip(
-      'A list of values, in order. Open the gear to add or remove items.',
+      tr('A list of values, in order. Open the gear to add or remove items.'),
     );
     this.itemCount_ = 3;
     this.updateShape_();
@@ -262,9 +262,9 @@ const strokeListContainerBlock = {
   // program.
   init: function (this: StrokeBlockSvg): void {
     this.setStyle(listsStyle);
-    this.appendDummyInput().appendField('list');
+    this.appendDummyInput().appendField(tr('list'));
     this.appendStatementInput('STACK');
-    this.setTooltip('The items of the list, in order.');
+    this.setTooltip(tr('The items of the list, in order.'));
     this.contextMenu = false;
     this.mixin({isDuplicatable: (): boolean => false}, true);
   },
@@ -275,10 +275,10 @@ const strokeListItemBlock = {
   // container adds an item; dragging it out removes one.
   init: function (this: StrokeBlockSvg): void {
     this.setStyle(listsStyle);
-    this.appendDummyInput().appendField('item');
+    this.appendDummyInput().appendField(tr('item'));
     this.setPreviousStatement(true);
     this.setNextStatement(true);
-    this.setTooltip('One item of the list.');
+    this.setTooltip(tr('One item of the list.'));
     this.contextMenu = false;
   },
 };
@@ -294,7 +294,7 @@ const listsBlocks: readonly JsonBlockDefinition[] = [
     args0: [],
     message1: '%1',
     args1: [{type: 'input_value', name: 'FUN', check: 'Function'}],
-    message2: 'over %1',
+    message2: 'over %1 (list)',
     args2: [{type: 'input_value', name: 'LIST', check: 'Array'}],
     // The closing row: no fields, no input - just a band of
     // the block's own colour under the list, the bottom arm
@@ -312,7 +312,7 @@ const listsBlocks: readonly JsonBlockDefinition[] = [
     args0: [],
     message1: '%1',
     args1: [{type: 'input_value', name: 'FUN', check: 'Function'}],
-    message2: 'over %1',
+    message2: 'over %1 (list)',
     args2: [{type: 'input_value', name: 'LIST', check: 'Array'}],
     // The closing row, as on the map block above.
     message3: '',
@@ -328,7 +328,7 @@ const listsBlocks: readonly JsonBlockDefinition[] = [
     args0: [],
     message1: '%1',
     args1: [{type: 'input_value', name: 'FUN', check: 'Function'}],
-    message2: 'over %1',
+    message2: 'over %1 (list)',
     args2: [{type: 'input_value', name: 'LIST', check: 'Array'}],
     message3: 'from %1',
     args3: [{type: 'input_value', name: 'START'}],

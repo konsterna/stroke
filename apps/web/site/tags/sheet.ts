@@ -217,7 +217,7 @@ class TagSheet implements TagRowHost {
       {'x': 26, 'y': 15, 'font-size': 10, 'fill': SHEET_LOOK.faded},
       this.root,
     ) as SVGTextElement;
-    title.appendChild(document.createTextNode('tags'));
+    title.appendChild(document.createTextNode(tr('tags')));
     title.addEventListener('pointerdown', (event) => {
       event.stopPropagation();
       this.beginDrag('move', event);

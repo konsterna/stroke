@@ -65,6 +65,12 @@ import Stroke.Web.Classes
   , wordmarkClass
   )
 import Stroke.Web.Format (formatValue)
+import Stroke.Web.Language
+  ( Words (..)
+  , allLanguages
+  , languageName
+  , wordsFor
+  )
 import Stroke.Web.Picture (memoSvg, pictureSvg)
 import Stroke.Web.Types
   ( Action (..)
@@ -73,6 +79,7 @@ import Stroke.Web.Types
   , Display (..)
   , EditMenuState (..)
   , FileMenuState (..)
+  , Language (..)
   , Model (..)
   , SettingsMenuState (..)
   )
@@ -83,7 +90,8 @@ import Stroke.Web.Types
 -- drawer, and it is the working one.
 viewModel :: Text -> Model -> View context props Model Action
 viewModel stamp model =
-  H.div_
+  let words = wordsFor (language model)
+  in H.div_
     [id_ (ms strokeAppId)]
     [ H.header_
         [class_ (ms toolbarClass)]
@@ -95,22 +103,24 @@ viewModel stamp model =
         , H.span_ [class_ (ms wordmarkClass)] [text "Stroke"]
         , H.nav_
             [class_ (ms settingsMenuClass)]
-            ( settingsMenuButtonView
+            ( settingsMenuButtonView words
                 : settingsMenuDropdownViews
                   (settingsMenu model)
                   (colorMode model)
+                  (language model)
             )
         , H.nav_
             [class_ (ms fileMenuClass)]
-            ( fileMenuButtonView
-                : fileMenuDropdownViews (fileMenu model)
+            ( fileMenuButtonView words
+                : fileMenuDropdownViews words (fileMenu model)
             )
         , H.nav_
             [class_ (ms editMenuClass)]
-            ( editMenuButtonView
+            ( editMenuButtonView words
                 : editMenuDropdownViews
                   (editMenu model)
                   (turboMode model)
+                  words
             )
         , H.span_ [class_ (ms buildStampClass)] [text (ms stamp)]
         ]
@@ -125,8 +135,8 @@ viewModel stamp model =
                 [class_ (ms stageClass)]
                 ( stagePictureViews (display model)
                     ++ [memoSvg]
-                    ++ stageSoundViews (display model) (tempo model)
-                    ++ stageActivityViews (activity model)
+                    ++ stageSoundViews words (display model) (tempo model)
+                    ++ stageActivityViews words (activity model)
                     ++ [ H.div_
                            [id_ (ms consoleId), class_ (ms consoleClass)]
                            [text (ms (displayText (display model)))]
@@ -134,7 +144,7 @@ viewModel stamp model =
                 )
             , H.div_
                 [class_ (ms charactersClass)]
-                [text "Memo"]
+                [text (ms (memoWord words))]
             ]
         ]
     ]
@@ -144,14 +154,14 @@ viewModel stamp model =
 -- form modelled on Scratch's screen menu, drawn in our own
 -- assets on our own ground. Pressing it opens the menu, and
 -- pressing it again closes it.
-fileMenuButtonView :: View context props Model Action
-fileMenuButtonView =
+fileMenuButtonView :: Words -> View context props Model Action
+fileMenuButtonView words =
   H.button_
     [ class_ (ms fileMenuButtonClass)
     , onClick ToggleFileMenu
     ]
     [ fileGlyphSvg
-    , text "File"
+    , text (ms (fileWord words))
     , caretSvg
     ]
 
@@ -162,8 +172,8 @@ fileMenuButtonView =
 -- menu's order. Choosing one closes the menu (each item's own
 -- update does that), as does pressing the button again.
 fileMenuDropdownViews ::
-  FileMenuState -> [View context props Model Action]
-fileMenuDropdownViews state = case state of
+  Words -> FileMenuState -> [View context props Model Action]
+fileMenuDropdownViews words state = case state of
   FileMenuClosed -> []
   FileMenuOpen ->
     [ H.div_
@@ -173,11 +183,11 @@ fileMenuDropdownViews state = case state of
         []
     , H.div_
         [class_ (ms fileMenuListClass)]
-        [ fileMenuItemView NewProject "New"
+        [ fileMenuItemView NewProject (newWord words)
         , fileMenuItemView
             LoadProjectFromComputer
-            "Load from your computer"
-        , fileMenuItemView DownloadProject "Save to your computer"
+            (loadWord words)
+        , fileMenuItemView DownloadProject (saveWord words)
         ]
     ]
 
@@ -196,14 +206,14 @@ fileMenuItemView action label =
 -- form, in the seat after File that Scratch's arrangement
 -- gives it. Pressing it opens the menu, and pressing it
 -- again closes it.
-editMenuButtonView :: View context props Model Action
-editMenuButtonView =
+editMenuButtonView :: Words -> View context props Model Action
+editMenuButtonView words =
   H.button_
     [ class_ (ms editMenuButtonClass)
     , onClick ToggleEditMenu
     ]
     [ pencilIcon
-    , text "Edit"
+    , text (ms (editWord words))
     , caretSvg
     ]
 
@@ -214,8 +224,11 @@ editMenuButtonView =
 -- it. Picking the item flips the mode and closes the menu
 -- (the pick's own update does that).
 editMenuDropdownViews ::
-  EditMenuState -> Bool -> [View context props Model Action]
-editMenuDropdownViews state standing = case state of
+  EditMenuState ->
+  Bool ->
+  Words ->
+  [View context props Model Action]
+editMenuDropdownViews state standing words = case state of
   EditMenuClosed -> []
   EditMenuOpen ->
     [ H.div_
@@ -230,7 +243,7 @@ editMenuDropdownViews state standing = case state of
             , onClick ToggleTurboMode
             ]
             [ text (ms check)
-            , text "Turbo Mode"
+            , text (ms (turboModeWord words))
             ]
         ]
     ]
@@ -242,14 +255,14 @@ editMenuDropdownViews state standing = case state of
 -- in the seat beside File that Scratch's arrangement gives
 -- it. Pressing it opens the menu, and pressing it again
 -- closes it.
-settingsMenuButtonView :: View context props Model Action
-settingsMenuButtonView =
+settingsMenuButtonView :: Words -> View context props Model Action
+settingsMenuButtonView words =
   H.button_
     [ class_ (ms settingsMenuButtonClass)
     , onClick ToggleSettingsMenu
     ]
     [ gearGlyphSvg
-    , text "Settings"
+    , text (ms (settingsWord words))
     , caretSvg
     ]
 
@@ -260,8 +273,11 @@ settingsMenuButtonView =
 -- The standing choice carries a check mark, so the menu says
 -- which palette the page is in, not only which it offers.
 settingsMenuDropdownViews ::
-  SettingsMenuState -> ColorMode -> [View context props Model Action]
-settingsMenuDropdownViews state mode = case state of
+  SettingsMenuState ->
+  ColorMode ->
+  Language ->
+  [View context props Model Action]
+settingsMenuDropdownViews state mode language = case state of
   SettingsMenuClosed -> []
   _ ->
     [ H.div_
@@ -271,35 +287,96 @@ settingsMenuDropdownViews state mode = case state of
         []
     , H.div_
         [class_ (ms settingsMenuListClass)]
-        ( colorModeItemView
-            : colorModeSubmenuViews state mode
+        ( [languageItemView, colorModeItemView]
+            ++ languageSubmenuViews state language
+            ++ colorModeSubmenuViews state mode words
         )
     ]
   where
+    words = wordsFor language
+    languageItemView =
+      H.button_
+        [ class_ (ms settingsMenuItemClass)
+        , onClick OpenLanguageMenu
+        ]
+        [ globeIcon
+        , text (ms (languageWord words))
+        , submenuCaretSvg
+        ]
     colorModeItemView =
       H.button_
         [ class_ (ms settingsMenuItemClass)
         , onClick OpenColorModeMenu
         ]
         [ paletteIcon
-        , text "Color Mode"
+        , text (ms (colorModeWord words))
         , submenuCaretSvg
         ]
+
+-- | The Language submenu (ADR 0032): the languages' own
+-- names for themselves, the standing one checked. The names
+-- are not translated - a reader finds their language by its
+-- own name, whatever language the page currently stands in.
+-- Picking one hands the choice to the glue, which rewords
+-- the whole editor, and closes the menu (the pick's own
+-- update does both).
+languageSubmenuViews ::
+  SettingsMenuState -> Language -> [View context props Model Action]
+languageSubmenuViews state language = case state of
+  SettingsMenuLanguageOpen ->
+    [ H.div_
+        [class_ (ms settingsSubmenuListClass)]
+        (map (languageChoiceView language) allLanguages)
+    ]
+  _ -> []
+
+-- | One language in the Language submenu: a check when it is
+-- the language the page stands in, and the language's own
+-- name for itself.
+languageChoiceView ::
+  Language -> Language -> View context props Model Action
+languageChoiceView standing choice =
+  H.button_
+    [ class_ (ms settingsMenuItemClass)
+    , onClick (PickLanguage choice)
+    ]
+    [ text (ms check)
+    , text (ms (languageName choice))
+    ]
+  where
+    check = if standing == choice then "\10003 " else ""
+
+-- | Lucide's globe (ADR 0030's vendoring, ADR 0032): the
+-- Language item's icon, the one the Settings menu's second
+-- item carries, in the menu's one icon family.
+globeIcon :: View context props Model Action
+globeIcon =
+  lucideIcon "globe" [class_ (ms colorModeIconClass)]
+    [ S.circle_ [SP.cx_ "12", SP.cy_ "12", SP.r_ "10"]
+    , S.path_
+        [ SP.d_
+            "M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"
+        ]
+    , S.path_ [SP.d_ "M2 12h20"]
+    ]
 
 -- | The Color Mode submenu: the two palettes' names, the
 -- standing one checked. Picking one hands the choice to the
 -- glue and closes the menu (the pick's own update does that).
 colorModeSubmenuViews ::
-  SettingsMenuState -> ColorMode -> [View context props Model Action]
-colorModeSubmenuViews state mode = case state of
+  SettingsMenuState ->
+  ColorMode ->
+  Words ->
+  [View context props Model Action]
+colorModeSubmenuViews state mode words = case state of
   SettingsMenuColorModeOpen ->
     [ H.div_
         [class_ (ms settingsSubmenuListClass)]
-        [ colorModeChoiceView mode DefaultColorMode "Default"
+        [ colorModeChoiceView mode DefaultColorMode (defaultWord words)
         , colorModeChoiceView
             mode
             HighContrastColorMode
-            "High Contrast"
+            (highContrastWord words)
         ]
     ]
   _ -> []
@@ -470,8 +547,9 @@ stagePictureViews shown = case shown of
 -- what the sound is, so it stands with the rendering
 -- controls and not in the program. Any other display has
 -- no controls: there is nothing to hear.
-stageSoundViews :: Display -> Int -> [View context props Model Action]
-stageSoundViews shown tempoBpm = case shown of
+stageSoundViews ::
+  Words -> Display -> Int -> [View context props Model Action]
+stageSoundViews words shown tempoBpm = case shown of
   ShowingSound sound ->
     [ H.div_
         [class_ (ms soundControlsClass)]
@@ -479,8 +557,8 @@ stageSoundViews shown tempoBpm = case shown of
             [ class_ (ms playSoundClass)
             , onClick (PlaySound sound)
             ]
-            [text "▶ Play"]
-        , tempoControlView tempoBpm
+            [text (ms ("▶ " <> playWord words))]
+        , tempoControlView words tempoBpm
         ]
     ]
   _ -> []
@@ -492,8 +570,9 @@ stageSoundViews shown tempoBpm = case shown of
 -- still stands (pressing it there changes nothing, the way
 -- the update bounds it), because a control that vanishes at
 -- its end would move the row it stands in.
-tempoControlView :: Int -> View context props Model Action
-tempoControlView tempoBpm =
+tempoControlView ::
+  Words -> Int -> View context props Model Action
+tempoControlView words tempoBpm =
   H.span_
     [class_ (ms tempoClass)]
     [ H.button_
@@ -501,7 +580,7 @@ tempoControlView tempoBpm =
         , onClick SlowerTempo
         ]
         [text "−"]
-    , H.span_ [] [text (ms (tempoLabel tempoBpm))]
+    , H.span_ [] [text (ms (tempoLabel words tempoBpm))]
     , H.button_
         [ class_ (ms tempoButtonClass)
         , onClick FasterTempo
@@ -513,9 +592,9 @@ tempoControlView tempoBpm =
 -- counts - "120 beats per minute". The control's own words,
 -- so the number on the stage is never a bare figure whose
 -- unit lives in a document.
-tempoLabel :: Int -> Text
-tempoLabel tempoBpm =
-  Text.pack (show tempoBpm) <> " beats per minute"
+tempoLabel :: Words -> Int -> Text
+tempoLabel words tempoBpm =
+  Text.pack (show tempoBpm) <> tempoUnitWord words
 
 -- | The stage's activity controls (ADR 0026): the row of
 -- buttons an activity workspace carries and an expression
@@ -525,21 +604,21 @@ tempoLabel tempoBpm =
 -- could do nothing is not drawn. The buttons stand on the
 -- stage pane, where the Play control stands (ADR 0020).
 stageActivityViews ::
-  ActivityState -> [View context props Model Action]
-stageActivityViews state = case state of
+  Words -> ActivityState -> [View context props Model Action]
+stageActivityViews words state = case state of
   NoActivity -> []
   ActivityIdle _ ->
     [ H.div_
         [class_ (ms activityControlsClass)]
-        [ activityControlView RunActivity "▶ Run"
-        , activityControlView ResetActivity "↺ Reset"
+        [ activityControlView RunActivity ("▶ " <> runWord words)
+        , activityControlView ResetActivity ("↺ " <> resetWord words)
         ]
     ]
   ActivityRunning _ _ _ ->
     [ H.div_
         [class_ (ms activityControlsClass)]
-        [ activityControlView StopActivity "■ Stop"
-        , activityControlView ResetActivity "↺ Reset"
+        [ activityControlView StopActivity ("■ " <> stopWord words)
+        , activityControlView ResetActivity ("↺ " <> resetWord words)
         ]
     ]
 

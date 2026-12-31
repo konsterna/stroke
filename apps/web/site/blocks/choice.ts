@@ -249,11 +249,13 @@ const strokeMatchBlock = {
     // explicitly (the chains' lesson, chains.ts).
     this.setInputsInline(false);
     this.setTooltip(
-      'Choose by the shape of a value: the case blocks stacked ' +
-        'inside are tried from the top, and the first pattern ' +
-        'that fits gives the answer.',
+      tr(
+        'Choose by the shape of a value: the case blocks stacked ' +
+          'inside are tried from the top, and the first pattern ' +
+          'that fits gives the answer.',
+      ),
     );
-    this.appendValueInput('VALUE').appendField('match');
+    this.appendValueInput('VALUE').appendField(tr('match'));
     this.appendStatementInput('CASES').setCheck('MatchCase');
   },
 };
@@ -270,15 +272,17 @@ const strokeMatchCaseBlock = {
     this.setPreviousStatement(true, 'MatchCase');
     this.setNextStatement(true, 'MatchCase');
     this.setTooltip(
-      'One case of a match: when the pattern fits the value, ' +
-        'the answer under "then" is the match\u2019s answer.',
+      tr(
+        'One case of a match: when the pattern fits the value, ' +
+          'the answer under "then" is the match\u2019s answer.',
+      ),
     );
     const patternInput = this.appendValueInput('PATTERN');
     patternInput.setCheck('Pattern');
-    patternInput.appendField('when');
+    patternInput.appendField(tr('when'));
     this.appendValueInput('BODY')
       .appendField(matchBodyIndent)
-      .appendField('then');
+      .appendField(tr('then (case)'));
   },
 };
 
@@ -316,16 +320,18 @@ const strokeActivityBlock = {
     this.setStyle(choiceStyle);
     this.setInputsInline(false);
     this.setTooltip(
-      'An activity: the whole program. Put the starting model in ' +
-        'init, the function that answers events in update, and the ' +
-        'function that draws the model in view, then press Run.',
+      tr(
+        'An activity: the whole program. Put the starting model in ' +
+          'init, the function that answers events in update, and the ' +
+          'function that draws the model in view, then press Run.',
+      ),
     );
-    this.appendDummyInput().appendField('activity');
-    this.appendDummyInput().appendField('Initialize');
+    this.appendDummyInput().appendField(tr('activity'));
+    this.appendDummyInput().appendField(tr('Initialize'));
     this.appendValueInput('INIT').appendField(matchBodyIndent);
-    this.appendDummyInput().appendField('Update Model');
+    this.appendDummyInput().appendField(tr('Update Model'));
     this.appendValueInput('UPDATE').appendField(matchBodyIndent);
-    this.appendDummyInput().appendField('Draw Updated Model');
+    this.appendDummyInput().appendField(tr('Draw Updated Model'));
     this.appendValueInput('VIEW').appendField(matchBodyIndent);
   },
 };

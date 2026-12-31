@@ -24,6 +24,7 @@ import {
   editMenuList,
   editMenuItems,
   turboModeFlag,
+  toolboxCategoryNames,
   freshBlock,
   numberBlock,
   pageBlockly,
@@ -436,11 +437,12 @@ export async function runSettingsMenuChecks(
   outcomes.push(
     await expectCondition(
       'pressing the gear opens the Settings menu',
-      'the list holds exactly the Color Mode item',
+      'the list holds the Language item above the Color Mode item',
       () =>
         settingsMenuList() !== null &&
-        settingsMenuItems().length === 1 &&
-        (settingsMenuItems()[0]?.textContent ?? '').includes('Color Mode'),
+        settingsMenuItems().length === 2 &&
+        (settingsMenuItems()[0]?.textContent ?? '').includes('Language') &&
+        (settingsMenuItems()[1]?.textContent ?? '').includes('Color Mode'),
     ),
   );
   outcomes.push(
@@ -479,7 +481,7 @@ export async function runSettingsMenuChecks(
     'the list stands open again',
     () => settingsMenuList() !== null,
   );
-  settingsMenuItems()[0]?.click();
+  settingsMenuItems()[1]?.click();
   outcomes.push(
     await expectCondition(
       'the Color Mode submenu offers the two palettes, Default checked',
@@ -492,9 +494,9 @@ export async function runSettingsMenuChecks(
   outcomes.push(
     checkNow(
       'the Color Mode item and its choices carry Lucide icons',
-      settingsMenuItems()[0]?.querySelector('svg[data-icon="palette"]') !==
+      settingsMenuItems()[1]?.querySelector('svg[data-icon="palette"]') !==
         null &&
-        settingsMenuItems()[0]?.querySelector(
+        settingsMenuItems()[1]?.querySelector(
           'svg[data-icon="chevron-right"]',
         ) !== null &&
         settingsSubmenuItems()[0]?.querySelector('svg[data-icon="palette"]') !==
@@ -622,7 +624,7 @@ export async function runSettingsMenuChecks(
     'the list stands open',
     () => settingsMenuList() !== null,
   );
-  settingsMenuItems()[0]?.click();
+  settingsMenuItems()[1]?.click();
   await expectCondition(
     'the submenu now checks High Contrast',
     'the submenu holds Default and ✓ High Contrast',
@@ -750,6 +752,173 @@ export async function runEditMenuChecks(
       'picking Turbo Mode again stands the mode down',
       'the published flag is false once more',
       () => !turboModeFlag(),
+    ),
+  );
+}
+
+// The glue's language tables (site/labels.ts), standing in
+// the page as classic-script globals: the parity check below
+// reads them where they live.
+declare const LABEL_TABLES: Readonly<
+  Record<string, Readonly<Record<string, string>>>
+>;
+declare const LABEL_KEYS: readonly string[];
+declare const LANGUAGE_CODES: readonly string[];
+
+// The language checks (ADR 0032): the Settings menu's second
+// item and its submenu, the tables' parity, and the switch
+// itself judged where it lands - the chrome's words, the
+// toolbox's names, a block's label, the stored setting, and
+// a reloaded page. The section leaves the page in English,
+// as it found it: the narrow checks after it read English.
+export async function runLanguageChecks(
+  outcomes: boolean[],
+  workspace: WorkspaceSvg,
+): Promise<void> {
+  // Parity first, as data: every language's table holds
+  // exactly the English key set, no value empty - a missing
+  // word must fail here, never reach a learner as a silent
+  // fallback.
+  const keySet = [...LABEL_KEYS].sort().join('\n');
+  outcomes.push(
+    checkNow(
+      'every language table holds exactly the English key set',
+      LANGUAGE_CODES.every((code) => {
+        const table = LABEL_TABLES[code];
+        return (
+          table !== undefined &&
+          Object.keys(table).sort().join('\n') === keySet &&
+          Object.values(table).every((value) => value.length > 0)
+        );
+      }),
+      'five tables, one key set, no empty word: a language is ' +
+        'a table, and a table is complete or the build is not',
+    ),
+  );
+
+  // The submenu: five languages, each by its own name, the
+  // standing one checked.
+  settingsMenuButton()?.click();
+  outcomes.push(
+    await expectCondition(
+      'the Settings menu opens for the Language pick',
+      'the Language item stands above the Color Mode item',
+      () =>
+        settingsMenuItems().length === 2 &&
+        (settingsMenuItems()[0]?.textContent ?? '').includes('Language'),
+    ),
+  );
+  outcomes.push(
+    checkNow(
+      'the Language item carries the globe',
+      settingsMenuItems()[0]?.querySelector('svg[data-icon="globe"]') !==
+        null &&
+        settingsMenuItems()[0]?.querySelector(
+          'svg[data-icon="chevron-right"]',
+        ) !== null,
+      'Lucide’s globe before the word and the chevron at its ' +
+        'end - the menu’s one icon family (ADR 0030, ADR 0032)',
+    ),
+  );
+  settingsMenuItems()[0]?.click();
+  outcomes.push(
+    await expectCondition(
+      'the Language submenu lists the five languages by their own names',
+      'English checked, then Japanese, Korean, and the two Chinese standards',
+      () =>
+        settingsSubmenuItems()
+          .map((item) => item.textContent?.trim())
+          .join('|') ===
+        '✓ English|日本語|한국어|简体中文|繁體中文',
+    ),
+  );
+
+  // Into Japanese, through the menu itself.
+  settingsSubmenuItems()[1]?.click();
+  outcomes.push(
+    await expectCondition(
+      'picking Japanese rewords the chrome',
+      'the Settings button reads 設定 and the menu is closed',
+      () =>
+        settingsMenuList() === null &&
+        (settingsMenuButton()?.textContent ?? '').includes('設定'),
+    ),
+  );
+  outcomes.push(
+    checkNow(
+      'the File and Edit buttons follow the language',
+      (fileMenuButton()?.textContent ?? '').includes('ファイル') &&
+        (editMenuButton()?.textContent ?? '').includes('編集'),
+      'the whole toolbar speaks the picked language, not ' +
+        'only the menu it was picked in',
+    ),
+  );
+  outcomes.push(
+    checkNow(
+      'the toolbox categories are renamed',
+      toolboxCategoryNames(workspace).join('|') ===
+        '値|絵|音|計算|条件|名前|関数|リスト',
+      'the eight categories read in Japanese, in palette order',
+    ),
+  );
+  workspace.clear();
+  const circle = freshBlock(workspace, 'stroke_circle');
+  outcomes.push(
+    checkNow(
+      'a block’s label reads in Japanese',
+      circle.toString().includes('円'),
+      'a circle block built after the switch says 円, where ' +
+        'it said circle: the definitions were re-registered ' +
+        'under the Japanese table',
+    ),
+  );
+  workspace.clear();
+  outcomes.push(
+    checkNow(
+      'the language is stored as a shell setting',
+      window.localStorage.getItem('stroke.language') === 'ja' &&
+        (window as unknown as {strokeLanguage?: string}).strokeLanguage ===
+          'ja',
+      'the stroke.language key holds ja and the wire ' +
+        'publishes it - the glue stored what the shell picked',
+    ),
+  );
+  const reloaded = await reloadFacts();
+  outcomes.push(
+    checkNow(
+      'a reloaded page opens in the stored language',
+      reloaded.storedLanguage === 'ja' &&
+        (reloaded.settingsButtonText ?? '').includes('設定'),
+      'the second page’s store holds ja and its Settings ' +
+        'button already reads 設定, from the setting alone',
+    ),
+  );
+
+  // And back to English, the same way, leaving the page as
+  // found.
+  settingsMenuButton()?.click();
+  await expectCondition(
+    'the Settings menu opens for the way back',
+    'the list stands open, in Japanese',
+    () => settingsMenuList() !== null,
+  );
+  settingsMenuItems()[0]?.click();
+  await expectCondition(
+    'the Language submenu opens for the way back',
+    'the five names stand, Japanese checked',
+    () =>
+      settingsSubmenuItems()
+        .map((item) => item.textContent?.trim())
+        .join('|') === 'English|✓ 日本語|한국어|简体中文|繁體中文',
+  );
+  settingsSubmenuItems()[0]?.click();
+  outcomes.push(
+    await expectCondition(
+      'picking English restores the chrome',
+      'the Settings button reads Settings once more',
+      () =>
+        settingsMenuList() === null &&
+        (settingsMenuButton()?.textContent ?? '').includes('Settings'),
     ),
   );
 }

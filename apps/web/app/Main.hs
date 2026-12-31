@@ -65,6 +65,7 @@ import Stroke.Web.Types
   , Display (..)
   , EditMenuState (..)
   , FileMenuState (..)
+  , Language (..)
   , Model (..)
   , SettingsMenuState (..)
   )
@@ -81,6 +82,8 @@ import Stroke.Web.Wire
   , projectLoadFailedMessage
   , readBuildStamp
   , readColorMode
+  , readLanguage
+  , applyLanguage
   , sendTagReports
   , showAlert
   , stageClickSubscription
@@ -96,16 +99,17 @@ main :: IO ()
 main = do
   stamp <- readBuildStamp
   mode <- readColorMode
-  startApp defaultEvents (app stamp mode)
+  language <- readLanguage
+  startApp defaultEvents (app stamp mode language)
 
 -- | The shell as a Miso component: initial model, update, view,
 -- and the subscription that connects the editor. The build
 -- stamp is the view's, not the model's: it never changes while
 -- the page lives, so it is not state - it is a fact about the
 -- page, handed to the view once.
-app :: Text -> ColorMode -> App Model Action
-app stamp mode =
-  (component (initialModel mode) updateModel (viewModel stamp))
+app :: Text -> ColorMode -> Language -> App Model Action
+app stamp mode language =
+  (component (initialModel mode language) updateModel (viewModel stamp))
     { subs =
         [ workspaceSubscription
         , projectFileSubscription
@@ -117,8 +121,8 @@ app stamp mode =
 -- | The starting model: no program has been reported yet, the
 -- menu is closed, the workspace on record is the empty one
 -- the editor starts with, and the tempo is the starting one.
-initialModel :: ColorMode -> Model
-initialModel mode =
+initialModel :: ColorMode -> Language -> Model
+initialModel mode language =
   Model
     { display = WaitingForProgram
     , fileMenu = FileMenuClosed
@@ -126,6 +130,7 @@ initialModel mode =
     , editMenu = EditMenuClosed
     , turboMode = False
     , colorMode = mode
+    , language = language
     , currentWorkspace = emptyWorkspaceJson
     , activity = NoActivity
     , tempo = defaultTempo
@@ -239,6 +244,13 @@ updateModel action = case action of
     model <- use this
     this .= model {colorMode = picked, settingsMenu = SettingsMenuClosed}
     io_ (applyColorMode picked)
+  OpenLanguageMenu -> do
+    model <- use this
+    this .= model {settingsMenu = SettingsMenuLanguageOpen}
+  PickLanguage picked -> do
+    model <- use this
+    this .= model {language = picked, settingsMenu = SettingsMenuClosed}
+    io_ (applyLanguage picked)
   NewProject -> do
     model <- use this
     this .= model {fileMenu = FileMenuClosed}

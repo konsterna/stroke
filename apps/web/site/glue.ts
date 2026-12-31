@@ -47,21 +47,124 @@ const blockDefinitions: JsonBlockDefinition[] = [
   ...listsBlocks,
 ];
 
-Blockly.common.defineBlocksWithJsonArray(blockDefinitions);
+// ----------------------------------------------------------------
+// The language (ADR 0032): a shell setting with its own storage
+// key, kept the way the Color Mode is - the glue owns the whole
+// mechanism. The words themselves live in site/labels.ts, one
+// table per language, keyed by the English source string; this
+// section is only the setting's plumbing: read the stored
+// language before the blocks are defined (their labels are
+// resolved through the active table at definition time, and
+// the programmatic blocks resolve theirs when they are built),
+// publish it as window.strokeLanguage for the shell to read at
+// startup, and apply a change whole - definitions re-registered,
+// the workspace reloaded from its own serialization (which
+// names no word, so nothing about the program changes), the
+// toolbox renamed. The language never enters the project file.
 
-const toolbox = {
-  kind: 'categoryToolbox',
-  contents: [
-    valuesToolbox,
-    picturesToolbox,
-    soundToolbox,
-    arithmeticToolbox,
-    choiceToolbox,
-    bindingToolbox,
-    functionsToolbox,
-    listsToolbox,
-  ],
-};
+// The local storage key the language lives under.
+const LANGUAGE_STORAGE_KEY = 'stroke.language';
+
+// The stored language, read defensively: anything that is not
+// one of the known codes - a missing key, an unreadable store,
+// a value from another Stroke - is the source language.
+function strokeStoredLanguage(): LanguageCode {
+  try {
+    const stored = window.localStorage.getItem(LANGUAGE_STORAGE_KEY);
+    return stored !== null && isLanguageCode(stored) ? stored : 'en';
+  } catch {
+    return 'en';
+  }
+}
+
+// One dropdown argument in the active language: the visible
+// labels translated, the values - which the core parser reads -
+// untouched. Image labels are not words and pass through.
+function translateDropdown(argument: BlockArgument): BlockArgument {
+  if (argument.type !== 'field_dropdown') return argument;
+  return {
+    ...argument,
+    options: argument.options.map(([label, value]) =>
+      [typeof label === 'string' ? tr(label) : label, value] as const,
+    ),
+  };
+}
+
+// One block definition in the active language: its messages and
+// tooltip translated, its dropdowns by the helper above, and
+// everything else - types, checks, styles, the shapes of the
+// inputs - exactly as written in the category modules.
+function translateDefinition(
+  definition: JsonBlockDefinition,
+): JsonBlockDefinition {
+  return {
+    ...definition,
+    message0: tr(definition.message0),
+    ...(definition.message1 !== undefined
+      ? {message1: tr(definition.message1)}
+      : {}),
+    ...(definition.message2 !== undefined
+      ? {message2: tr(definition.message2)}
+      : {}),
+    ...(definition.message3 !== undefined
+      ? {message3: tr(definition.message3)}
+      : {}),
+    ...(definition.message4 !== undefined
+      ? {message4: tr(definition.message4)}
+      : {}),
+    args0: definition.args0.map(translateDropdown),
+    ...(definition.args1 !== undefined
+      ? {args1: definition.args1.map(translateDropdown)}
+      : {}),
+    ...(definition.args2 !== undefined
+      ? {args2: definition.args2.map(translateDropdown)}
+      : {}),
+    ...(definition.args3 !== undefined
+      ? {args3: definition.args3.map(translateDropdown)}
+      : {}),
+    ...(definition.args4 !== undefined
+      ? {args4: definition.args4.map(translateDropdown)}
+      : {}),
+    tooltip: tr(definition.tooltip),
+  };
+}
+
+// The block definitions in the active language, registered
+// with Blockly: at startup, and again on every language change.
+function registerBlockDefinitions(): void {
+  Blockly.common.defineBlocksWithJsonArray(
+    blockDefinitions.map(translateDefinition),
+  );
+}
+
+// The toolbox in the active language: the categories are the
+// category modules' own, with their names translated.
+function toolboxDefinition(): {
+  kind: string;
+  contents: ToolboxCategory[];
+} {
+  return {
+    kind: 'categoryToolbox',
+    contents: toolboxContents.map((category) => ({
+      ...category,
+      name: tr(category.name),
+    })),
+  };
+}
+
+const toolboxContents: ToolboxCategory[] = [
+  valuesToolbox,
+  picturesToolbox,
+  soundToolbox,
+  arithmeticToolbox,
+  choiceToolbox,
+  bindingToolbox,
+  functionsToolbox,
+  listsToolbox,
+];
+
+setActiveLanguage(strokeStoredLanguage());
+registerBlockDefinitions();
 
 // ----------------------------------------------------------------
 // Sound playback: the audio half of the shell's rendering of a
@@ -362,6 +465,49 @@ function strokeSetColorMode(mode: StrokeColorMode): void {
 window.strokeSetColorMode = strokeSetColorMode;
 window.strokeColorMode = strokeStoredColorMode();
 
+// The shell's call to change the language: store it, publish
+// it, and apply it whole, in that order. Applying re-registers
+// the block definitions under the new table, reloads the
+// workspace from its own serialization - the blocks are built
+// again and read the new table as they are built, the
+// programmatic ones in their init, the defined ones from the
+// new definitions - and renames the toolbox's categories. The
+// reload reports the same serialization the shell already
+// holds, which the shell passes over (ADR 0026, as amended):
+// no run stops, nothing is re-evaluated, only the words move.
+// The narrow layout's palette button is reworded for its
+// standing state, and the tag sheets are redrawn by the report
+// the reload causes, like any workspace report.
+function strokeSetLanguage(code: string): void {
+  if (!isLanguageCode(code)) return;
+  try {
+    window.localStorage.setItem(LANGUAGE_STORAGE_KEY, code);
+  } catch {
+    // Unavailable storage is a page that forgets the language
+    // on reload, not a broken editor; the language still
+    // applies now.
+  }
+  window.strokeLanguage = code;
+  setActiveLanguage(code);
+  registerBlockDefinitions();
+  if (workspace !== null) {
+    const saved = Blockly.serialization.workspaces.save(workspace);
+    workspace.clear();
+    Blockly.serialization.workspaces.load(saved, workspace);
+    workspace.updateToolbox(toolboxDefinition());
+  }
+  const paletteButton = document.getElementById('blocks-button');
+  if (paletteButton !== null) {
+    paletteButton.textContent =
+      paletteButton.getAttribute('aria-expanded') === 'true'
+        ? tr('Close')
+        : tr('Blocks');
+  }
+}
+
+window.strokeSetLanguage = strokeSetLanguage;
+window.strokeLanguage = strokeStoredLanguage();
+
 // The one name a downloaded project file is saved under: the
 // menu's projects are untitled in this phase (ADR 0021), so
 // the format's name is the file's.
@@ -637,7 +783,7 @@ function closeSheetChrome(): void {
   paletteSheetOpen = false;
   if (paletteBackdrop !== null) paletteBackdrop.hidden = true;
   if (paletteButton !== null) {
-    paletteButton.textContent = 'Blocks';
+    paletteButton.textContent = tr('Blocks');
     paletteButton.setAttribute('aria-expanded', 'false');
   }
 }
@@ -653,7 +799,7 @@ function showPaletteSheet(): void {
   paletteSheetOpen = true;
   if (paletteBackdrop !== null) paletteBackdrop.hidden = false;
   if (paletteButton !== null) {
-    paletteButton.textContent = 'Close';
+    paletteButton.textContent = tr('Close');
     paletteButton.setAttribute('aria-expanded', 'true');
   }
 }
@@ -701,7 +847,7 @@ function initEditor(): boolean {
   if (window.strokeOnWorkspaceChanged === undefined) return false;
 
   const injected = Blockly.inject(host, {
-    toolbox: toolbox,
+    toolbox: toolboxDefinition(),
     renderer: 'zelos',
     theme: strokeThemeForMode(strokeStoredColorMode()),
     sounds: false,
@@ -744,7 +890,7 @@ function initEditor(): boolean {
     paletteButton = document.createElement('button');
     paletteButton.id = 'blocks-button';
     paletteButton.type = 'button';
-    paletteButton.textContent = 'Blocks';
+    paletteButton.textContent = tr('Blocks');
     paletteButton.setAttribute('aria-expanded', 'false');
     paletteButton.addEventListener('click', () => {
       if (!narrowLayout) return;

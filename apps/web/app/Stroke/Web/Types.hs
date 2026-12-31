@@ -20,6 +20,7 @@ module Stroke.Web.Types
   , ActivityState (..)
   , FileMenuState (..)
   , ColorMode (..)
+  , Language (..)
   , SettingsMenuState (..)
   , EditMenuState (..)
   , TagNoteState (..)
@@ -97,15 +98,36 @@ data ColorMode
   | HighContrastColorMode
   deriving (Eq, Show)
 
+-- | A language the chrome can speak (ADR 0032). English is
+-- the source language - the words the product was written
+-- in, and the language a stored code this shell does not
+-- know falls back to. The other constructors are the
+-- translations the maintainer settled: Japanese first, then
+-- Korean and the two written Chinese standards - Mandarin
+-- in simplified characters, and Taiwan Mandarin in
+-- traditional. The words themselves, and the codes the glue
+-- stores, live in "Stroke.Web.Language"; this type is the
+-- shell's shared name for the choice, the way 'ColorMode'
+-- is. Five situations, five constructors.
+data Language
+  = EnglishLanguage
+  | JapaneseLanguage
+  | KoreanLanguage
+  | SimplifiedChineseLanguage
+  | TraditionalChineseLanguage
+  deriving (Eq, Show)
+
 -- | Whether the toolbar's Settings menu stands open, and
--- how far: closed, open, or open with the Color Mode item's
--- own submenu of two choices standing beside it (Scratch's
--- arrangement, ADR 0030). Three situations, three
+-- how far: closed, open, or open with one item's own
+-- submenu standing beside it - the Color Mode's two palettes
+-- (ADR 0030) or the Language's five languages (ADR 0032),
+-- Scratch's arrangement for both. Four situations, four
 -- constructors.
 data SettingsMenuState
   = SettingsMenuClosed
   | SettingsMenuOpen
   | SettingsMenuColorModeOpen
+  | SettingsMenuLanguageOpen
   deriving (Eq, Show)
 
 -- | Whether the toolbar's Edit menu stands open. A menu is
@@ -191,6 +213,7 @@ data Model = Model
   , editMenu :: EditMenuState
   , turboMode :: Bool
   , colorMode :: ColorMode
+  , language :: Language
   , currentWorkspace :: Text
   , activity :: ActivityState
   , tempo :: Int
@@ -230,6 +253,12 @@ data Action
   | -- | Pick a Color Mode: the shell records it and hands it
     -- to the glue, which stores and applies it (ADR 0030).
     PickColorMode ColorMode
+  | -- | Stand the Language item's submenu beside it (ADR 0032).
+    OpenLanguageMenu
+  | -- | Pick a language: the shell records it and hands it
+    -- to the glue, which stores it and rewords the whole
+    -- editor - blocks, toolbox, tag sheets - in it (ADR 0032).
+    PickLanguage Language
   | -- | Open or close the toolbar's Edit menu (ADR 0031),
     -- Turbo Mode's seat.
     ToggleEditMenu

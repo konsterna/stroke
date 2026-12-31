@@ -36,5 +36,5 @@
     "rootDir": ".",
     "outDir": "../.build"
   },
-  "include": ["glue.ts", "tags.ts", "tags/**/*.ts", "blocks/**/*.ts", "../types/**/*.d.ts"]
+  "include": ["glue.ts", "labels.ts", "tags.ts", "tags/**/*.ts", "blocks/**/*.ts", "../types/**/*.d.ts"]
 }
