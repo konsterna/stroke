@@ -6,6 +6,13 @@
 // the states' colours and glyphs, and the sizes both lay
 // out by, kept in one place so the two never drift apart.
 
+// The unreadable state's warning triangle (issue #95) wears
+// the same yellow in both palettes: the palette's own Yellow
+// filled, a deeper amber at its edge, and a dark amber mark
+// and label - the mark reads at 4.5:1 or better on either
+// paper, and yellow is the warning's colour in both modes
+// alike, so the fields stand in both records with one value.
+
 // The sheet's colours, in the two Color Modes (ADR 0030).
 // The look is one record the row and the sheet read at draw
 // time, so a mode switch is a field swap plus a redraw - the
@@ -27,6 +34,9 @@ interface SheetLook {
   stateColours: Record<TagNoteStateName, string>;
   verdictColours: Record<TagNoteStateName, string>;
   actual: string;
+  warningFill: string;
+  warningEdge: string;
+  warningText: string;
 }
 
 const SHEET_LOOK_DEFAULT: SheetLook = {
@@ -36,9 +46,22 @@ const SHEET_LOOK_DEFAULT: SheetLook = {
   text: '#263238',
   faded: '#5D6D7E',
   rope: '#7C8B6A',
-  stateColours: {holds: '#27AE60', misses: '#E74C3C', blind: '#95A5A6'},
-  verdictColours: {holds: '#1E8449', misses: '#C0392B', blind: '#5D6D7E'},
+  stateColours: {
+    holds: '#27AE60',
+    misses: '#E74C3C',
+    blind: '#95A5A6',
+    unreadable: '#F1C40F',
+  },
+  verdictColours: {
+    holds: '#1E8449',
+    misses: '#C0392B',
+    blind: '#5D6D7E',
+    unreadable: '#7D6608',
+  },
   actual: '#C0392B',
+  warningFill: '#F1C40F',
+  warningEdge: '#B7950B',
+  warningText: '#7D6608',
 };
 
 const SHEET_LOOK_HIGH_CONTRAST: SheetLook = {
@@ -48,9 +71,22 @@ const SHEET_LOOK_HIGH_CONTRAST: SheetLook = {
   text: '#263238',
   faded: '#5D6D7E',
   rope: '#4A5D3A',
-  stateColours: {holds: '#1A7A3C', misses: '#C0392B', blind: '#5D6D7E'},
-  verdictColours: {holds: '#17693A', misses: '#C0392B', blind: '#5D6D7E'},
+  stateColours: {
+    holds: '#1A7A3C',
+    misses: '#C0392B',
+    blind: '#5D6D7E',
+    unreadable: '#F1C40F',
+  },
+  verdictColours: {
+    holds: '#17693A',
+    misses: '#C0392B',
+    blind: '#5D6D7E',
+    unreadable: '#7D6608',
+  },
   actual: '#C0392B',
+  warningFill: '#F1C40F',
+  warningEdge: '#B7950B',
+  warningText: '#7D6608',
 };
 
 // The look the row and the sheet read: a copy of the standing
@@ -72,12 +108,16 @@ function setSheetColorMode(mode: StrokeColorMode): void {
   SHEET_LOOK.stateColours = source.stateColours;
   SHEET_LOOK.verdictColours = source.verdictColours;
   SHEET_LOOK.actual = source.actual;
+  SHEET_LOOK.warningFill = source.warningFill;
+  SHEET_LOOK.warningEdge = source.warningEdge;
+  SHEET_LOOK.warningText = source.warningText;
 }
 
 const STATE_GLYPHS: Record<TagNoteStateName, string> = {
   holds: '✓',
   misses: '✗',
   blind: '?',
+  unreadable: '!',
 };
 
 // The band's height, and the sheet's least widths: the band

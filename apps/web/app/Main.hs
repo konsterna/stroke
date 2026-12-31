@@ -50,6 +50,7 @@ import Stroke.Value (Value)
 import Stroke.Project (parseProjectFile)
 import Stroke.Event (Event (..), tickAtStep)
 import Stroke.Web.Format (describeEvalError, describeProjectError, formatValue)
+import Stroke.Web.Language (wordsFor)
 import Stroke.Web.Playback
   ( defaultTempo
   , fastestTempo
@@ -183,7 +184,7 @@ updateModel action = case action of
             , currentWorkspace = workspaceJson
             , activity = activityState
             }
-        io_ (sendTagReports (presentTags workspaceJson))
+        io_ (sendTagReports (presentTags (wordsFor (language model)) workspaceJson))
   PlaySound sound -> do
     model <- use this
     io_ (playSound (tempo model) sound)
@@ -251,6 +252,13 @@ updateModel action = case action of
     model <- use this
     this .= model {language = picked, settingsMenu = SettingsMenuClosed}
     io_ (applyLanguage picked)
+    -- The tag sheets are worded by the shell, so a language
+    -- change rewords them - but the reload the glue answers
+    -- with reports the standing serialization unchanged,
+    -- which WorkspaceChanged passes over (ADR 0026, as
+    -- amended), so the reports are re-sent from here, in
+    -- the new language, for the standing workspace.
+    io_ (sendTagReports (presentTags (wordsFor picked) (currentWorkspace model)))
   NewProject -> do
     model <- use this
     this .= model {fileMenu = FileMenuClosed}

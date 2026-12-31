@@ -42,6 +42,7 @@ import Stroke.Tag
   , TagOutcome (..)
   )
 import Stroke.Value (Value (..), ValueKind (..))
+import Stroke.Web.Language (Words (..))
 import Stroke.Web.Types (TagNoteState (..))
 
 -- | A value, written the way a learner should read it: exact
@@ -171,61 +172,73 @@ givenBindings = go
 -- struck claim, so a miss corrects itself in its one line
 -- and no sentence stands under it; and the words under the
 -- claim, which only a claim that cannot be checked has -
--- its reason, in the same sentences the console uses for
--- the same refusals. A claim that holds has neither part:
--- the check mark is the whole verdict.
-describeTagOutcome :: TagOutcome -> (TagNoteState, Maybe Text, Text)
-describeTagOutcome outcome = case outcome of
+-- its reason, in the sheet's own sentences, in the standing
+-- language (ADR 0032, as amended for issue #93); a reason
+-- that is the program's own refusal keeps the console's
+-- sentence for it, quoted. A tag that could not be read is
+-- its own state, not a blindness among the others: its
+-- words are the short label the warning chip stands beside
+-- (issue #95). A claim that holds has neither part: the
+-- check mark is the whole verdict.
+describeTagOutcome :: Words -> TagOutcome -> (TagNoteState, Maybe Text, Text)
+describeTagOutcome words outcome = case outcome of
   Holds -> (TagNoteHolds, Nothing, "")
   DoesNotHold actual -> (TagNoteMisses, Just (formatValue actual), "")
-  CannotCheck blindness ->
-    (TagNoteBlind, Nothing, describeTagBlindness blindness)
+  CannotCheck blindness -> case blindness of
+    TagUnreadable _ ->
+      (TagNoteUnreadable, Nothing, describeTagBlindness words blindness)
+    _ -> (TagNoteBlind, Nothing, describeTagBlindness words blindness)
 
--- | Why a tag cannot be checked, in words: a tag that could
--- not be read says so; a block that cannot be read, or a
--- program that refuses, says what the console would say for
--- the same refusal; an answer of an unclaimable kind names
--- the kind, and the "yet" is honest - those claim forms are
--- a later form of tag (ADR 0027), not a refusal forever.
-describeTagBlindness :: TagBlindness -> Text
-describeTagBlindness blindness = case blindness of
-  TagUnreadable _ -> "this tag could not be read"
+-- | Why a tag cannot be checked, in words, in the standing
+-- language: a tag that could not be read carries the short
+-- label; a block that cannot be read, or a program that
+-- refuses, says what the console would say for the same
+-- refusal, in the console's English; an answer of an
+-- unclaimable kind names the kind, and the "yet" is honest
+-- - those claim forms are a later form of tag (ADR 0027),
+-- not a refusal forever.
+describeTagBlindness :: Words -> TagBlindness -> Text
+describeTagBlindness words blindness = case blindness of
+  TagUnreadable _ -> tagInvalidWord words
   ProgramUnreadable refusal -> describeBlocklyError refusal
   ProgramRefused refusal -> describeEvalError refusal
   UncheckableAnswer kind ->
-    "tags cannot check " <> kindName kind <> " yet"
+    tagCannotCheckPrefixWord words
+      <> kindName words kind
+      <> tagCannotCheckSuffixWord words
   GivenToNonFunction kind ->
-    "this block's answer is " <> kindName kind <> ", not a function"
-  GivenToActivity ->
-    "this tag gives an input, but an activity takes events"
-  EventsOnNonActivity ->
-    "this tag gives events, but this block is not an activity"
+    tagNotFunctionPrefixWord words
+      <> kindName words kind
+      <> tagNotFunctionSuffixWord words
+  GivenToActivity -> tagGivenToActivityWord words
+  EventsOnNonActivity -> tagEventsOnNonActivityWord words
   TickOffTheStep seconds ->
-    "a tick of "
+    tagTickPrefixWord words
       <> formatNumber seconds
       <> " "
-      <> secondsWord seconds
-      <> " is not a whole number of clock ticks"
+      <> secondsWord words seconds
+      <> tagTickSuffixWord words
 
 -- | The word for a span of seconds: the singular for exactly
 -- one, the plural otherwise, as 'beatsWord' words a span of
 -- beats.
-secondsWord :: Rational -> Text
-secondsWord total = if total == 1 then "second" else "seconds"
+secondsWord :: Words -> Rational -> Text
+secondsWord words total =
+  if total == 1 then tagSecondWord words else tagSecondsWord words
 
 -- | A value's kind, named the way a sentence names it: with
 -- its article, as a learner would say it.
-kindName :: ValueKind -> Text
-kindName kind = case kind of
-  KindNumber -> "a number"
-  KindText -> "a text"
-  KindBool -> "a boolean"
-  KindList -> "a list"
-  KindPicture -> "a picture"
-  KindColor -> "a color"
-  KindSound -> "a sound"
-  KindEvent -> "an event"
-  KindFunction -> "a function"
+kindName :: Words -> ValueKind -> Text
+kindName words kind = case kind of
+  KindNumber -> tagKindNumberWord words
+  KindText -> tagKindTextWord words
+  KindBool -> tagKindBoolWord words
+  KindList -> tagKindListWord words
+  KindPicture -> tagKindPictureWord words
+  KindColor -> tagKindColorWord words
+  KindSound -> tagKindSoundWord words
+  KindEvent -> tagKindEventWord words
+  KindFunction -> tagKindFunctionWord words
 
 -- | A parse refusal, written for a learner: what was wrong, named
 -- in the same words the editor uses.

@@ -939,16 +939,86 @@ export async function runTagChecks(
   outcomes.push(
     await expectCondition(
       'a corrupt tag is reported on its sheet',
-      'a sheet on the block holds a row saying the tag could not be read',
+      'a sheet on the block holds the unreadable row: the ' +
+        'warning triangle for a chip, the short label ' +
+        '“Invalid Expression” standing on the claim’s own ' +
+        'line, and no claim above it (issues #93, #95)',
+      () => {
+        const sheets = sheetsOf('block-corrupt');
+        if (sheets.length !== 1) return false;
+        const rows = rowsOf(sheets[0]!);
+        if (rows.length !== 1) return false;
+        const row = rows[0]!;
+        const warning = row.querySelector(
+          '.stroke-tag-warning',
+        ) as SVGPathElement | null;
+        return (
+          rowState(row) === 'unreadable' &&
+          belowOf(row) === 'Invalid Expression' &&
+          answerOf(row) === '' &&
+          warning !== null &&
+          warning.style.display !== 'none' &&
+          row.querySelector('.stroke-tag-below')?.getAttribute('y') ===
+            '19'
+        );
+      },
+    ),
+  );
+  // The unreadable face speaks the standing language: the
+  // label is the sheet's own word, carried in the shell's
+  // Words, so the menu's switch rewords it like the chrome
+  // (issue #93).
+  const menuItemsWhenOpen = async (
+    selector: string,
+  ): Promise<NodeListOf<HTMLElement>> => {
+    for (let attempt = 0; attempt < 50; attempt++) {
+      const items = document.querySelectorAll<HTMLElement>(selector);
+      if (items.length > 0) return items;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    return document.querySelectorAll<HTMLElement>(selector);
+  };
+  const pickLanguageFromMenu = async (index: number): Promise<void> => {
+    document
+      .querySelector<HTMLElement>('.settings-menu-button')
+      ?.click();
+    const settingsItems = await menuItemsWhenOpen(
+      '.settings-menu-list > .settings-menu-item',
+    );
+    settingsItems[0]?.click();
+    const languageItems = await menuItemsWhenOpen(
+      '.settings-submenu-list .settings-menu-item',
+    );
+    languageItems[index]?.click();
+  };
+  await pickLanguageFromMenu(1);
+  outcomes.push(
+    await expectCondition(
+      'the unreadable label reads in Japanese',
+      'the sheet’s row says 式エラー under the warning ' +
+        'triangle, the state unchanged',
       () => {
         const sheets = sheetsOf('block-corrupt');
         if (sheets.length !== 1) return false;
         const rows = rowsOf(sheets[0]!);
         return (
           rows.length === 1 &&
-          belowOf(rows[0]!).includes('this tag could not be read') &&
-          rowState(rows[0]!) === 'blind'
+          rowState(rows[0]!) === 'unreadable' &&
+          belowOf(rows[0]!) === '式エラー'
         );
+      },
+    ),
+  );
+  await pickLanguageFromMenu(0);
+  outcomes.push(
+    await expectCondition(
+      'the unreadable label reads in English again',
+      'the switch back rewords the sheet too',
+      () => {
+        const sheets = sheetsOf('block-corrupt');
+        if (sheets.length !== 1) return false;
+        const rows = rowsOf(sheets[0]!);
+        return rows.length === 1 && belowOf(rows[0]!) === 'Invalid Expression';
       },
     ),
   );

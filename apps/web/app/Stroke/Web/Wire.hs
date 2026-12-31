@@ -196,6 +196,7 @@ sendTagReports reports = do
       TagNoteHolds -> "holds" :: Text
       TagNoteMisses -> "misses" :: Text
       TagNoteBlind -> "blind" :: Text
+      TagNoteUnreadable -> "unreadable" :: Text
     kindWireName kind = case kind of
       KindNumber -> "number" :: Text
       KindText -> "text"

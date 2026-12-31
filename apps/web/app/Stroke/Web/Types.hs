@@ -148,6 +148,7 @@ data TagNoteState
   = TagNoteHolds
   | TagNoteMisses
   | TagNoteBlind
+  | TagNoteUnreadable
   deriving (Eq, Show)
 
 -- | One tag, worded for its note, in the parts the
