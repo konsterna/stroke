@@ -487,15 +487,21 @@ export async function runSettingsMenuChecks(
   );
   outcomes.push(
     checkNow(
-      'the Color Mode item and its choices carry wheel icons',
-      settingsMenuItems()[0]?.querySelectorAll('svg.color-mode-icon path')
-        .length === 6 &&
-        settingsSubmenuItems().every(
-          (item) =>
-            item.querySelectorAll('svg.color-mode-icon path').length === 6,
-        ),
-      'a six-segment wheel stands before the Color Mode word ' +
-        'and before each palette’s name, in the palette it names',
+      'the Color Mode item and its choices carry Lucide icons',
+      settingsMenuItems()[0]?.querySelector('svg[data-icon="palette"]') !==
+        null &&
+        settingsMenuItems()[0]?.querySelector(
+          'svg[data-icon="chevron-right"]',
+        ) !== null &&
+        settingsSubmenuItems()[0]?.querySelector('svg[data-icon="palette"]') !==
+          null &&
+        settingsSubmenuItems()[1]?.querySelector(
+          'svg[data-icon="contrast"]',
+        ) !== null,
+      'the palette stands before the Color Mode word and ' +
+        'before Default’s name, the contrast circle before ' +
+        'High Contrast’s, and the chevron at the item’s end - ' +
+        'one icon family through the menu (ADR 0030)',
     ),
   );
   settingsSubmenuItems()

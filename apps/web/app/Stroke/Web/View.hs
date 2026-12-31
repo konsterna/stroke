@@ -20,6 +20,7 @@ module Stroke.Web.View (viewModel) where
 import Data.Text (Text)
 import qualified Data.Text as Text
 import Miso (MisoString, View, ms, text)
+import Miso.Types (Attribute)
 import qualified Miso.Html as H
 import Miso.Html.Event (onClick)
 import Miso.Html.Property (alt_, class_, id_, src_)
@@ -222,7 +223,7 @@ settingsMenuDropdownViews state mode = case state of
         [ class_ (ms settingsMenuItemClass)
         , onClick OpenColorModeMenu
         ]
-        [ colorWheelSvg defaultWheelSegments
+        [ paletteIcon
         , text "Color Mode"
         , submenuCaretSvg
         ]
@@ -246,9 +247,10 @@ colorModeSubmenuViews state mode = case state of
   _ -> []
 
 -- | One palette in the Color Mode submenu: a check when it
--- is the palette the page stands in, the palette's own wheel
--- icon, and its name - Scratch's arrangement of the three
--- (ADR 0030).
+-- is the palette the page stands in, the palette's icon, and
+-- its name - Scratch's arrangement of the three (ADR 0030).
+-- Default's icon is the palette; High Contrast's is the
+-- half-dark circle that says what the mode does.
 colorModeChoiceView ::
   ColorMode -> ColorMode -> Text -> View context props Model Action
 colorModeChoiceView standing choice label =
@@ -257,139 +259,111 @@ colorModeChoiceView standing choice label =
     , onClick (PickColorMode choice)
     ]
     [ text (ms check)
-    , colorWheelSvg segments
+    , icon
     , text (ms label)
     ]
   where
     check = if standing == choice then "\10003 " else ""
-    segments = case choice of
-      DefaultColorMode -> defaultWheelSegments
-      HighContrastColorMode -> highContrastWheelSegments
+    icon = case choice of
+      DefaultColorMode -> paletteIcon
+      HighContrastColorMode -> contrastIcon
 
--- | The wheel icon's segments in the default palette: six
--- of the categories' own colours, in the strip's order.
-defaultWheelSegments :: [Text]
-defaultWheelSegments =
-  ["#5b67a5", "#a55b99", "#86a55b", "#5ba55b", "#a58c5b", "#805ba5"]
-
--- | The wheel icon's segments in the high-contrast palette:
--- the same six categories, darkened as the mode darkens
--- them (ADR 0030's table).
-highContrastWheelSegments :: [Text]
-highContrastWheelSegments =
-  ["#5b67a5", "#a55b99", "#657c44", "#478147", "#86724a", "#805ba5"]
-
--- | A colour wheel: six wedges of the given colours around
--- a centre, each separated by a hair of white - an original
--- drawing in the idiom of Scratch's Color Mode icon, in
--- Stroke's own colours, never Scratch's asset (ADR 0006).
-colorWheelSvg :: [Text] -> View context props Model Action
-colorWheelSvg segments =
+-- | The shell's UI icons are Lucide's (lucide-static
+-- 1.97.0, ISC licence; the icons in use are named in
+-- ADR 0030): one family, drawn on the 24-grid at a 2-unit
+-- stroke in the current colour, so every glyph in the
+-- chrome shares one hand and one weight. Their path data
+-- stands in this file as data, credited in the ADR; the
+-- arrangement they stand in is Scratch's, the drawings are
+-- the library's, and no Scratch asset is used (ADR 0006).
+-- This function is the frame every one of them hangs in:
+-- the shared viewBox and stroke, the icon's name for the
+-- page to read, and any attributes the seat adds.
+lucideIcon ::
+  Text ->
+  [Attribute Model Action] ->
+  [View context props Model Action] ->
+  View context props Model Action
+lucideIcon name extraAttributes children =
   S.svg_
-    [ SP.viewBox_ "0 0 24 24"
-    , class_ (ms colorModeIconClass)
-    ]
-    [ S.path_
-        [ SP.d_ (ms wedge)
-        , SP.fill_ (ms segment)
-        , textProp "stroke" "#ffffff"
-        , textProp "stroke-width" "0.75"
-        ]
-    | (wedge, segment) <- zip wheelWedges segments
-    ]
+    ( [ SP.viewBox_ "0 0 24 24"
+      , textProp "fill" "none"
+      , textProp "stroke" "currentColor"
+      , textProp "stroke-width" "2"
+      , textProp "stroke-linecap" "round"
+      , textProp "stroke-linejoin" "round"
+      , textProp "data-icon" (ms name)
+      ]
+        ++ extraAttributes
+    )
+    children
 
--- | The six wedge paths of the wheel, on the 24-grid: from
--- the centre out to a radius of 9 and along the arc, at
--- sixty-degree steps from the top.
-wheelWedges :: [Text]
-wheelWedges =
-  [ "M12 12 L12.00 3.00 A9 9 0 0 1 19.79 7.50 Z"
-  , "M12 12 L19.79 7.50 A9 9 0 0 1 19.79 16.50 Z"
-  , "M12 12 L19.79 16.50 A9 9 0 0 1 12.00 21.00 Z"
-  , "M12 12 L12.00 21.00 A9 9 0 0 1 4.21 16.50 Z"
-  , "M12 12 L4.21 16.50 A9 9 0 0 1 4.21 7.50 Z"
-  , "M12 12 L4.21 7.50 A9 9 0 0 1 12.00 3.00 Z"
-  ]
-
--- | The Settings button's glyph: a gear as a ring with eight
--- short spokes - an original in the menu-button idiom, drawn
--- in the button's own colour like the File glyph (ADR 0006).
+-- | The Settings button's glyph: Lucide's settings icon -
+-- a toothed wheel around a centre circle.
 gearGlyphSvg :: View context props Model Action
 gearGlyphSvg =
-  S.svg_
-    [ SP.viewBox_ "0 0 24 24"
-    , textProp "fill" "none"
-    , textProp "stroke" "currentColor"
-    , textProp "stroke-width" "2"
-    , textProp "stroke-linecap" "round"
+  lucideIcon "settings" []
+    [ S.path_
+        [ SP.d_
+            "M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"
+        ]
+    , S.circle_ [SP.cx_ "12", SP.cy_ "12", SP.r_ "3"]
     ]
-    ( S.circle_ [SP.cx_ "12", SP.cy_ "12", SP.r_ "3.2"]
-        : [ S.line_
-              [ SP.x1_ x1
-              , SP.y1_ y1
-              , SP.x2_ x2
-              , SP.y2_ y2
+
+-- | The Color Mode item's icon, and Default's: Lucide's
+-- palette - the board, with its four paint dots filled.
+paletteIcon :: View context props Model Action
+paletteIcon =
+  lucideIcon "palette" [class_ (ms colorModeIconClass)]
+    ( S.path_
+        [ SP.d_
+            "M12 22a1 1 0 0 1 0-20 10 9 0 0 1 10 9 5 5 0 0 1-5 5h-2.25a1.75 1.75 0 0 0-1.4 2.8l.3.4a1.75 1.75 0 0 1-1.4 2.8z"
+        ]
+        : [ S.circle_
+              [ SP.cx_ (ms cx)
+              , SP.cy_ (ms cy)
+              , SP.r_ ".5"
+              , textProp "fill" "currentColor"
               ]
-          | (x1, y1, x2, y2) <- gearSpokes
+          | (cx, cy) <- [("13.5", "6.5"), ("17.5", "10.5"), ("6.5", "12.5"), ("8.5", "7.5")]
           ]
     )
 
--- | The gear's eight spokes, as (x1, y1, x2, y2) on the
--- 24-grid: from the ring's edge outward, at the compass
--- points and the diagonals between them.
-gearSpokes :: [(MisoString, MisoString, MisoString, MisoString)]
-gearSpokes =
-  [ ("12", "4.5", "12", "7.5")
-  , ("12", "16.5", "12", "19.5")
-  , ("4.5", "12", "7.5", "12")
-  , ("16.5", "12", "19.5", "12")
-  , ("6.7", "6.7", "8.8", "8.8")
-  , ("15.2", "15.2", "17.3", "17.3")
-  , ("17.3", "6.7", "15.2", "8.8")
-  , ("8.8", "15.2", "6.7", "17.3")
-  ]
+-- | High Contrast's icon in the submenu: Lucide's contrast
+-- - a circle, its right half filled by the path the icon
+-- draws across it.
+contrastIcon :: View context props Model Action
+contrastIcon =
+  lucideIcon "contrast" [class_ (ms colorModeIconClass)]
+    [ S.circle_ [SP.cx_ "12", SP.cy_ "12", SP.r_ "10"]
+    , S.path_ [SP.d_ "M12 18a6 6 0 0 0 0-12z"]
+    ]
 
--- | The Color Mode item's submenu caret: a small filled
--- triangle pointing right, where the File button's caret
--- points down - the direction the submenu opens.
+-- | The Color Mode item's submenu caret: Lucide's
+-- chevron-right, at the item's right end.
 submenuCaretSvg :: View context props Model Action
 submenuCaretSvg =
-  S.svg_
-    [ SP.viewBox_ "0 0 24 24"
-    , textProp "fill" "currentColor"
-    , class_ (ms submenuCaretClass)
-    ]
-    [S.path_ [SP.d_ "M8 5l8 7-8 7z"]]
+  lucideIcon "chevron-right" [class_ (ms submenuCaretClass)]
+    [S.path_ [SP.d_ "m9 18 6-6-6-6"]]
 
--- | The File button's glyph: a page with a folded corner,
--- drawn as two strokes - an original in the menu-button
--- idiom, not Scratch's artwork (ADR 0006). The strokes take
--- the button's own colour, so the glyph sits in the bar's
--- palette rather than bringing one of its own.
+-- | The File button's glyph: Lucide's file icon - a page
+-- with a folded corner, in the same family as the Settings
+-- glyph, taking the button's own colour.
 fileGlyphSvg :: View context props Model Action
 fileGlyphSvg =
-  S.svg_
-    [ SP.viewBox_ "0 0 24 24"
-    , textProp "fill" "none"
-    , textProp "stroke" "currentColor"
-    , textProp "stroke-width" "2"
-    , textProp "stroke-linecap" "round"
-    , textProp "stroke-linejoin" "round"
-    ]
-    [ S.path_ [SP.d_ "M6 3h8l4 4v14H6z"]
-    , S.path_ [SP.d_ "M14 3v4h4"]
+  lucideIcon "file" []
+    [ S.path_
+        [ SP.d_
+            "M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"
+        ]
+    , S.path_ [SP.d_ "M14 2v5a1 1 0 0 0 1 1h5"]
     ]
 
--- | The File button's caret: a small filled triangle, drawn
--- small inside its own box so it reads as a caret beside the
--- word, not a second glyph competing with the document.
+-- | The menu buttons' caret: Lucide's chevron-down, small
+-- beside the word.
 caretSvg :: View context props Model Action
 caretSvg =
-  S.svg_
-    [ SP.viewBox_ "0 0 24 24"
-    , textProp "fill" "currentColor"
-    ]
-    [S.path_ [SP.d_ "M8 9.5h8l-4 5.5z"]]
+  lucideIcon "chevron-down" [] [S.path_ [SP.d_ "m6 9 6 6 6-6"]]
 
 -- | The console's text for each display state. A picture is
 -- named in the console like any other value - the console

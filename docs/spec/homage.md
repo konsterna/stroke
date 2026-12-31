@@ -46,8 +46,9 @@ the two menus, in Scratch's order: first the Settings menu
 (ADR 0030) - a gear button with the word Settings, opening a
 list whose one item is the Color Mode, with a submenu of the
 two palettes, Default and High Contrast, the standing one
-checked, each item and each palette carrying an original
-wheel icon in the palette it names - and then the File menu
+checked, the item and each palette carrying its icon from
+the shell's one icon family, Lucide (ADR 0030) - and then
+the File menu
 (ADR 0021), modelled on Scratch's screen menu: a menu button
 with an original document glyph, the word File, and a caret,
 opening a list of exactly the three things a learner can do
