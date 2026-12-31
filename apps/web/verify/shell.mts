@@ -765,6 +765,33 @@ declare const LABEL_TABLES: Readonly<
 declare const LABEL_KEYS: readonly string[];
 declare const LANGUAGE_CODES: readonly string[];
 
+
+// Whether every category circle carries its own glyph rather
+// than the plain dot an unknown category falls back to: the
+// dot is the one-child svg, a circle of radius 3. The glyph
+// is keyed by the category's style name, not its displayed
+// name, so it must survive translation (issue #91).
+const categoryGlyphsAreDrawn = (): boolean => {
+  const rows = Array.from(
+    document.querySelectorAll('.blocklyToolboxCategory'),
+  );
+  return (
+    rows.length === 8 &&
+    rows.every((row) => {
+      const svg = row.querySelector('.stroke-category-circle svg');
+      if (svg === null) return false;
+      const children = Array.from(svg.children);
+      const only = children[0];
+      const isPlainDot =
+        children.length === 1 &&
+        only !== undefined &&
+        only.tagName === 'circle' &&
+        only.getAttribute('r') === '3';
+      return !isPlainDot;
+    })
+  );
+};
+
 // The language checks (ADR 0032): the Settings menu's second
 // item and its submenu, the tables' parity, and the switch
 // itself judged where it lands - the chrome's words, the
@@ -793,6 +820,15 @@ export async function runLanguageChecks(
       }),
       'five tables, one key set, no empty word: a language is ' +
         'a table, and a table is complete or the build is not',
+    ),
+  );
+
+  outcomes.push(
+    checkNow(
+      'every category circle carries its glyph in English',
+      categoryGlyphsAreDrawn(),
+      'no circle falls back to the plain dot: the glyph is ' +
+        'keyed by the category’s style name, not its name',
     ),
   );
 
@@ -859,6 +895,15 @@ export async function runLanguageChecks(
       toolboxCategoryNames(workspace).join('|') ===
         '値|絵|音|計算|条件|名前|関数|リスト',
       'the eight categories read in Japanese, in palette order',
+    ),
+  );
+  outcomes.push(
+    checkNow(
+      'every category circle still carries its glyph in Japanese',
+      categoryGlyphsAreDrawn(),
+      'the glyphs are keyed by style name, so translation ' +
+        'renames the labels and leaves the marks standing ' +
+        '(issue #91)',
     ),
   );
   workspace.clear();

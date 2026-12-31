@@ -21,13 +21,21 @@
 // A category this file does not know gets a plain dot, so a new
 // category still renders until its glyph is drawn.
 //
+// The glyph is keyed by the category's style name
+// (values_category, pictures_category, ...), never by its
+// displayed name: since localization (ADR 0032) the name is a
+// translated label - 値 in Japanese, 값 in Korean - while the
+// style name is the category's identity in every language.
+// Keying on the name made every glyph fall back to the plain
+// dot in any language but English (issue #91).
+//
 // Like the rest of the glue, this file is a plain script, not a
 // module: index.html loads it after defs.js and before glue.js,
 // and registering the class is a load-time act - it must have
 // happened before glue.ts injects the editor and the toolbox is
 // built from these categories.
 
-function categoryGlyphSvg(name: string): string {
+function categoryGlyphSvg(styleName: string): string {
   const open =
     '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">';
   const close = '</svg>';
@@ -43,17 +51,17 @@ function categoryGlyphSvg(name: string): string {
     close;
   const stroke =
     'stroke="#ffffff" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"';
-  switch (name) {
-    case 'Values':
+  switch (styleName) {
+    case 'values_category':
       return text('123', 8, 15);
-    case 'Pictures':
+    case 'pictures_category':
       return (
         open +
         '<circle cx="8.6" cy="8.6" r="3" fill="#ffffff"/>' +
         '<path d="M3.5 20.5 L9.5 13.5 L13.5 17.5 L16.5 14.5 L20.5 20.5 Z" fill="#ffffff"/>' +
         close
       );
-    case 'Sound':
+    case 'sound_category':
       // A quarter note: an oval head, tilted, a stem rising
       // from its right side, and a flag curving off the stem.
       return (
@@ -64,9 +72,9 @@ function categoryGlyphSvg(name: string): string {
         '/>' +
         close
       );
-    case 'Arithmetic':
+    case 'arithmetic_category':
       return text('+', 17, 17.5);
-    case 'Choice':
+    case 'choice_category':
       return (
         open +
         '<path d="M12 4 V10 M12 10 L6 16 M12 10 L18 16" ' +
@@ -75,14 +83,14 @@ function categoryGlyphSvg(name: string): string {
         '<circle cx="18" cy="18.6" r="1.8" fill="#ffffff"/>' +
         close
       );
-    case 'Binding':
+    case 'binding_category':
       return (
         open +
         '<rect x="6" y="8.4" width="12" height="2.4" rx="1.2" fill="#ffffff"/>' +
         '<rect x="6" y="13.2" width="12" height="2.4" rx="1.2" fill="#ffffff"/>' +
         close
       );
-    case 'Functions':
+    case 'functions_category':
       return (
         open +
         '<path d="M4.5 12 H19 M13.8 6.2 L19.5 12 L13.8 17.8" ' +
@@ -90,7 +98,7 @@ function categoryGlyphSvg(name: string): string {
         '/>' +
         close
       );
-    case 'Lists': {
+    case 'lists_category': {
       const rows = [6.4, 12, 17.6]
         .map(
           (y) =>
@@ -111,14 +119,18 @@ function categoryGlyphSvg(name: string): string {
 // A toolbox category that renders its icon as the Scratch-style
 // circle: the category colour fills the circle (Blockly has
 // already parsed colour_ to a hex string by the time the DOM is
-// created), and the glyph for the category's name sits inside it.
+// created), and the glyph for the category's style name - its
+// language-independent identity, carried on the definition the
+// category was built from - sits inside it.
 // The name label is Blockly's own, unchanged; style.css arranges
 // circle over label and dresses the selected state.
 class StrokeToolboxCategory extends Blockly.ToolboxCategory {
   protected override createIconDom_(): Element {
     const icon = super.createIconDom_();
     icon.classList.add('stroke-category-circle');
-    icon.innerHTML = categoryGlyphSvg(this.name_);
+    icon.innerHTML = categoryGlyphSvg(
+      this.toolboxItemDef_.categorystyle ?? '',
+    );
     if (icon instanceof HTMLElement) {
       icon.style.backgroundColor = this.colour_;
       icon.style.display = 'inline-flex';
