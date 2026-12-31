@@ -57,6 +57,7 @@ interface StrokeDriver {
     blockCount: number;
     highContrastRoot: boolean;
     storedColorMode: string | null;
+    turboMode: boolean;
   }>;
   finish: (failures: number) => Promise<void>;
 }
@@ -155,6 +156,7 @@ export async function reloadFacts(): Promise<{
   blockCount: number;
   highContrastRoot: boolean;
   storedColorMode: string | null;
+  turboMode: boolean;
 }> {
   return driver.__strokeReloadFacts();
 }

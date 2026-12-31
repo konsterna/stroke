@@ -18,6 +18,8 @@ import {
   activityTick,
   checkNow,
   consoleText,
+  editMenuButton,
+  editMenuItems,
   expectCondition,
   expectConsole,
   harnessAlerts,
@@ -28,6 +30,7 @@ import {
   sleep,
   stageClick,
   stagePicture,
+  turboModeFlag,
 } from './harness.mts';
 
 // The samples, in the order examples/README.md presents
@@ -391,6 +394,81 @@ export async function runExampleChecks(
           ),
         `the ball stands at x ${resting}, the model the ` +
           'console names',
+      ),
+    );
+
+    // The same ball, turboed (ADR 0031): Turbo Mode on, the
+    // activity reset to its start, and the run driven by the
+    // page's timer alone - no ticks delivered by hand. The
+    // burst inside the timer's calls must carry the ball
+    // through the same landmarks - away from the edge, then
+    // wrapped back to it - inside a second, where the plain
+    // rate needs some forty ticks, over a second and a third
+    // of timer time, to wrap once. The states are the plain
+    // run's states; only the painting between them is skipped.
+    editMenuButton()?.click();
+    outcomes.push(
+      await expectCondition(
+        'the Edit menu opens over the ball',
+        'the Turbo Mode item stands in the list',
+        () => editMenuItems().length === 1,
+      ),
+    );
+    editMenuItems()[0]?.click();
+    outcomes.push(
+      await expectCondition(
+        'turbo stands on for the ball',
+        'the wire published the mode when the item was picked',
+        () => turboModeFlag(),
+      ),
+    );
+    activityControl('↺ Reset')?.click();
+    outcomes.push(await expectConsole(name, '= -90'));
+    await startRun(outcomes, name);
+    // The landmarks, judged as the plain run's check judges
+    // them, with one allowance for the burst's speed: a burst
+    // can carry the ball past the edge between two polls, so
+    // the wrap shows itself either as the edge value itself
+    // or as the value falling - the wrap is the only fall the
+    // ball ever makes.
+    let turboMoved = false;
+    let turboWrapped = false;
+    let previous: number | null = null;
+    const turboDeadline = Date.now() + 1000;
+    while (Date.now() < turboDeadline && !turboWrapped) {
+      await sleep(25);
+      const value = consoleNumber();
+      if (value !== null && value > -90) turboMoved = true;
+      if (turboMoved && value === -90) turboWrapped = true;
+      if (previous !== null && value !== null && value < previous) {
+        turboWrapped = true;
+      }
+      if (value !== null) previous = value;
+    }
+    outcomes.push(
+      checkNow(
+        'the turboed ball drifts and wraps within a second',
+        turboMoved && turboWrapped,
+        turboWrapped
+          ? 'the model left -90 and came back to it on the ' +
+            'timer alone, inside the second'
+          : 'the ball did not complete its wrap inside the ' +
+            'second turbo allows it',
+      ),
+    );
+    await stopRun(outcomes, name);
+    editMenuButton()?.click();
+    await expectCondition(
+      'the Edit menu opens for the way back',
+      'the Turbo Mode item stands in the list',
+      () => editMenuItems().length === 1,
+    );
+    editMenuItems()[0]?.click();
+    outcomes.push(
+      await expectCondition(
+        'turbo stands down after the ball',
+        'the published flag is false once more',
+        () => !turboModeFlag(),
       ),
     );
   }

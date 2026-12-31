@@ -36,6 +36,10 @@ module Stroke.Web.Classes
   , settingsSubmenuListClass
   , colorModeIconClass
   , submenuCaretClass
+  , editMenuClass
+  , editMenuButtonClass
+  , editMenuListClass
+  , editMenuItemClass
   , menuScrimClass
   , buildStampClass
   , rightColumnClass
@@ -157,6 +161,28 @@ colorModeIconClass = "color-mode-icon"
 -- the small right-pointing triangle at the item's right end.
 submenuCaretClass :: Text
 submenuCaretClass = "submenu-caret"
+
+-- | The class of the Edit menu's wrapper in the toolbar
+-- (ADR 0031): the pencil button and, when the menu is open,
+-- its list - the third of the toolbar's menus, in the seat
+-- after File that Scratch's arrangement gives it.
+editMenuClass :: Text
+editMenuClass = "edit-menu"
+
+-- | The class of the Edit menu's button: Lucide's pencil,
+-- the word Edit, and a caret, in the toolbar's menu-button
+-- form.
+editMenuButtonClass :: Text
+editMenuButtonClass = "edit-menu-button"
+
+-- | The class of the Edit menu's open list: the menu's items,
+-- dropped below the pencil button.
+editMenuListClass :: Text
+editMenuListClass = "edit-menu-list"
+
+-- | The class of one item in the Edit menu's list.
+editMenuItemClass :: Text
+editMenuItemClass = "edit-menu-item"
 
 -- | The class of the scrim behind an open menu: a transparent
 -- element over the whole page whose one job is to catch the

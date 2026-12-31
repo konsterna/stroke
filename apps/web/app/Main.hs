@@ -63,6 +63,7 @@ import Stroke.Web.Types
   , ActivityState (..)
   , ColorMode (..)
   , Display (..)
+  , EditMenuState (..)
   , FileMenuState (..)
   , Model (..)
   , SettingsMenuState (..)
@@ -71,6 +72,7 @@ import Stroke.Web.View (viewModel)
 import Stroke.Web.Wire
   ( activityTickSubscription
   , applyColorMode
+  , applyTurboMode
   , downloadProject
   , emptyWorkspaceJson
   , loadProjectIntoEditor
@@ -121,6 +123,8 @@ initialModel mode =
     { display = WaitingForProgram
     , fileMenu = FileMenuClosed
     , settingsMenu = SettingsMenuClosed
+    , editMenu = EditMenuClosed
+    , turboMode = False
     , colorMode = mode
     , currentWorkspace = emptyWorkspaceJson
     , activity = NoActivity
@@ -178,6 +182,7 @@ updateModel action = case action of
             FileMenuClosed -> FileMenuOpen
             FileMenuOpen -> FileMenuClosed
         , settingsMenu = SettingsMenuClosed
+        , editMenu = EditMenuClosed
         }
   CloseFileMenu -> do
     model <- use this
@@ -190,10 +195,29 @@ updateModel action = case action of
             SettingsMenuClosed -> SettingsMenuOpen
             _ -> SettingsMenuClosed
         , fileMenu = FileMenuClosed
+        , editMenu = EditMenuClosed
         }
   CloseSettingsMenu -> do
     model <- use this
     this .= model {settingsMenu = SettingsMenuClosed}
+  ToggleEditMenu -> do
+    model <- use this
+    this
+      .= model
+        { editMenu = case editMenu model of
+            EditMenuClosed -> EditMenuOpen
+            EditMenuOpen -> EditMenuClosed
+        , fileMenu = FileMenuClosed
+        , settingsMenu = SettingsMenuClosed
+        }
+  CloseEditMenu -> do
+    model <- use this
+    this .= model {editMenu = EditMenuClosed}
+  ToggleTurboMode -> do
+    model <- use this
+    let standing = not (turboMode model)
+    this .= model {turboMode = standing, editMenu = EditMenuClosed}
+    io_ (applyTurboMode standing)
   OpenColorModeMenu -> do
     model <- use this
     this .= model {settingsMenu = SettingsMenuColorModeOpen}

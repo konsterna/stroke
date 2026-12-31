@@ -107,6 +107,10 @@ import Stroke.Web.Classes
   , settingsSubmenuListClass
   , colorModeIconClass
   , submenuCaretClass
+  , editMenuButtonClass
+  , editMenuClass
+  , editMenuItemClass
+  , editMenuListClass
   , soundControlsClass
   , stageClass
   , strokeAppId
@@ -462,6 +466,73 @@ shellStylesheet = do
       )
     Display.zIndex 1001
 
+  -- The Edit menu (ADR 0031): the toolbar's third menu, in
+  -- the seat after File - a pencil button and a list below
+  -- it. The dress is the other menus', declaration for
+  -- declaration: the three menus are one kind of furniture.
+  byOwnClass editMenuClass ? do
+    position Display.relative
+    display Display.flex
+    Flex.alignItems Clay.center
+    Geometry.marginLeft (Size.rem 0.75)
+
+  byOwnClass editMenuButtonClass ? do
+    display Display.flex
+    Flex.alignItems Clay.center
+    Geometry.padding (Size.rem 0.3) (Size.rem 0.6) (Size.rem 0.3) (Size.rem 0.6)
+    border nil Clay.none white
+    Clay.borderRadius (Size.rem 0.4) (Size.rem 0.4) (Size.rem 0.4) (Size.rem 0.4)
+    backgroundColor toolbarGround
+    color deepTeal
+    "font-family" Stylesheet.-: "inherit"
+    fontSize (Size.rem 1)
+    fontWeight Font.bold
+    Display.cursor Display.pointer
+
+  (byOwnClass editMenuButtonClass Selector.# Pseudo.hover) ?
+    backgroundColor (rgba 16 49 46 0.12)
+
+  (byOwnClass editMenuButtonClass `Selector.deep` Elements.svg) ? do
+    width (Size.rem 1.05)
+    height (Size.rem 1.05)
+    Flex.flex 0 0 auto
+
+  byOwnClass editMenuListClass ? do
+    position Display.absolute
+    Geometry.top (pct 100)
+    Geometry.left nil
+    Geometry.marginTop (Size.rem 0.45)
+    Geometry.minWidth (Size.rem 13)
+    display Display.flex
+    flexDirection Flex.column
+    Geometry.padding (Size.rem 0.35) nil (Size.rem 0.35) nil
+    backgroundColor white
+    border (px 1) solid shellBorder
+    Clay.borderRadius (Size.rem 0.5) (Size.rem 0.5) (Size.rem 0.5) (Size.rem 0.5)
+    Box.boxShadow
+      ( pure
+          ( Box.bsColor
+              shadowColour
+              (Box.shadowWithBlur nil (Size.rem 0.25) (Size.rem 0.75))
+          )
+      )
+    Display.zIndex 1000
+
+  byOwnClass editMenuItemClass ? do
+    display Display.block
+    width (pct 100)
+    Geometry.padding (Size.rem 0.5) (Size.rem 0.9) (Size.rem 0.5) (Size.rem 0.9)
+    border nil Clay.none white
+    backgroundColor white
+    color deepTeal
+    "font-family" Stylesheet.-: "inherit"
+    "text-align" Stylesheet.-: "left"
+    fontSize (Size.rem 0.95)
+    Display.cursor Display.pointer
+
+  (byOwnClass editMenuItemClass Selector.# Pseudo.hover) ?
+    backgroundColor shellBackground
+
   byOwnClass buildStampClass ? do
     Geometry.marginLeft auto
     fontFamily [] [monospace]
@@ -675,6 +746,14 @@ highContrastStyles = do
     (byOwnClass settingsMenuButtonClass Selector.# Pseudo.hover)
     ? backgroundColor (rgba 255 255 255 0.18)
 
+  underRoot (byOwnClass editMenuButtonClass) ? do
+    backgroundColor toolbarGroundHC
+    color white
+
+  underRoot
+    (byOwnClass editMenuButtonClass Selector.# Pseudo.hover)
+    ? backgroundColor (rgba 255 255 255 0.18)
+
   underRoot (byOwnClass fileMenuListClass) ?
     border (px 1) solid shellBorderHC
 
@@ -682,6 +761,9 @@ highContrastStyles = do
     border (px 1) solid shellBorderHC
 
   underRoot (byOwnClass settingsSubmenuListClass) ?
+    border (px 1) solid shellBorderHC
+
+  underRoot (byOwnClass editMenuListClass) ?
     border (px 1) solid shellBorderHC
 
   underRoot (byOwnClass playSoundClass) ?

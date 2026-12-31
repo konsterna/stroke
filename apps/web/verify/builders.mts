@@ -481,6 +481,25 @@ export const settingsSubmenuItems = (): HTMLElement[] =>
     document.querySelectorAll<HTMLElement>('.settings-submenu-list > .settings-menu-item'),
   );
 
+// The Edit menu (ADR 0031): the pencil button after File, its
+// list and its one item - the shell's own elements again,
+// existing only while the menu stands open.
+export const editMenuButton = (): HTMLElement | null =>
+  document.querySelector<HTMLElement>('.edit-menu-button');
+
+export const editMenuList = (): HTMLElement | null =>
+  document.querySelector<HTMLElement>('.edit-menu-list');
+
+export const editMenuItems = (): HTMLElement[] =>
+  Array.from(document.querySelectorAll<HTMLElement>('.edit-menu-item'));
+
+// Whether the shell has published Turbo Mode as standing:
+// the wire sets window.strokeTurboMode when the mode is
+// picked, and a page that never picked it has no flag at all.
+export const turboModeFlag = (): boolean =>
+  (window as unknown as {strokeTurboMode?: boolean}).strokeTurboMode ===
+  true;
+
 // The Blockly global of a page the harness opened, read off
 // its window: the compressed distribution the page loads sets
 // it there, and the harness process itself has no Blockly -
