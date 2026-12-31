@@ -15,6 +15,15 @@ import {
   fileMenuList,
   fileMenuItems,
   menuScrim,
+  settingsMenuButton,
+  settingsMenuList,
+  settingsMenuItems,
+  settingsSubmenuList,
+  settingsSubmenuItems,
+  freshBlock,
+  numberBlock,
+  pageBlockly,
+  reloadFacts,
   window,
   document,
 } from './harness.mts';
@@ -340,6 +349,303 @@ export async function runNarrowLayoutChecks(
       window.strokeWorkspace === workspace &&
         workspace.getAllBlocks(false).length === 3,
       'the workspace is the same object, still holding the program',
+    ),
+  );
+}
+
+// The two palettes, category by category (ADR 0030): one
+// sample block per category, the colour it reports in the
+// default mode - the shipped look, captured from the running
+// site when the palettes became themes - and the colour it
+// reports in high contrast, darkened from the same hue until
+// white block text on it passes 4.5 to 1.
+const categorySamples: readonly {
+  category: string;
+  type: string;
+  defaultColour: string;
+  highContrastColour: string;
+}[] = [
+  {category: 'Values', type: 'stroke_number', defaultColour: '#5b67a5', highContrastColour: '#5b67a5'},
+  {category: 'Arithmetic', type: 'stroke_add', defaultColour: '#5ba55b', highContrastColour: '#478147'},
+  {category: 'Choice', type: 'stroke_if', defaultColour: '#a58c5b', highContrastColour: '#86724a'},
+  {category: 'Binding', type: 'stroke_let', defaultColour: '#805ba5', highContrastColour: '#805ba5'},
+  {category: 'Lists', type: 'stroke_list', defaultColour: '#a55b6d', highContrastColour: '#a55b6d'},
+  {category: 'Functions', type: 'stroke_lambda', defaultColour: '#5ba59f', highContrastColour: '#457e79'},
+  {category: 'Pictures', type: 'stroke_circle', defaultColour: '#a55b99', highContrastColour: '#a55b99'},
+  {category: 'Sound', type: 'stroke_note', defaultColour: '#86a55b', highContrastColour: '#657c44'},
+];
+
+// A colour's WCAG contrast ratio against white, computed
+// from its hex: the arithmetic ADR 0030's floor is stated
+// in, done here over the colours the blocks actually report.
+function contrastAgainstWhite(hex: string): number {
+  const channel = (at: number): number => {
+    const value = parseInt(hex.slice(at, at + 2), 16) / 255;
+    return value <= 0.03928 ? value / 12.92 : Math.pow((value + 0.055) / 1.055, 2.4);
+  };
+  const luminance = 0.2126 * channel(1) + 0.7152 * channel(3) + 0.0722 * channel(5);
+  return 1.05 / (luminance + 0.05);
+}
+
+// The colour each category’s sample block reports right now.
+function sampleColours(workspace: WorkspaceSvg): Map<string, string> {
+  const colours = new Map<string, string>();
+  for (const sample of categorySamples) {
+    const block = freshBlock(workspace, sample.type);
+    colours.set(sample.category, block.getColour());
+    block.dispose();
+  }
+  return colours;
+}
+
+export async function runSettingsMenuChecks(
+  outcomes: boolean[],
+  workspace: WorkspaceSvg,
+): Promise<void> {
+  // The Settings menu and the Color Mode (ADR 0030): the
+  // gear button beside File, its one item, the item's submenu
+  // of two palettes with the standing one checked - and the
+  // mode itself, judged where it lands: the blocks' colours,
+  // the toolbox circles, the tag sheets' paper, the page
+  // root's class, the stored setting, and a reloaded page.
+  outcomes.push(
+    checkNow(
+      'the Settings menu button stands in the toolbar',
+      settingsMenuButton() !== null &&
+        (settingsMenuButton()?.textContent ?? '').includes('Settings') &&
+        settingsMenuButton()?.querySelectorAll('svg').length === 2,
+      'a .settings-menu-button labelled Settings, with the ' +
+        'gear glyph and caret the view draws as two inline SVGs',
+    ),
+  );
+  outcomes.push(
+    checkNow(
+      'the Settings menu starts closed',
+      settingsMenuList() === null &&
+        settingsSubmenuList() === null &&
+        menuScrim() === null,
+      'no list, no submenu and no scrim stand in the page ' +
+        'before the button is pressed',
+    ),
+  );
+  settingsMenuButton()?.click();
+  outcomes.push(
+    await expectCondition(
+      'pressing the gear opens the Settings menu',
+      'the list holds exactly the Color Mode item',
+      () =>
+        settingsMenuList() !== null &&
+        settingsMenuItems().length === 1 &&
+        (settingsMenuItems()[0]?.textContent ?? '').includes('Color Mode'),
+    ),
+  );
+  outcomes.push(
+    checkNow(
+      'the Color Mode submenu starts hidden',
+      settingsSubmenuList() === null,
+      'no submenu stands before the Color Mode item is pressed',
+    ),
+  );
+  menuScrim()?.click();
+  outcomes.push(
+    await expectCondition(
+      'pressing away from the Settings menu closes it',
+      'the list and the scrim are gone after the scrim is pressed',
+      () => settingsMenuList() === null && menuScrim() === null,
+    ),
+  );
+
+  // The default palette, locked to the shipped look.
+  const defaults = sampleColours(workspace);
+  outcomes.push(
+    checkNow(
+      'the default palette is the shipped look',
+      categorySamples.every(
+        (sample) => defaults.get(sample.category) === sample.defaultColour,
+      ),
+      'each category sample reports the colour the Zelos ' +
+        'renderer gave its hue before the palettes were themes',
+    ),
+  );
+
+  // Into high contrast, through the menu itself.
+  settingsMenuButton()?.click();
+  await expectCondition(
+    'the Settings menu reopens for the Color Mode pick',
+    'the list stands open again',
+    () => settingsMenuList() !== null,
+  );
+  settingsMenuItems()[0]?.click();
+  outcomes.push(
+    await expectCondition(
+      'the Color Mode submenu offers the two palettes, Default checked',
+      'the submenu holds Default, checked, and High Contrast, in that order',
+      () =>
+        settingsSubmenuItems().map((item) => item.textContent?.trim()).join('|') ===
+        '✓ Default|High Contrast',
+    ),
+  );
+  outcomes.push(
+    checkNow(
+      'the Color Mode item and its choices carry Lucide icons',
+      settingsMenuItems()[0]?.querySelector('svg[data-icon="palette"]') !==
+        null &&
+        settingsMenuItems()[0]?.querySelector(
+          'svg[data-icon="chevron-right"]',
+        ) !== null &&
+        settingsSubmenuItems()[0]?.querySelector('svg[data-icon="palette"]') !==
+          null &&
+        settingsSubmenuItems()[1]?.querySelector(
+          'svg[data-icon="contrast"]',
+        ) !== null,
+      'the palette stands before the Color Mode word and ' +
+        'before Default’s name, the contrast circle before ' +
+        'High Contrast’s, and the chevron at the item’s end - ' +
+        'one icon family through the menu (ADR 0030)',
+    ),
+  );
+  settingsSubmenuItems()
+    .find((item) => item.textContent?.includes('High Contrast'))
+    ?.click();
+  outcomes.push(
+    await expectCondition(
+      'picking High Contrast closes the menu and marks the page',
+      'the lists are gone, and the page root carries the stroke-high-contrast class',
+      () =>
+        settingsMenuList() === null &&
+        settingsSubmenuList() === null &&
+        document.documentElement.classList.contains('stroke-high-contrast'),
+    ),
+  );
+  outcomes.push(
+    checkNow(
+      'the Color Mode is stored as a shell setting',
+      window.localStorage.getItem('stroke.color-mode') === 'high-contrast',
+      'the stroke.color-mode key holds high-contrast - the ' +
+        'glue stored what the shell picked',
+    ),
+  );
+  const highContrasts = sampleColours(workspace);
+  outcomes.push(
+    checkNow(
+      'the high-contrast palette is the theme table’s',
+      categorySamples.every(
+        (sample) => highContrasts.get(sample.category) === sample.highContrastColour,
+      ),
+      'each category sample reports its high-contrast colour',
+    ),
+  );
+  outcomes.push(
+    checkNow(
+      'every high-contrast category passes 4.5 to 1 against white',
+      categorySamples.every(
+        (sample) => contrastAgainstWhite(sample.highContrastColour) >= 4.5,
+      ),
+      'white block text on each high-contrast primary meets ' +
+        'the WCAG AA floor, computed from the reported colours',
+    ),
+  );
+  outcomes.push(
+    checkNow(
+      'the toolbox circles follow the mode',
+      Array.from(document.querySelectorAll('.blocklyToolboxCategory'))
+        .find((row) => (row.textContent ?? '').includes('Sound'))
+        ?.querySelector<HTMLElement>('.blocklyToolboxCategoryIcon')
+        ?.style.backgroundColor === 'rgb(101, 124, 68)',
+      'the Sound category’s circle wears the high-contrast ' +
+        'sound colour, #657c44',
+    ),
+  );
+
+  // A tag sheet in high contrast: white paper, the deepened
+  // band - the glue's half of the mode, on a real sheet.
+  workspace.clear();
+  const six = numberBlock(workspace, 6);
+  const Blockly = pageBlockly(window);
+  const addTagItem = Blockly.ContextMenuRegistry.registry.getItem('strokeAddTag');
+  if (addTagItem?.callback === undefined) {
+    throw new Error('The Add Tag menu item is not registered.');
+  }
+  addTagItem.callback(
+    {block: six},
+    new window.Event('contextmenu'),
+    new window.Event('click'),
+    new Blockly.utils.Coordinate(0, 0),
+  );
+  outcomes.push(
+    await expectCondition(
+      'a tag sheet in high contrast stands on white paper',
+      'the sheet’s fills hold the white paper and the deepened band, #c4de9f',
+      () => {
+        const sheet = document.querySelector(
+          `.stroke-tag-sheet[data-tag-block="${six.id}"]`,
+        );
+        if (sheet === null) return false;
+        const fills = Array.from(sheet.querySelectorAll('[fill]')).map((el) =>
+          (el.getAttribute('fill') ?? '').toLowerCase(),
+        );
+        return fills.includes('#ffffff') && fills.includes('#c4de9f');
+      },
+    ),
+  );
+  outcomes.push(
+    checkNow(
+      'the autosave carries no trace of the mode',
+      !(window.localStorage.getItem('stroke.autosave') ?? '').includes(
+        'high-contrast',
+      ),
+      'the stored workspace serialization names no Color ' +
+        'Mode: the setting is the shell’s, never the project’s',
+    ),
+  );
+  workspace.clear();
+
+  // A reloaded page opens in the stored mode.
+  const reloaded = await reloadFacts();
+  outcomes.push(
+    checkNow(
+      'a reloaded page opens in the stored mode',
+      reloaded.highContrastRoot && reloaded.storedColorMode === 'high-contrast',
+      'the second page’s root carries the class and its ' +
+        'store holds the mode, from the setting alone',
+    ),
+  );
+
+  // And back to Default, the same way.
+  settingsMenuButton()?.click();
+  await expectCondition(
+    'the Settings menu opens for the way back',
+    'the list stands open',
+    () => settingsMenuList() !== null,
+  );
+  settingsMenuItems()[0]?.click();
+  await expectCondition(
+    'the submenu now checks High Contrast',
+    'the submenu holds Default and ✓ High Contrast',
+    () =>
+      settingsSubmenuItems().map((item) => item.textContent?.trim()).join('|') ===
+      'Default|✓ High Contrast',
+  );
+  settingsSubmenuItems()
+    .find((item) => item.textContent?.trim() === 'Default')
+    ?.click();
+  outcomes.push(
+    await expectCondition(
+      'picking Default unmarks the page',
+      'the root class is gone and the store holds default',
+      () =>
+        !document.documentElement.classList.contains('stroke-high-contrast') &&
+        window.localStorage.getItem('stroke.color-mode') === 'default',
+    ),
+  );
+  const restored = sampleColours(workspace);
+  outcomes.push(
+    checkNow(
+      'the default palette is restored',
+      categorySamples.every(
+        (sample) => restored.get(sample.category) === sample.defaultColour,
+      ),
+      'each category sample reports its shipped colour again',
     ),
   );
 }

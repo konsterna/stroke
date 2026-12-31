@@ -138,7 +138,7 @@ class TagSheet implements TagRowHost {
       {
         'class': 'stroke-tag-rope',
         'data-tag-block': block.id,
-        'stroke': ROPE_COLOUR,
+        'stroke': SHEET_LOOK.rope,
         'stroke-width': 1.5,
       },
       layer.ropesGroup,
@@ -156,8 +156,8 @@ class TagSheet implements TagRowHost {
         'class': 'stroke-tag-paper',
         'x': 0,
         'y': 0,
-        'fill': SHEET_PAPER,
-        'stroke': SHEET_BORDER,
+        'fill': SHEET_LOOK.paper,
+        'stroke': SHEET_LOOK.border,
         'stroke-width': 1,
       },
       this.root,
@@ -169,7 +169,7 @@ class TagSheet implements TagRowHost {
         'x': 0,
         'y': 0,
         'height': BAND_HEIGHT,
-        'fill': SHEET_BAND,
+        'fill': SHEET_LOOK.band,
       },
       this.root,
     ) as SVGRectElement;
@@ -198,7 +198,7 @@ class TagSheet implements TagRowHost {
         'y': 15,
         'text-anchor': 'middle',
         'font-size': 11,
-        'fill': SHEET_FADED,
+        'fill': SHEET_LOOK.faded,
       },
       collapseGroup,
     ) as SVGTextElement;
@@ -214,7 +214,7 @@ class TagSheet implements TagRowHost {
 
     const title = dom.createSvgElement(
       svg.TEXT,
-      {'x': 26, 'y': 15, 'font-size': 10, 'fill': SHEET_FADED},
+      {'x': 26, 'y': 15, 'font-size': 10, 'fill': SHEET_LOOK.faded},
       this.root,
     ) as SVGTextElement;
     title.appendChild(document.createTextNode('tags'));
@@ -238,7 +238,7 @@ class TagSheet implements TagRowHost {
       {
         'text-anchor': 'middle',
         'font-size': 11,
-        'fill': SHEET_FADED,
+        'fill': SHEET_LOOK.faded,
         'y': 15,
       },
       this.closeGroup,
@@ -265,7 +265,7 @@ class TagSheet implements TagRowHost {
       svg.PATH,
       {
         'class': 'stroke-tag-grip',
-        'stroke': SHEET_FADED,
+        'stroke': SHEET_LOOK.faded,
         'stroke-width': 1.2,
         'fill': 'none',
       },

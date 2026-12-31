@@ -87,7 +87,7 @@ interface JsonBlockDefinition {
   // The connection check this block's output offers, or null for
   // "any kind of value" (if and let, whose kind is their branches').
   readonly output: string | null;
-  readonly colour: number;
+  readonly style: string;
   readonly tooltip: string;
 }
 
@@ -257,6 +257,6 @@ interface ToolboxBlockEntry {
 interface ToolboxCategory {
   readonly kind: 'category';
   readonly name: string;
-  readonly colour: string;
+  readonly categorystyle: string;
   readonly contents: ToolboxBlockEntry[];
 }

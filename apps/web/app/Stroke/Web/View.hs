@@ -19,7 +19,8 @@ module Stroke.Web.View (viewModel) where
 
 import Data.Text (Text)
 import qualified Data.Text as Text
-import Miso (View, ms, text)
+import Miso (MisoString, View, ms, text)
+import Miso.Types (Attribute)
 import qualified Miso.Html as H
 import Miso.Html.Event (onClick)
 import Miso.Html.Property (alt_, class_, id_, src_)
@@ -44,6 +45,13 @@ import Stroke.Web.Classes
   , panesClass
   , playSoundClass
   , rightColumnClass
+  , settingsMenuButtonClass
+  , settingsMenuClass
+  , settingsMenuItemClass
+  , settingsMenuListClass
+  , settingsSubmenuListClass
+  , colorModeIconClass
+  , submenuCaretClass
   , soundControlsClass
   , stageClass
   , strokeAppId
@@ -57,9 +65,11 @@ import Stroke.Web.Picture (memoSvg, pictureSvg)
 import Stroke.Web.Types
   ( Action (..)
   , ActivityState (..)
+  , ColorMode (..)
   , Display (..)
   , FileMenuState (..)
   , Model (..)
+  , SettingsMenuState (..)
   )
 
 -- | The view function: the model, drawn as the toolbar over
@@ -78,6 +88,13 @@ viewModel stamp model =
             , alt_ "Stroke"
             ]
         , H.span_ [class_ (ms wordmarkClass)] [text "Stroke"]
+        , H.nav_
+            [class_ (ms settingsMenuClass)]
+            ( settingsMenuButtonView
+                : settingsMenuDropdownViews
+                  (settingsMenu model)
+                  (colorMode model)
+            )
         , H.nav_
             [class_ (ms fileMenuClass)]
             ( fileMenuButtonView
@@ -162,35 +179,191 @@ fileMenuItemView action label =
     ]
     [text (ms label)]
 
--- | The File button's glyph: a page with a folded corner,
--- drawn as two strokes - an original in the menu-button
--- idiom, not Scratch's artwork (ADR 0006). The strokes take
--- the button's own colour, so the glyph sits in the bar's
--- palette rather than bringing one of its own.
-fileGlyphSvg :: View context props Model Action
-fileGlyphSvg =
-  S.svg_
-    [ SP.viewBox_ "0 0 24 24"
-    , textProp "fill" "none"
-    , textProp "stroke" "currentColor"
-    , textProp "stroke-width" "2"
-    , textProp "stroke-linecap" "round"
-    , textProp "stroke-linejoin" "round"
+-- | The Settings menu's button (ADR 0030): an original gear
+-- glyph and a small caret, in the toolbar's menu-button form,
+-- in the seat beside File that Scratch's arrangement gives
+-- it. Pressing it opens the menu, and pressing it again
+-- closes it.
+settingsMenuButtonView :: View context props Model Action
+settingsMenuButtonView =
+  H.button_
+    [ class_ (ms settingsMenuButtonClass)
+    , onClick ToggleSettingsMenu
     ]
-    [ S.path_ [SP.d_ "M6 3h8l4 4v14H6z"]
-    , S.path_ [SP.d_ "M14 3v4h4"]
+    [ gearGlyphSvg
+    , text "Settings"
+    , caretSvg
     ]
 
--- | The File button's caret: a small filled triangle, drawn
--- small inside its own box so it reads as a caret beside the
--- word, not a second glyph competing with the document.
+-- | What stands under the Settings button when the menu is
+-- open: the closing scrim, and the list - one item, the
+-- Color Mode, with its own submenu of the two palettes when
+-- the item has been opened (Scratch's arrangement, ADR 0030).
+-- The standing choice carries a check mark, so the menu says
+-- which palette the page is in, not only which it offers.
+settingsMenuDropdownViews ::
+  SettingsMenuState -> ColorMode -> [View context props Model Action]
+settingsMenuDropdownViews state mode = case state of
+  SettingsMenuClosed -> []
+  _ ->
+    [ H.div_
+        [ class_ (ms menuScrimClass)
+        , onClick CloseSettingsMenu
+        ]
+        []
+    , H.div_
+        [class_ (ms settingsMenuListClass)]
+        ( colorModeItemView
+            : colorModeSubmenuViews state mode
+        )
+    ]
+  where
+    colorModeItemView =
+      H.button_
+        [ class_ (ms settingsMenuItemClass)
+        , onClick OpenColorModeMenu
+        ]
+        [ paletteIcon
+        , text "Color Mode"
+        , submenuCaretSvg
+        ]
+
+-- | The Color Mode submenu: the two palettes' names, the
+-- standing one checked. Picking one hands the choice to the
+-- glue and closes the menu (the pick's own update does that).
+colorModeSubmenuViews ::
+  SettingsMenuState -> ColorMode -> [View context props Model Action]
+colorModeSubmenuViews state mode = case state of
+  SettingsMenuColorModeOpen ->
+    [ H.div_
+        [class_ (ms settingsSubmenuListClass)]
+        [ colorModeChoiceView mode DefaultColorMode "Default"
+        , colorModeChoiceView
+            mode
+            HighContrastColorMode
+            "High Contrast"
+        ]
+    ]
+  _ -> []
+
+-- | One palette in the Color Mode submenu: a check when it
+-- is the palette the page stands in, the palette's icon, and
+-- its name - Scratch's arrangement of the three (ADR 0030).
+-- Default's icon is the palette; High Contrast's is the
+-- half-dark circle that says what the mode does.
+colorModeChoiceView ::
+  ColorMode -> ColorMode -> Text -> View context props Model Action
+colorModeChoiceView standing choice label =
+  H.button_
+    [ class_ (ms settingsMenuItemClass)
+    , onClick (PickColorMode choice)
+    ]
+    [ text (ms check)
+    , icon
+    , text (ms label)
+    ]
+  where
+    check = if standing == choice then "\10003 " else ""
+    icon = case choice of
+      DefaultColorMode -> paletteIcon
+      HighContrastColorMode -> contrastIcon
+
+-- | The shell's UI icons are Lucide's (lucide-static
+-- 1.97.0, ISC licence; the icons in use are named in
+-- ADR 0030): one family, drawn on the 24-grid at a 2-unit
+-- stroke in the current colour, so every glyph in the
+-- chrome shares one hand and one weight. Their path data
+-- stands in this file as data, credited in the ADR; the
+-- arrangement they stand in is Scratch's, the drawings are
+-- the library's, and no Scratch asset is used (ADR 0006).
+-- This function is the frame every one of them hangs in:
+-- the shared viewBox and stroke, the icon's name for the
+-- page to read, and any attributes the seat adds.
+lucideIcon ::
+  Text ->
+  [Attribute Model Action] ->
+  [View context props Model Action] ->
+  View context props Model Action
+lucideIcon name extraAttributes children =
+  S.svg_
+    ( [ SP.viewBox_ "0 0 24 24"
+      , textProp "fill" "none"
+      , textProp "stroke" "currentColor"
+      , textProp "stroke-width" "2"
+      , textProp "stroke-linecap" "round"
+      , textProp "stroke-linejoin" "round"
+      , textProp "data-icon" (ms name)
+      ]
+        ++ extraAttributes
+    )
+    children
+
+-- | The Settings button's glyph: Lucide's settings icon -
+-- a toothed wheel around a centre circle.
+gearGlyphSvg :: View context props Model Action
+gearGlyphSvg =
+  lucideIcon "settings" []
+    [ S.path_
+        [ SP.d_
+            "M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"
+        ]
+    , S.circle_ [SP.cx_ "12", SP.cy_ "12", SP.r_ "3"]
+    ]
+
+-- | The Color Mode item's icon, and Default's: Lucide's
+-- palette - the board, with its four paint dots filled.
+paletteIcon :: View context props Model Action
+paletteIcon =
+  lucideIcon "palette" [class_ (ms colorModeIconClass)]
+    ( S.path_
+        [ SP.d_
+            "M12 22a1 1 0 0 1 0-20 10 9 0 0 1 10 9 5 5 0 0 1-5 5h-2.25a1.75 1.75 0 0 0-1.4 2.8l.3.4a1.75 1.75 0 0 1-1.4 2.8z"
+        ]
+        : [ S.circle_
+              [ SP.cx_ (ms cx)
+              , SP.cy_ (ms cy)
+              , SP.r_ ".5"
+              , textProp "fill" "currentColor"
+              ]
+          | (cx, cy) <- [("13.5", "6.5"), ("17.5", "10.5"), ("6.5", "12.5"), ("8.5", "7.5")]
+          ]
+    )
+
+-- | High Contrast's icon in the submenu: Lucide's contrast
+-- - a circle, its right half filled by the path the icon
+-- draws across it.
+contrastIcon :: View context props Model Action
+contrastIcon =
+  lucideIcon "contrast" [class_ (ms colorModeIconClass)]
+    [ S.circle_ [SP.cx_ "12", SP.cy_ "12", SP.r_ "10"]
+    , S.path_ [SP.d_ "M12 18a6 6 0 0 0 0-12z"]
+    ]
+
+-- | The Color Mode item's submenu caret: Lucide's
+-- chevron-right, at the item's right end.
+submenuCaretSvg :: View context props Model Action
+submenuCaretSvg =
+  lucideIcon "chevron-right" [class_ (ms submenuCaretClass)]
+    [S.path_ [SP.d_ "m9 18 6-6-6-6"]]
+
+-- | The File button's glyph: Lucide's file icon - a page
+-- with a folded corner, in the same family as the Settings
+-- glyph, taking the button's own colour.
+fileGlyphSvg :: View context props Model Action
+fileGlyphSvg =
+  lucideIcon "file" []
+    [ S.path_
+        [ SP.d_
+            "M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"
+        ]
+    , S.path_ [SP.d_ "M14 2v5a1 1 0 0 0 1 1h5"]
+    ]
+
+-- | The menu buttons' caret: Lucide's chevron-down, small
+-- beside the word.
 caretSvg :: View context props Model Action
 caretSvg =
-  S.svg_
-    [ SP.viewBox_ "0 0 24 24"
-    , textProp "fill" "currentColor"
-    ]
-    [S.path_ [SP.d_ "M8 9.5h8l-4 5.5z"]]
+  lucideIcon "chevron-down" [] [S.path_ [SP.d_ "m6 9 6 6 6-6"]]
 
 -- | The console's text for each display state. A picture is
 -- named in the console like any other value - the console

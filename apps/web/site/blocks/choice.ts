@@ -9,11 +9,11 @@
 // category; glue.ts assembles the categories in palette
 // order. The types are in defs.ts, loaded before this file.
 
-// The category's colour, named once: the JSON definitions
-// below carry it as their colour, and the chain blocks in
+// The category's style, named once: the JSON definitions
+// below carry it as their style, and the chain blocks in
 // chains.ts - which are code, not JSON - read it from here,
-// as they read picturesColor and soundColor from their files.
-const choiceColor = 40;
+// as they read picturesStyle and soundStyle from their files.
+const choiceStyle = 'choice_blocks';
 
 const choiceBlocks: readonly JsonBlockDefinition[] = [
   {
@@ -37,7 +37,7 @@ const choiceBlocks: readonly JsonBlockDefinition[] = [
     ],
     inputsInline: true,
     output: 'Boolean',
-    colour: 40,
+    style: choiceStyle,
     tooltip: 'Compare two values: the answer is true or false.',
   },
   {
@@ -57,7 +57,7 @@ const choiceBlocks: readonly JsonBlockDefinition[] = [
     ],
     inputsInline: true,
     output: 'Boolean',
-    colour: 40,
+    style: choiceStyle,
     tooltip: 'Combine two true-or-false values: "and" needs both to be true, "or" needs either. The right side is only asked when the left side has not already decided.',
   },
   {
@@ -65,7 +65,7 @@ const choiceBlocks: readonly JsonBlockDefinition[] = [
     message0: 'not %1',
     args0: [{type: 'input_value', name: 'A', check: 'Boolean'}],
     output: 'Boolean',
-    colour: 40,
+    style: choiceStyle,
     tooltip: 'The opposite of a true-or-false value: not true is false, and not false is true.',
   },
   {
@@ -77,7 +77,7 @@ const choiceBlocks: readonly JsonBlockDefinition[] = [
     message2: 'else %1',
     args2: [{type: 'input_value', name: 'ELSE'}],
     output: null,
-    colour: 40,
+    style: choiceStyle,
     tooltip: 'Choose between two values: the first when the condition is true, the second when it is false.',
   },
   // The pattern blocks (ADR 0025): the shapes a match case
@@ -96,7 +96,7 @@ const choiceBlocks: readonly JsonBlockDefinition[] = [
     message0: '%1',
     args0: [{type: 'field_number', name: 'NUM', value: 0}],
     output: 'Pattern',
-    colour: 40,
+    style: choiceStyle,
     tooltip: 'A number pattern: fits a value that is exactly this number.',
   },
   {
@@ -104,7 +104,7 @@ const choiceBlocks: readonly JsonBlockDefinition[] = [
     message0: '"%1"',
     args0: [{type: 'field_input', name: 'TEXT', text: 'hello'}],
     output: 'Pattern',
-    colour: 40,
+    style: choiceStyle,
     tooltip: 'A text pattern: fits a value that is exactly this text.',
   },
   {
@@ -121,7 +121,7 @@ const choiceBlocks: readonly JsonBlockDefinition[] = [
       },
     ],
     output: 'Pattern',
-    colour: 40,
+    style: choiceStyle,
     tooltip: 'A true-or-false pattern: fits a value that is exactly this one.',
   },
   {
@@ -129,7 +129,7 @@ const choiceBlocks: readonly JsonBlockDefinition[] = [
     message0: '%1',
     args0: [{type: 'field_input', name: 'NAME', text: 'x'}],
     output: 'Pattern',
-    colour: 40,
+    style: choiceStyle,
     tooltip: 'A name pattern: fits any value, and binds it to this name in the case\u2019s answer, so the answer can use it.',
   },
   {
@@ -137,7 +137,7 @@ const choiceBlocks: readonly JsonBlockDefinition[] = [
     message0: 'anything',
     args0: [],
     output: 'Pattern',
-    colour: 40,
+    style: choiceStyle,
     tooltip: 'The anything pattern: fits any value, and binds nothing - the case for anything else.',
   },
   {
@@ -145,7 +145,7 @@ const choiceBlocks: readonly JsonBlockDefinition[] = [
     message0: '[ ]',
     args0: [],
     output: 'Pattern',
-    colour: 40,
+    style: choiceStyle,
     tooltip: 'The empty-list pattern: fits the empty list, and nothing else.',
   },
   {
@@ -158,7 +158,7 @@ const choiceBlocks: readonly JsonBlockDefinition[] = [
     message2: '',
     args2: [],
     output: 'Pattern',
-    colour: 40,
+    style: choiceStyle,
     tooltip: 'A pattern for a list with something in it: the first pattern fits the first item, the second fits the rest of the list, as a list of its own.',
   },
   // The event patterns (ADR 0026): the constructors of the
@@ -178,7 +178,7 @@ const choiceBlocks: readonly JsonBlockDefinition[] = [
     message1: '',
     args1: [],
     output: 'Pattern',
-    colour: 40,
+    style: choiceStyle,
     tooltip: 'A tick pattern: fits a tick of the activity clock, and the pattern inside fits the seconds since the activity started - name them to use the time.',
   },
   {
@@ -191,7 +191,7 @@ const choiceBlocks: readonly JsonBlockDefinition[] = [
     message2: '',
     args2: [],
     output: 'Pattern',
-    colour: 40,
+    style: choiceStyle,
     tooltip: 'A click pattern: fits a click on the stage, the first pattern fitting how far right of the centre it was and the second how far up - name them to use the place.',
   },
 ];
@@ -239,7 +239,7 @@ const strokeMatchBlock = {
   // a match with no case could fit nothing and answer
   // nothing.
   init: function (this: StrokeBlockSvg): void {
-    this.setColour(choiceColor);
+    this.setStyle(choiceStyle);
     // No output kind, like if's and let's: the kind of a
     // match is its cases' bodies'.
     this.setOutput(true, null);
@@ -265,7 +265,7 @@ const strokeMatchCaseBlock = {
   // cases input, so a case stacks in a match's mouth and
   // nowhere else - and no other block stacks in the mouth.
   init: function (this: StrokeBlockSvg): void {
-    this.setColour(choiceColor);
+    this.setStyle(choiceStyle);
     this.setInputsInline(false);
     this.setPreviousStatement(true, 'MatchCase');
     this.setNextStatement(true, 'MatchCase');
@@ -313,7 +313,7 @@ Blockly.Blocks['stroke_match_case'] = strokeMatchCaseBlock;
 // and a frame nested in an expression, each by name.
 const strokeActivityBlock = {
   init: function (this: StrokeBlockSvg): void {
-    this.setColour(choiceColor);
+    this.setStyle(choiceStyle);
     this.setInputsInline(false);
     this.setTooltip(
       'An activity: the whole program. Put the starting model in ' +
@@ -335,7 +335,7 @@ Blockly.Blocks['stroke_activity'] = strokeActivityBlock;
 const choiceToolbox: ToolboxCategory = {
   kind: 'category',
   name: 'Choice',
-  colour: '40',
+  categorystyle: 'choice_category',
   contents: [
     {
       // The activity frame (ADR 0026), first in the category:

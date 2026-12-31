@@ -36,3 +36,4 @@ in [../SPEC.md](../SPEC.md); ADRs record why it is that way.
 | [0027](0027-tags-not-notes.md) | Tags, not notes: verified claims tied to blocks as metadata, checked live by evaluation, and prose comments deliberately absent |
 | [0028](0028-playwright-harness.md) | The verify harness runs in a real browser (Playwright), not jsdom (supersedes ADR 0011's harness part) |
 | [0029](0029-versioning-dev-suffix.md) | Versions carry a -dev suffix during development, dropped when the version is settled |
+| [0030](0030-high-contrast-color-mode.md) | High contrast: a Color Mode for blocks and chrome, as two themes and a shell setting |

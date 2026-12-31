@@ -19,6 +19,8 @@ module Stroke.Web.Types
   ( Display (..)
   , ActivityState (..)
   , FileMenuState (..)
+  , ColorMode (..)
+  , SettingsMenuState (..)
   , TagNoteState (..)
   , TagNote (..)
   , TagReport (..)
@@ -81,6 +83,28 @@ data ActivityState
 data FileMenuState
   = FileMenuClosed
   | FileMenuOpen
+  deriving (Eq, Show)
+
+-- | The Color Mode (ADR 0030): the palette the whole page -
+-- blocks and chrome together - stands in. Two situations,
+-- two constructors. The mode is the shell's own setting,
+-- like the tempo: it never enters the workspace or the
+-- project file, so the same project opens identically on
+-- any machine.
+data ColorMode
+  = DefaultColorMode
+  | HighContrastColorMode
+  deriving (Eq, Show)
+
+-- | Whether the toolbar's Settings menu stands open, and
+-- how far: closed, open, or open with the Color Mode item's
+-- own submenu of two choices standing beside it (Scratch's
+-- arrangement, ADR 0030). Three situations, three
+-- constructors.
+data SettingsMenuState
+  = SettingsMenuClosed
+  | SettingsMenuOpen
+  | SettingsMenuColorModeOpen
   deriving (Eq, Show)
 
 -- | The state of one tag, as its note shows it (ADR 0027):
@@ -155,6 +179,8 @@ data TagReport = TagReport
 data Model = Model
   { display :: Display
   , fileMenu :: FileMenuState
+  , settingsMenu :: SettingsMenuState
+  , colorMode :: ColorMode
   , currentWorkspace :: Text
   , activity :: ActivityState
   , tempo :: Int
@@ -184,6 +210,16 @@ data Action
     FasterTempo
   | ToggleFileMenu
   | CloseFileMenu
+  | -- | Open or close the toolbar's Settings menu (ADR 0030),
+    -- and with it the Color Mode's seat.
+    ToggleSettingsMenu
+  | -- | Close the Settings menu, from its scrim or a choice.
+    CloseSettingsMenu
+  | -- | Stand the Color Mode item's submenu beside it.
+    OpenColorModeMenu
+  | -- | Pick a Color Mode: the shell records it and hands it
+    -- to the glue, which stores and applies it (ADR 0030).
+    PickColorMode ColorMode
   | NewProject
   | LoadProjectFromComputer
   | ProjectFileRead Text

@@ -65,7 +65,7 @@ const functionsBlocks: readonly JsonBlockDefinition[] = [
     message2: '',
     args2: [],
     output: 'Function',
-    colour: 175,
+    style: 'functions_blocks',
     tooltip: 'A function: a value that takes an input. The input gets the name, and the part inside - with that name meaning the input - is the answer.',
   },
   {
@@ -82,7 +82,7 @@ const functionsBlocks: readonly JsonBlockDefinition[] = [
     message3: '',
     args3: [],
     output: null,
-    colour: 175,
+    style: 'functions_blocks',
     tooltip: 'Call a function with a value: the answer is what the function gives for that value.',
   },
 ];
@@ -90,7 +90,7 @@ const functionsBlocks: readonly JsonBlockDefinition[] = [
 const functionsToolbox: ToolboxCategory = {
   kind: 'category',
   name: 'Functions',
-  colour: '175',
+  categorystyle: 'functions_category',
   contents: [
     {kind: 'block', type: 'stroke_lambda'},
     {kind: 'block', type: 'stroke_apply'},

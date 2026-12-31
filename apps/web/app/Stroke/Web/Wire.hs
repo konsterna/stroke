@@ -16,6 +16,8 @@
 -- each import's own words, never with an exception.
 module Stroke.Web.Wire
   ( readBuildStamp
+  , readColorMode
+  , applyColorMode
   , workspaceSubscription
   , projectFileSubscription
   , activityTickSubscription
@@ -49,6 +51,7 @@ import Stroke.Project (ProjectFile (..), renderProjectFile)
 import Stroke.Value (ValueKind (..))
 import Stroke.Web.Types
   ( Action (..)
+  , ColorMode (..)
   , Model
   , TagNote (..)
   , TagNoteState (..)
@@ -241,6 +244,47 @@ fallbackBuildStamp = "Pre-release v0.4.0 dev"
 foreign import javascript unsafe
   "(() => { const info = window.strokeBuildInfo; return info ? info.version + ' ' + info.hash : ''; })"
   buildInfoValue :: IO JSVal
+
+-- | The Color Mode the page opened in (ADR 0030): the glue
+-- publishes its stored setting as @window.strokeColorMode@
+-- before the shell starts, the way it leaves the build-info
+-- for the stamp. The shell reads it once, here, so the
+-- Settings menu can mark the standing choice from the first
+-- render; a page whose glue never ran - or a stored word
+-- this shell does not know - opens in the default mode.
+readColorMode :: IO ColorMode
+readColorMode = do
+  decoded <- fromJSVal =<< colorModeValue
+  pure $ case decoded of
+    Just "high-contrast" -> HighContrastColorMode
+    _ -> DefaultColorMode
+
+-- | The stored Color Mode as the glue words it, or the empty
+-- text when the glue never published one.
+foreign import javascript unsafe
+  "(() => { const mode = window.strokeColorMode; return mode ? mode : ''; })"
+  colorModeValue :: IO JSVal
+
+-- | Hand a Color Mode choice to the glue (ADR 0030), which
+-- stores it, publishes it, and applies it - the workspace's
+-- theme and the chrome's root class move there, together.
+-- A page without the glue keeps the shell's own record of
+-- the choice and nothing else happens, as with the file
+-- picker.
+applyColorMode :: ColorMode -> IO ()
+applyColorMode mode = do
+  argument <- toJSVal (colorModeWord mode)
+  setColorMode argument
+
+-- | A Color Mode as the word the glue stores and publishes.
+colorModeWord :: ColorMode -> Text
+colorModeWord mode = case mode of
+  DefaultColorMode -> "default"
+  HighContrastColorMode -> "high-contrast"
+
+foreign import javascript unsafe
+  "((mode) => { if (window.strokeSetColorMode) { window.strokeSetColorMode(mode); } })"
+  setColorMode :: JSVal -> IO ()
 
 -- | The subscription that connects the editor: it hands the glue
 -- a JavaScript callback, @window.strokeOnWorkspaceChanged@, and

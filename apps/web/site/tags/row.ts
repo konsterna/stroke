@@ -111,7 +111,7 @@ class TagRow {
     ) as SVGGElement;
     this.chipCircle = dom.createSvgElement(
       svg.CIRCLE,
-      {cx: 14, cy: 14, r: 7.5, fill: STATE_COLOURS.blind},
+      {cx: 14, cy: 14, r: 7.5, fill: SHEET_LOOK.stateColours.blind},
       this.chipGroup,
     ) as SVGCircleElement;
     this.chipGlyph = dom.createSvgElement(
@@ -135,7 +135,7 @@ class TagRow {
         'y': 19,
         'class': 'stroke-tag-claim',
         'font-size': 13,
-        'fill': SHEET_TEXT,
+        'fill': SHEET_LOOK.text,
       },
       this.group,
     ) as SVGTextElement;
@@ -144,7 +144,7 @@ class TagRow {
       {
         'class': 'stroke-tag-arrow',
         'd': ARROW_PATH,
-        'stroke': SHEET_FADED,
+        'stroke': SHEET_LOOK.faded,
         'stroke-width': 1.3,
         'fill': 'none',
         'stroke-linecap': 'round',
@@ -159,7 +159,7 @@ class TagRow {
         'y': 19,
         'class': 'stroke-tag-answer',
         'font-size': 13,
-        'fill': SHEET_TEXT,
+        'fill': SHEET_LOOK.text,
       },
       this.group,
     ) as SVGTextElement;
@@ -171,7 +171,7 @@ class TagRow {
         'class': 'stroke-tag-actual',
         'font-size': 13,
         'font-weight': 'bold',
-        'fill': ACTUAL_COLOUR,
+        'fill': SHEET_LOOK.actual,
       },
       this.group,
     ) as SVGTextElement;
@@ -182,7 +182,7 @@ class TagRow {
         'y': 40,
         'class': 'stroke-tag-below',
         'font-size': 12,
-        'fill': STATE_VERDICT_COLOURS.blind,
+        'fill': SHEET_LOOK.verdictColours.blind,
       },
       this.group,
     ) as SVGTextElement;
@@ -202,7 +202,7 @@ class TagRow {
       {
         'text-anchor': 'middle',
         'font-size': 11,
-        'fill': SHEET_FADED,
+        'fill': SHEET_LOOK.faded,
       },
       removeGroup,
     ) as SVGTextElement;
@@ -290,13 +290,13 @@ class TagRow {
     this.actualElement.style.display =
       this.faceActual === null ? 'none' : 'block';
     this.chipGroup.setAttribute('data-state', this.faceState);
-    this.chipCircle.setAttribute('fill', STATE_COLOURS[this.faceState]);
+    this.chipCircle.setAttribute('fill', SHEET_LOOK.stateColours[this.faceState]);
     this.chipGlyph.textContent = STATE_GLYPHS[this.faceState];
     this.drawClaim();
     this.belowElement.textContent = this.faceBelow;
     this.belowElement.setAttribute(
       'fill',
-      STATE_VERDICT_COLOURS[this.faceState],
+      SHEET_LOOK.verdictColours[this.faceState],
     );
     const hasBelow = this.faceBelow !== '';
     this.belowElement.style.display = hasBelow ? 'block' : 'none';

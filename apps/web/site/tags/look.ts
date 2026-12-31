@@ -6,33 +6,79 @@
 // the states' colours and glyphs, and the sizes both lay
 // out by, kept in one place so the two never drift apart.
 
-const SHEET_PAPER = '#F2F7E3';
-const SHEET_BAND = '#DCEBC2';
-const SHEET_BORDER = '#B9C8A8';
-const SHEET_TEXT = '#263238';
-const SHEET_FADED = '#5D6D7E';
-const ROPE_COLOUR = '#7C8B6A';
-const STATE_COLOURS: Record<TagNoteStateName, string> = {
-  holds: '#27AE60',
-  misses: '#E74C3C',
-  blind: '#95A5A6',
+// The sheet's colours, in the two Color Modes (ADR 0030).
+// The look is one record the row and the sheet read at draw
+// time, so a mode switch is a field swap plus a redraw - the
+// sheets are companion drawings, repainted on every workspace
+// report anyway. The default palette is the shipped look. The
+// high-contrast palette stands the sheet on white and deepens
+// every colour that carries words or a glyph until it reads
+// at 4.5:1 or better on its ground: the verdict green and the
+// state chips' fills are the ones that moved; the ink, the
+// faded grey and the miss red already stood past the floor.
+// The harness recomputes the high-contrast pairs from here.
+interface SheetLook {
+  paper: string;
+  band: string;
+  border: string;
+  text: string;
+  faded: string;
+  rope: string;
+  stateColours: Record<TagNoteStateName, string>;
+  verdictColours: Record<TagNoteStateName, string>;
+  actual: string;
+}
+
+const SHEET_LOOK_DEFAULT: SheetLook = {
+  paper: '#F2F7E3',
+  band: '#DCEBC2',
+  border: '#B9C8A8',
+  text: '#263238',
+  faded: '#5D6D7E',
+  rope: '#7C8B6A',
+  stateColours: {holds: '#27AE60', misses: '#E74C3C', blind: '#95A5A6'},
+  verdictColours: {holds: '#1E8449', misses: '#C0392B', blind: '#5D6D7E'},
+  actual: '#C0392B',
 };
-const STATE_VERDICT_COLOURS: Record<TagNoteStateName, string> = {
-  holds: '#1E8449',
-  misses: '#C0392B',
-  blind: '#5D6D7E',
+
+const SHEET_LOOK_HIGH_CONTRAST: SheetLook = {
+  paper: '#FFFFFF',
+  band: '#C4DE9F',
+  border: '#4A5D3A',
+  text: '#263238',
+  faded: '#5D6D7E',
+  rope: '#4A5D3A',
+  stateColours: {holds: '#1A7A3C', misses: '#C0392B', blind: '#5D6D7E'},
+  verdictColours: {holds: '#17693A', misses: '#C0392B', blind: '#5D6D7E'},
+  actual: '#C0392B',
 };
+
+// The look the row and the sheet read: a copy of the standing
+// mode's palette, swapped whole by setSheetColorMode.
+const SHEET_LOOK: SheetLook = {...SHEET_LOOK_DEFAULT};
+
+// Stand the sheets in a Color Mode's colours. The caller (the
+// glue's mode application, through tags.ts) follows with the
+// redraw every workspace report already takes.
+function setSheetColorMode(mode: StrokeColorMode): void {
+  const source =
+    mode === 'high-contrast' ? SHEET_LOOK_HIGH_CONTRAST : SHEET_LOOK_DEFAULT;
+  SHEET_LOOK.paper = source.paper;
+  SHEET_LOOK.band = source.band;
+  SHEET_LOOK.border = source.border;
+  SHEET_LOOK.text = source.text;
+  SHEET_LOOK.faded = source.faded;
+  SHEET_LOOK.rope = source.rope;
+  SHEET_LOOK.stateColours = source.stateColours;
+  SHEET_LOOK.verdictColours = source.verdictColours;
+  SHEET_LOOK.actual = source.actual;
+}
+
 const STATE_GLYPHS: Record<TagNoteStateName, string> = {
   holds: '✓',
   misses: '✗',
   blind: '?',
 };
-
-// The colour a miss's real answer stands in, in the claim
-// itself: the deep red of the misses family, dark enough to
-// read as a word on the pale paper, where the chip's
-// brighter red is a colour for a glyph, not for text.
-const ACTUAL_COLOUR = '#C0392B';
 
 // The band's height, and the sheet's least widths: the band
 // needs its two ends and its word, and a sheet narrower

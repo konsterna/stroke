@@ -14,7 +14,7 @@ const arithmeticBlocks: readonly JsonBlockDefinition[] = [
     ],
     inputsInline: true,
     output: 'Number',
-    colour: 120,
+    style: 'arithmetic_blocks',
     tooltip: 'Add two numbers.',
   },
   {
@@ -26,7 +26,7 @@ const arithmeticBlocks: readonly JsonBlockDefinition[] = [
     ],
     inputsInline: true,
     output: 'Number',
-    colour: 120,
+    style: 'arithmetic_blocks',
     tooltip: 'Subtract the second number from the first.',
   },
   {
@@ -38,7 +38,7 @@ const arithmeticBlocks: readonly JsonBlockDefinition[] = [
     ],
     inputsInline: true,
     output: 'Number',
-    colour: 120,
+    style: 'arithmetic_blocks',
     tooltip: 'Multiply two numbers.',
   },
   {
@@ -50,7 +50,7 @@ const arithmeticBlocks: readonly JsonBlockDefinition[] = [
     ],
     inputsInline: true,
     output: 'Number',
-    colour: 120,
+    style: 'arithmetic_blocks',
     tooltip: 'Divide the first number by the second. The answer stays exact.',
   },
 ];
@@ -58,7 +58,7 @@ const arithmeticBlocks: readonly JsonBlockDefinition[] = [
 const arithmeticToolbox: ToolboxCategory = {
   kind: 'category',
   name: 'Arithmetic',
-  colour: '120',
+  categorystyle: 'arithmetic_category',
   contents: [
     {kind: 'block', type: 'stroke_add', inputs: {A: shadowNumber(1), B: shadowNumber(2)}},
     {kind: 'block', type: 'stroke_subtract', inputs: {A: shadowNumber(3), B: shadowNumber(1)}},

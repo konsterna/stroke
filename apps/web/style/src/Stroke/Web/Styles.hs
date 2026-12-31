@@ -24,7 +24,14 @@
 -- @ui-monospace@ generic family is written with Clay's raw
 -- property escape because Clay's font-family API predates the
 -- modern generic families.
-module Stroke.Web.Styles (shellCss, shellStylesheet) where
+module Stroke.Web.Styles
+  ( shellCss
+  , shellStylesheet
+  , toolbarGroundHcComponents
+  , memoTealHcComponents
+  , shellBorderHcComponents
+  , buttonTextOnToolbarGroundHc
+  ) where
 
 import Clay
   ( Css
@@ -93,6 +100,13 @@ import Stroke.Web.Classes
   , pictureClass
   , playSoundClass
   , rightColumnClass
+  , settingsMenuButtonClass
+  , settingsMenuClass
+  , settingsMenuItemClass
+  , settingsMenuListClass
+  , settingsSubmenuListClass
+  , colorModeIconClass
+  , submenuCaretClass
   , soundControlsClass
   , stageClass
   , strokeAppId
@@ -133,6 +147,51 @@ memoTeal = rgb 42 161 152
 -- the opposite colour. Scratch's own purple is never used.
 toolbarGround :: Clay.Color
 toolbarGround = rgb 173 214 92
+
+-- The high-contrast chrome (ADR 0030): the colours the page's
+-- own furniture wears in the High Contrast Color Mode, each
+-- chosen against the words it carries, and exported as raw
+-- components beside the colours built from them so the style
+-- suite can compute the contrast ratios and check them
+-- mechanically - the claim is a checked fact, not an
+-- impression. The toolbar's ground darkens in its own
+-- yellow-green family until white words on it pass the
+-- floor; the buttons' teal darkens the same way; the borders
+-- deepen until they stand clear of the white and the pale
+-- shell ground alike. The console and the deep teal words on
+-- light grounds already stood past the floor and do not move.
+toolbarGroundHcComponents :: (Integer, Integer, Integer)
+toolbarGroundHcComponents = (96, 124, 36)
+
+toolbarGroundHC :: Clay.Color
+toolbarGroundHC = rgb 96 124 36
+
+memoTealHcComponents :: (Integer, Integer, Integer)
+memoTealHcComponents = (24, 105, 93)
+
+memoTealHC :: Clay.Color
+memoTealHC = rgb 24 105 93
+
+shellBorderHcComponents :: (Integer, Integer, Integer)
+shellBorderHcComponents = (84, 106, 140)
+
+shellBorderHC :: Clay.Color
+shellBorderHC = rgb 84 106 140
+
+-- | The text colour the toolbar and its menu buttons carry
+-- in high contrast: white, named so the suite can check it
+-- against the ground it stands on.
+buttonTextOnToolbarGroundHc :: (Integer, Integer, Integer)
+buttonTextOnToolbarGroundHc = (255, 255, 255)
+
+-- | The class the glue sets on the page root in the High
+-- Contrast Color Mode (ADR 0030): the high-contrast rules
+-- below hang from it. The glue's own constant of the same
+-- name is the other end of the wire; the harness checks the
+-- class on the root when the mode is picked, so the two
+-- cannot drift apart silently.
+highContrastRootClass :: Text
+highContrastRootClass = "stroke-high-contrast"
 
 shadowColour :: Clay.Color
 shadowColour = rgba 16 49 46 0.35
@@ -284,6 +343,124 @@ shellStylesheet = do
     Geometry.left nil
     Display.zIndex 990
     backgroundColor (rgba 0 0 0 0)
+
+  -- The Settings menu (ADR 0030): the toolbar's second menu,
+  -- in the seat Scratch's arrangement gives it beside File -
+  -- a gear button, a list below it, and the Color Mode item's
+  -- own submenu standing to the item's right. The dress is
+  -- the File menu's, declaration for declaration: the two
+  -- menus are one kind of furniture, and a reader who knows
+  -- one knows the other.
+  byOwnClass settingsMenuClass ? do
+    position Display.relative
+    display Display.flex
+    Flex.alignItems Clay.center
+    Geometry.marginLeft (Size.rem 0.75)
+
+  byOwnClass settingsMenuButtonClass ? do
+    display Display.flex
+    Flex.alignItems Clay.center
+    Geometry.padding (Size.rem 0.3) (Size.rem 0.6) (Size.rem 0.3) (Size.rem 0.6)
+    border nil Clay.none white
+    Clay.borderRadius (Size.rem 0.4) (Size.rem 0.4) (Size.rem 0.4) (Size.rem 0.4)
+    backgroundColor toolbarGround
+    color deepTeal
+    "font-family" Stylesheet.-: "inherit"
+    fontSize (Size.rem 1)
+    fontWeight Font.bold
+    Display.cursor Display.pointer
+
+  (byOwnClass settingsMenuButtonClass Selector.# Pseudo.hover) ?
+    backgroundColor (rgba 16 49 46 0.12)
+
+  (byOwnClass settingsMenuButtonClass `Selector.deep` Elements.svg) ? do
+    width (Size.rem 1.05)
+    height (Size.rem 1.05)
+    Flex.flex 0 0 auto
+
+  byOwnClass settingsMenuListClass ? do
+    position Display.absolute
+    Geometry.top (pct 100)
+    Geometry.left nil
+    Geometry.marginTop (Size.rem 0.45)
+    Geometry.minWidth (Size.rem 13)
+    display Display.flex
+    flexDirection Flex.column
+    Geometry.padding (Size.rem 0.35) nil (Size.rem 0.35) nil
+    backgroundColor white
+    border (px 1) solid shellBorder
+    Clay.borderRadius (Size.rem 0.5) (Size.rem 0.5) (Size.rem 0.5) (Size.rem 0.5)
+    Box.boxShadow
+      ( pure
+          ( Box.bsColor
+              shadowColour
+              (Box.shadowWithBlur nil (Size.rem 0.25) (Size.rem 0.75))
+          )
+      )
+    Display.zIndex 1000
+
+  byOwnClass settingsMenuItemClass ? do
+    display Display.flex
+    Flex.alignItems Clay.center
+    width (pct 100)
+    Geometry.padding (Size.rem 0.5) (Size.rem 0.9) (Size.rem 0.5) (Size.rem 0.9)
+    border nil Clay.none white
+    backgroundColor white
+    color deepTeal
+    "font-family" Stylesheet.-: "inherit"
+    "text-align" Stylesheet.-: "left"
+    fontSize (Size.rem 0.95)
+    Display.cursor Display.pointer
+
+  (byOwnClass settingsMenuItemClass Selector.# Pseudo.hover) ?
+    backgroundColor shellBackground
+
+  -- The item's submenu caret: a small mark at the item's
+  -- right end, the size of the words it stands beside. An
+  -- unsized inline SVG would take its default viewport size
+  -- and swamp the item, so the size is stated, as the menu
+  -- buttons' glyphs state theirs.
+  ( byOwnClass settingsMenuItemClass
+      `Selector.deep` (Elements.svg Selector.# byClass submenuCaretClass)
+    )
+    ? do
+      width (Size.rem 0.8)
+      height (Size.rem 0.8)
+      Flex.flex 0 0 auto
+      Geometry.marginLeft auto
+
+  -- A Color Mode wheel icon: a circle of the palette's own
+  -- segments, standing before the item's word at the size
+  -- Scratch's menu icons stand at, with the gap the words
+  -- need from it.
+  byOwnClass colorModeIconClass ? do
+    width (Size.rem 1.5)
+    height (Size.rem 1.5)
+    Flex.flex 0 0 auto
+    Geometry.marginRight (Size.rem 0.5)
+
+  -- The Color Mode submenu: the settings list's own dress,
+  -- standing to the list's right at the first item's height.
+  byOwnClass settingsSubmenuListClass ? do
+    position Display.absolute
+    Geometry.top (Size.rem 0.35)
+    Geometry.left (pct 100)
+    Geometry.marginLeft (Size.rem 0.3)
+    Geometry.minWidth (Size.rem 11)
+    display Display.flex
+    flexDirection Flex.column
+    Geometry.padding (Size.rem 0.35) nil (Size.rem 0.35) nil
+    backgroundColor white
+    border (px 1) solid shellBorder
+    Clay.borderRadius (Size.rem 0.5) (Size.rem 0.5) (Size.rem 0.5) (Size.rem 0.5)
+    Box.boxShadow
+      ( pure
+          ( Box.bsColor
+              shadowColour
+              (Box.shadowWithBlur nil (Size.rem 0.25) (Size.rem 0.75))
+          )
+      )
+    Display.zIndex 1001
 
   byOwnClass buildStampClass ? do
     Geometry.marginLeft auto
@@ -461,7 +638,69 @@ shellStylesheet = do
   byOwnId blocksButtonId ? display Display.displayNone
   byOwnId paletteBackdropId ? display Display.displayNone
 
+  highContrastStyles
+
   narrowStyles
+
+-- | The High Contrast Color Mode's chrome (ADR 0030): the
+-- same furniture, in the darkened palette, scoped under the
+-- root class the glue sets on the page. Only the colours
+-- move; every measure above stands. The toolbar and its two
+-- menu buttons take the darkened ground with white words,
+-- the buttons of the stage and the narrow layout take the
+-- darkened teal, and the borders of the lists, the stage and
+-- the character strip deepen to the border colour.
+highContrastStyles :: Css
+highContrastStyles = do
+  let underRoot selector =
+        (html Selector.# byClass highContrastRootClass)
+          `Selector.deep` selector
+  underRoot (byOwnClass toolbarClass) ? do
+    backgroundColor toolbarGroundHC
+    color white
+
+  underRoot (byOwnClass fileMenuButtonClass) ? do
+    backgroundColor toolbarGroundHC
+    color white
+
+  underRoot
+    (byOwnClass fileMenuButtonClass Selector.# Pseudo.hover)
+    ? backgroundColor (rgba 255 255 255 0.18)
+
+  underRoot (byOwnClass settingsMenuButtonClass) ? do
+    backgroundColor toolbarGroundHC
+    color white
+
+  underRoot
+    (byOwnClass settingsMenuButtonClass Selector.# Pseudo.hover)
+    ? backgroundColor (rgba 255 255 255 0.18)
+
+  underRoot (byOwnClass fileMenuListClass) ?
+    border (px 1) solid shellBorderHC
+
+  underRoot (byOwnClass settingsMenuListClass) ?
+    border (px 1) solid shellBorderHC
+
+  underRoot (byOwnClass settingsSubmenuListClass) ?
+    border (px 1) solid shellBorderHC
+
+  underRoot (byOwnClass playSoundClass) ?
+    backgroundColor memoTealHC
+
+  underRoot (byOwnClass tempoButtonClass) ?
+    backgroundColor memoTealHC
+
+  underRoot (byOwnClass activityControlClass) ?
+    backgroundColor memoTealHC
+
+  underRoot (byOwnId blocksButtonId) ?
+    backgroundColor memoTealHC
+
+  underRoot (byOwnClass stageClass) ?
+    border (px 1) solid shellBorderHC
+
+  underRoot (byOwnClass charactersClass) ?
+    border (px 1) solid shellBorderHC
 
 -- | The narrow layout (at most 720px wide - the same width the
 -- glue switches behaviour at; the two must move together): the

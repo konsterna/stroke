@@ -79,6 +79,18 @@ declare global {
     // editor could not build that workspace, in which case the
     // glue has restored the workspace it replaced (ADR 0021).
     strokeLoadWorkspace?: (stateJson: string) => boolean;
+    // Installed by the glue when it loads (ADR 0030); the
+    // Haskell shell calls it with the Color Mode the learner
+    // picked in the Settings menu, and the glue stores, publishes
+    // and applies it - the workspace theme and the chrome's root
+    // class move together. Optional because the shell's call
+    // site checks for it before calling, like the others.
+    strokeSetColorMode?: (mode: 'default' | 'high-contrast') => void;
+    // Published by the glue when it loads, from its storage
+    // (ADR 0030): the Color Mode the page opened in. The Haskell
+    // shell reads it when it starts, the way it reads the build
+    // stamp, so the Settings menu can mark the current choice.
+    strokeColorMode?: 'default' | 'high-contrast';
     // Published by the glue after Blockly injection, for the
     // verification harness.
     strokeWorkspace?: WorkspaceSvg;
