@@ -157,14 +157,28 @@ updateModel :: Action -> Effect context props Model Action
 updateModel action = case action of
   WorkspaceChanged workspaceJson -> do
     model <- use this
-    let (shown, activityState) = presentWorkspace workspaceJson
-    this
-      .= model
-        { display = shown
-        , currentWorkspace = workspaceJson
-        , activity = activityState
-        }
-    io_ (sendTagReports (presentTags workspaceJson))
+    -- A report that names the workspace already on record is
+    -- not an edit: the glue reports on every change it hears,
+    -- and a build's own events can still be settling when a
+    -- run starts, so a late report may repeat the standing
+    -- serialization word for word. A repeat must not stop a
+    -- run or reset what the stage shows (ADR 0026, as
+    -- amended) - only a workspace that differs is an edit.
+    -- The one exception is the first report: the starting
+    -- model records the empty workspace before anything has
+    -- been presented, so a report naming it must still land.
+    if workspaceJson == currentWorkspace model
+      && display model /= WaitingForProgram
+      then pure ()
+      else do
+        let (shown, activityState) = presentWorkspace workspaceJson
+        this
+          .= model
+            { display = shown
+            , currentWorkspace = workspaceJson
+            , activity = activityState
+            }
+        io_ (sendTagReports (presentTags workspaceJson))
   PlaySound sound -> do
     model <- use this
     io_ (playSound (tempo model) sound)
