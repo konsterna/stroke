@@ -274,6 +274,94 @@ window.strokePlaySound = playSoundEvents;
 // The local storage key the autosave lives under.
 const AUTOSAVE_STORAGE_KEY = 'stroke.autosave';
 
+// ----------------------------------------------------------------
+// The Color Mode (ADR 0030): a shell setting with its own key,
+// stored the way the autosave is - unavailable storage reads as
+// the default mode, never as an error. The glue owns the whole
+// mechanism: it publishes the stored mode as window.strokeColorMode
+// before the shell starts (the shell reads it at startup, the way
+// it reads the build stamp), and window.strokeSetColorMode is the
+// shell's one call to change it - storage, the page root's class
+// (the chrome's half of the mode, styled in the Clay package) and
+// the workspace's theme move together here, so no caller can move
+// one without the others. The mode never enters the project file:
+// the format is the workspace serialization, and this is not in it.
+
+// The local storage key the Color Mode lives under.
+const COLOR_MODE_STORAGE_KEY = 'stroke.color-mode';
+
+// The page root class the chrome's high-contrast styles hang from.
+const HIGH_CONTRAST_ROOT_CLASS = 'stroke-high-contrast';
+
+// The stored Color Mode, read defensively: anything that is not
+// the high-contrast word - a missing key, an unreadable store, a
+// value from another Stroke - is the default mode.
+function strokeStoredColorMode(): StrokeColorMode {
+  try {
+    return window.localStorage.getItem(COLOR_MODE_STORAGE_KEY) ===
+      'high-contrast'
+      ? 'high-contrast'
+      : 'default';
+  } catch {
+    return 'default';
+  }
+}
+
+// Apply a Color Mode to the page: the root class the chrome
+// reads, and the workspace's theme, which repaints the blocks,
+// the flyout and the toolbox in one call.
+function applyColorMode(mode: StrokeColorMode): void {
+  document.documentElement.classList.toggle(
+    HIGH_CONTRAST_ROOT_CLASS,
+    mode === 'high-contrast',
+  );
+  if (workspace !== null) {
+    workspace.setTheme(strokeThemeForMode(mode));
+    refreshCategoryCircles();
+    applyTagColorMode(mode, workspace);
+  }
+}
+
+// The toolbox circles after a theme change: Blockly's theme
+// machinery updates each category's colour, but the circle's
+// ground is an inline style the category class set when the
+// icon was built (blocks/category.ts), so the circles would
+// keep the old palette's colours. Restand each circle on its
+// category's current colour - the same act the class
+// performed at build time, repeated after the theme moved.
+function refreshCategoryCircles(): void {
+  const toolbox = currentToolbox();
+  if (toolbox === null) return;
+  for (const item of toolbox.getToolboxItems()) {
+    const category = item as unknown as {
+      colour_?: string;
+      getDiv?: () => Element | null;
+    };
+    const div = category.getDiv?.() ?? null;
+    const circle = div?.querySelector<HTMLElement>('.stroke-category-circle');
+    if (circle !== null && circle !== undefined && category.colour_ !== undefined) {
+      circle.style.backgroundColor = category.colour_;
+    }
+  }
+}
+
+// The shell's call to change the Color Mode: store it, publish
+// it, and apply it, in that order, so a reload mid-change still
+// opens in a mode the page agrees with itself about.
+function strokeSetColorMode(mode: StrokeColorMode): void {
+  try {
+    window.localStorage.setItem(COLOR_MODE_STORAGE_KEY, mode);
+  } catch {
+    // Unavailable storage is a page that forgets the mode on
+    // reload, not a broken editor; the mode still applies now.
+  }
+  window.strokeColorMode = mode;
+  applyColorMode(mode);
+}
+
+window.strokeSetColorMode = strokeSetColorMode;
+window.strokeColorMode = strokeStoredColorMode();
+
 // The one name a downloaded project file is saved under: the
 // menu's projects are untitled in this phase (ADR 0021), so
 // the format's name is the file's.
@@ -615,6 +703,7 @@ function initEditor(): boolean {
   const injected = Blockly.inject(host, {
     toolbox: toolbox,
     renderer: 'zelos',
+    theme: strokeThemeForMode(strokeStoredColorMode()),
     sounds: false,
     // Stroke has no comments (ADR 0027): where Scratch's notes
     // of free prose would stand, Stroke has tags - claims the
@@ -628,6 +717,11 @@ function initEditor(): boolean {
     grid: {spacing: 24, length: 2, colour: '#d8dee9', snap: true},
   });
   workspace = injected;
+
+  // The stored Color Mode (ADR 0030) applies from the start:
+  // the root class the chrome reads, with the theme the editor
+  // was injected under.
+  applyColorMode(strokeStoredColorMode());
 
   // The tags' half of the glue (site/tags.ts) reports the
   // changes it makes itself - a tag written or removed in a

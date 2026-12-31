@@ -19,7 +19,7 @@ module Stroke.Web.View (viewModel) where
 
 import Data.Text (Text)
 import qualified Data.Text as Text
-import Miso (View, ms, text)
+import Miso (MisoString, View, ms, text)
 import qualified Miso.Html as H
 import Miso.Html.Event (onClick)
 import Miso.Html.Property (alt_, class_, id_, src_)
@@ -44,6 +44,11 @@ import Stroke.Web.Classes
   , panesClass
   , playSoundClass
   , rightColumnClass
+  , settingsMenuButtonClass
+  , settingsMenuClass
+  , settingsMenuItemClass
+  , settingsMenuListClass
+  , settingsSubmenuListClass
   , soundControlsClass
   , stageClass
   , strokeAppId
@@ -57,9 +62,11 @@ import Stroke.Web.Picture (memoSvg, pictureSvg)
 import Stroke.Web.Types
   ( Action (..)
   , ActivityState (..)
+  , ColorMode (..)
   , Display (..)
   , FileMenuState (..)
   , Model (..)
+  , SettingsMenuState (..)
   )
 
 -- | The view function: the model, drawn as the toolbar over
@@ -82,6 +89,13 @@ viewModel stamp model =
             [class_ (ms fileMenuClass)]
             ( fileMenuButtonView
                 : fileMenuDropdownViews (fileMenu model)
+            )
+        , H.nav_
+            [class_ (ms settingsMenuClass)]
+            ( settingsMenuButtonView
+                : settingsMenuDropdownViews
+                  (settingsMenu model)
+                  (colorMode model)
             )
         , H.span_ [class_ (ms buildStampClass)] [text (ms stamp)]
         ]
@@ -161,6 +175,134 @@ fileMenuItemView action label =
     , onClick action
     ]
     [text (ms label)]
+
+-- | The Settings menu's button (ADR 0030): an original gear
+-- glyph and a small caret, in the toolbar's menu-button form,
+-- in the seat beside File that Scratch's arrangement gives
+-- it. Pressing it opens the menu, and pressing it again
+-- closes it.
+settingsMenuButtonView :: View context props Model Action
+settingsMenuButtonView =
+  H.button_
+    [ class_ (ms settingsMenuButtonClass)
+    , onClick ToggleSettingsMenu
+    ]
+    [ gearGlyphSvg
+    , caretSvg
+    ]
+
+-- | What stands under the Settings button when the menu is
+-- open: the closing scrim, and the list - one item, the
+-- Color Mode, with its own submenu of the two palettes when
+-- the item has been opened (Scratch's arrangement, ADR 0030).
+-- The standing choice carries a check mark, so the menu says
+-- which palette the page is in, not only which it offers.
+settingsMenuDropdownViews ::
+  SettingsMenuState -> ColorMode -> [View context props Model Action]
+settingsMenuDropdownViews state mode = case state of
+  SettingsMenuClosed -> []
+  _ ->
+    [ H.div_
+        [ class_ (ms menuScrimClass)
+        , onClick CloseSettingsMenu
+        ]
+        []
+    , H.div_
+        [class_ (ms settingsMenuListClass)]
+        ( colorModeItemView
+            : colorModeSubmenuViews state mode
+        )
+    ]
+  where
+    colorModeItemView =
+      H.button_
+        [ class_ (ms settingsMenuItemClass)
+        , onClick OpenColorModeMenu
+        ]
+        [text "Color Mode", submenuCaretSvg]
+
+-- | The Color Mode submenu: the two palettes' names, the
+-- standing one checked. Picking one hands the choice to the
+-- glue and closes the menu (the pick's own update does that).
+colorModeSubmenuViews ::
+  SettingsMenuState -> ColorMode -> [View context props Model Action]
+colorModeSubmenuViews state mode = case state of
+  SettingsMenuColorModeOpen ->
+    [ H.div_
+        [class_ (ms settingsSubmenuListClass)]
+        [ colorModeChoiceView mode DefaultColorMode "Default"
+        , colorModeChoiceView
+            mode
+            HighContrastColorMode
+            "High Contrast"
+        ]
+    ]
+  _ -> []
+
+-- | One palette in the Color Mode submenu, checked when it
+-- is the palette the page stands in.
+colorModeChoiceView ::
+  ColorMode -> ColorMode -> Text -> View context props Model Action
+colorModeChoiceView standing choice label =
+  H.button_
+    [ class_ (ms settingsMenuItemClass)
+    , onClick (PickColorMode choice)
+    ]
+    [text (ms label')]
+  where
+    label' =
+      if standing == choice
+        then "\10003 " <> label
+        else label
+
+-- | The Settings button's glyph: a gear as a ring with eight
+-- short spokes - an original in the menu-button idiom, drawn
+-- in the button's own colour like the File glyph (ADR 0006).
+gearGlyphSvg :: View context props Model Action
+gearGlyphSvg =
+  S.svg_
+    [ SP.viewBox_ "0 0 24 24"
+    , textProp "fill" "none"
+    , textProp "stroke" "currentColor"
+    , textProp "stroke-width" "2"
+    , textProp "stroke-linecap" "round"
+    ]
+    ( S.circle_ [SP.cx_ "12", SP.cy_ "12", SP.r_ "3.2"]
+        : [ S.line_
+              [ SP.x1_ x1
+              , SP.y1_ y1
+              , SP.x2_ x2
+              , SP.y2_ y2
+              ]
+          | (x1, y1, x2, y2) <- gearSpokes
+          ]
+    )
+
+-- | The gear's eight spokes, as (x1, y1, x2, y2) on the
+-- 24-grid: from the ring's edge outward, at the compass
+-- points and the diagonals between them.
+gearSpokes :: [(MisoString, MisoString, MisoString, MisoString)]
+gearSpokes =
+  [ ("12", "4.5", "12", "7.5")
+  , ("12", "16.5", "12", "19.5")
+  , ("4.5", "12", "7.5", "12")
+  , ("16.5", "12", "19.5", "12")
+  , ("6.7", "6.7", "8.8", "8.8")
+  , ("15.2", "15.2", "17.3", "17.3")
+  , ("17.3", "6.7", "15.2", "8.8")
+  , ("8.8", "15.2", "6.7", "17.3")
+  ]
+
+-- | The Color Mode item's submenu caret: a small filled
+-- triangle pointing right, where the File button's caret
+-- points down - the direction the submenu opens.
+submenuCaretSvg :: View context props Model Action
+submenuCaretSvg =
+  S.svg_
+    [ SP.viewBox_ "0 0 24 24"
+    , textProp "fill" "currentColor"
+    ]
+    [S.path_ [SP.d_ "M8 5l8 7-8 7z"]]
 
 -- | The File button's glyph: a page with a folded corner,
 -- drawn as two strokes - an original in the menu-button

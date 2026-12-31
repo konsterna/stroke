@@ -31,7 +31,7 @@ const bindingBlocks: readonly JsonBlockDefinition[] = [
     message3: '',
     args3: [],
     output: null,
-    colour: 270,
+    style: 'binding_blocks',
     tooltip: 'Give a value a name, and use that name inside the second part. The name only exists there.',
   },
   {
@@ -39,7 +39,7 @@ const bindingBlocks: readonly JsonBlockDefinition[] = [
     message0: '%1',
     args0: [{type: 'field_input', name: 'NAME', text: 'x'}],
     output: null,
-    colour: 270,
+    style: 'binding_blocks',
     tooltip: 'The value of a name: whatever the let that binds this name gave it. The output takes no kind, because a name can stand for any kind of value.',
   },
 ];
@@ -47,7 +47,7 @@ const bindingBlocks: readonly JsonBlockDefinition[] = [
 const bindingToolbox: ToolboxCategory = {
   kind: 'category',
   name: 'Binding',
-  colour: '270',
+  categorystyle: 'binding_category',
   contents: [
     {kind: 'block', type: 'stroke_let'},
     {kind: 'block', type: 'stroke_var'},

@@ -458,6 +458,29 @@ export const fileMenuItem = (label: string): HTMLElement | null =>
 export const menuScrim = (): HTMLElement | null =>
   document.querySelector<HTMLElement>('.menu-scrim');
 
+// The Settings menu (ADR 0030): the gear button, its list and
+// items, and the Color Mode submenu's list and choices - the
+// shell's own elements, like the File menu's, existing only
+// while the menu stands open.
+export const settingsMenuButton = (): HTMLElement | null =>
+  document.querySelector<HTMLElement>('.settings-menu-button');
+
+export const settingsMenuList = (): HTMLElement | null =>
+  document.querySelector<HTMLElement>('.settings-menu-list');
+
+export const settingsMenuItems = (): HTMLElement[] =>
+  Array.from(
+    document.querySelectorAll<HTMLElement>('.settings-menu-list > .settings-menu-item'),
+  );
+
+export const settingsSubmenuList = (): HTMLElement | null =>
+  document.querySelector<HTMLElement>('.settings-submenu-list');
+
+export const settingsSubmenuItems = (): HTMLElement[] =>
+  Array.from(
+    document.querySelectorAll<HTMLElement>('.settings-submenu-list > .settings-menu-item'),
+  );
+
 // The Blockly global of a page the harness opened, read off
 // its window: the compressed distribution the page loads sets
 // it there, and the harness process itself has no Blockly -

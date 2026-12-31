@@ -114,9 +114,17 @@ function addTagToBlock(block: BlockSvg): void {
 // the callback is always standing when a tag changes.
 let tagReportChange: (() => void) | null = null;
 
+// The Color Mode's reach into the sheets (ADR 0030): swap the
+// look's palette and redraw every standing sheet in it. The
+// glue calls this from its mode application; the workspace is
+// the glue's, handed over with the call.
+function applyTagColorMode(mode: StrokeColorMode, workspace: WorkspaceSvg): void {
+  setSheetColorMode(mode);
+  syncTagNotes(workspace);
+}
+
 function installTags(reportChange: () => void): void {
-  tagReportChange = reportChange;
-  // The window's half of every sheet drag: the move and the
+  tagReportChange = reportChange;  // The window's half of every sheet drag: the move and the
   // release arrive here, wherever the pointer has got to.
   window.addEventListener('pointermove', (event) => {
     activeSheetDrag?.sheet.dragTo(event.clientX, event.clientY);

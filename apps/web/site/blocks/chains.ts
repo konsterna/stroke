@@ -61,12 +61,12 @@ type StrokeChainBlock = StrokeBlockSvg & {
   updateShape_: () => void;
 };
 
-// What makes one chain itself: its category's colour, the
+// What makes one chain itself: its category's style, the
 // connection check its rows ask for and its output offers, the
 // word that leads every row after the first, and what it tells
 // the learner it does.
 interface ChainShape {
-  readonly colour: number;
+  readonly style: string;
   readonly check: string;
   readonly leader: string;
   readonly tooltip: string;
@@ -109,7 +109,7 @@ function makeChainBlock(shape: ChainShape): {
     // toolbox entry carries. The gear dialog changes the count
     // from there.
     init: function (this: StrokeChainBlock): void {
-      this.setColour(shape.colour);
+      this.setStyle(shape.style);
       this.setOutput(true, shape.check);
       // A code-defined block's inputs default to inline - the
       // list sets them inline on purpose - but a container's
@@ -289,7 +289,7 @@ const strokeChainContainerBlock = {
   // under a heading. Scaffolding for the gear dialog, never a
   // program.
   init: function (this: StrokeBlockSvg): void {
-    this.setColour(210);
+    this.setStyle('scaffolding_blocks');
     this.appendDummyInput().appendField('chain');
     this.appendStatementInput('STACK');
     this.setTooltip('The rows of the chain, in order.');
@@ -302,7 +302,7 @@ const strokeChainItemBlock = {
   // One row of the dialog's chain. Dragging it into the
   // container adds a row; dragging it out removes one.
   init: function (this: StrokeBlockSvg): void {
-    this.setColour(210);
+    this.setStyle('scaffolding_blocks');
     this.appendDummyInput().appendField('row');
     this.setPreviousStatement(true);
     this.setNextStatement(true);
@@ -312,7 +312,7 @@ const strokeChainItemBlock = {
 };
 
 Blockly.Blocks['stroke_over_chain'] = makeChainBlock({
-  colour: picturesColor,
+  style: picturesStyle,
   check: 'Picture',
   leader: 'over',
   tooltip:
@@ -321,7 +321,7 @@ Blockly.Blocks['stroke_over_chain'] = makeChainBlock({
 });
 
 Blockly.Blocks['stroke_sequence_chain'] = makeChainBlock({
-  colour: soundColor,
+  style: soundStyle,
   check: 'Sound',
   leader: 'then',
   tooltip:
@@ -330,7 +330,7 @@ Blockly.Blocks['stroke_sequence_chain'] = makeChainBlock({
 });
 
 Blockly.Blocks['stroke_together_chain'] = makeChainBlock({
-  colour: soundColor,
+  style: soundStyle,
   check: 'Sound',
   leader: 'with',
   tooltip:
@@ -340,7 +340,7 @@ Blockly.Blocks['stroke_together_chain'] = makeChainBlock({
 });
 
 Blockly.Blocks['stroke_and_chain'] = makeChainBlock({
-  colour: choiceColor,
+  style: choiceStyle,
   check: 'Boolean',
   leader: 'and',
   tooltip:
@@ -351,7 +351,7 @@ Blockly.Blocks['stroke_and_chain'] = makeChainBlock({
 });
 
 Blockly.Blocks['stroke_or_chain'] = makeChainBlock({
-  colour: choiceColor,
+  style: choiceStyle,
   check: 'Boolean',
   leader: 'or',
   tooltip:

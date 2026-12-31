@@ -61,7 +61,7 @@
 // own now, not a dropdown on the color block (ADR 0018) - and
 // its picture takes the row under it.
 
-const picturesColor = 310;
+const picturesStyle = 'pictures_blocks';
 
 // One color of the palette: the name a learner knows it by,
 // the value Blockly serializes for it - the name in capitals,
@@ -143,7 +143,7 @@ const picturesBlocks: readonly JsonBlockDefinition[] = [
     args0: [{type: 'input_value', name: 'RADIUS', check: 'Number'}],
     inputsInline: true,
     output: 'Picture',
-    colour: picturesColor,
+    style: picturesStyle,
     tooltip: 'A filled circle, as wide across as twice the number.',
   },
   {
@@ -155,7 +155,7 @@ const picturesBlocks: readonly JsonBlockDefinition[] = [
     ],
     inputsInline: true,
     output: 'Picture',
-    colour: picturesColor,
+    style: picturesStyle,
     tooltip: 'A filled rectangle: the first number wide, the second tall.',
   },
   {
@@ -167,7 +167,7 @@ const picturesBlocks: readonly JsonBlockDefinition[] = [
     ],
     inputsInline: true,
     output: 'Picture',
-    colour: picturesColor,
+    style: picturesStyle,
     tooltip:
       'A straight line from the middle of the stage to the point the ' +
       'two numbers name: the first across, the second up.',
@@ -181,7 +181,7 @@ const picturesBlocks: readonly JsonBlockDefinition[] = [
     ],
     inputsInline: true,
     output: 'Picture',
-    colour: picturesColor,
+    style: picturesStyle,
     tooltip:
       'A filled triangle: the first number is the width of its base, ' +
       'the second how tall it stands.',
@@ -192,7 +192,7 @@ const picturesBlocks: readonly JsonBlockDefinition[] = [
     args0: [{type: 'input_value', name: 'TEXT', check: 'String'}],
     inputsInline: true,
     output: 'Picture',
-    colour: picturesColor,
+    style: picturesStyle,
     tooltip: 'A piece of text, drawn on the stage as a picture.',
   },
   {
@@ -200,7 +200,7 @@ const picturesBlocks: readonly JsonBlockDefinition[] = [
     message0: 'blank',
     args0: [],
     output: 'Picture',
-    colour: picturesColor,
+    style: picturesStyle,
     tooltip: 'The empty picture: nothing drawn. Overlaying it changes nothing.',
   },
   {
@@ -208,7 +208,7 @@ const picturesBlocks: readonly JsonBlockDefinition[] = [
     message0: 'Memo',
     args0: [],
     output: 'Picture',
-    colour: picturesColor,
+    style: picturesStyle,
     tooltip: 'Memo himself, as a picture: color him, move him, put him on top.',
   },
   {
@@ -223,7 +223,7 @@ const picturesBlocks: readonly JsonBlockDefinition[] = [
     message2: '',
     args2: [],
     output: 'Picture',
-    colour: picturesColor,
+    style: picturesStyle,
     tooltip:
       'Draw the first picture, then the second on top of it: one picture made of both.',
   },
@@ -234,7 +234,7 @@ const picturesBlocks: readonly JsonBlockDefinition[] = [
       {type: 'field_dropdown', name: 'COLOR', options: colorOptions},
     ],
     output: 'Color',
-    colour: picturesColor,
+    style: picturesStyle,
     tooltip: 'A color of the palette, picked by name.',
   },
   {
@@ -247,7 +247,7 @@ const picturesBlocks: readonly JsonBlockDefinition[] = [
     ],
     inputsInline: true,
     output: 'Color',
-    colour: picturesColor,
+    style: picturesStyle,
     tooltip:
       'A color mixed from three numbers: how much red, how much green, ' +
       'how much blue - each from 0 (none) to 255 (the most).',
@@ -266,7 +266,7 @@ const picturesBlocks: readonly JsonBlockDefinition[] = [
     message3: '',
     args3: [],
     output: 'Picture',
-    colour: picturesColor,
+    style: picturesStyle,
     tooltip:
       'Paint a picture in a color. A part that already has a color of its own keeps it.',
   },
@@ -288,7 +288,7 @@ const picturesBlocks: readonly JsonBlockDefinition[] = [
     message3: '',
     args3: [],
     output: 'Picture',
-    colour: picturesColor,
+    style: picturesStyle,
     tooltip: 'Move a picture: right by the first number, up by the second.',
   },
   {
@@ -301,7 +301,7 @@ const picturesBlocks: readonly JsonBlockDefinition[] = [
     message2: '',
     args2: [],
     output: 'Picture',
-    colour: picturesColor,
+    style: picturesStyle,
     tooltip: 'Turn a picture counter-clockwise, by a number of degrees.',
   },
   {
@@ -314,7 +314,7 @@ const picturesBlocks: readonly JsonBlockDefinition[] = [
     message2: '',
     args2: [],
     output: 'Picture',
-    colour: picturesColor,
+    style: picturesStyle,
     tooltip: 'Make a picture bigger or smaller: every size times the number.',
   },
 ];
@@ -322,7 +322,7 @@ const picturesBlocks: readonly JsonBlockDefinition[] = [
 const picturesToolbox: ToolboxCategory = {
   kind: 'category',
   name: 'Pictures',
-  colour: '310',
+  categorystyle: 'pictures_category',
   contents: [
     {
       kind: 'block',

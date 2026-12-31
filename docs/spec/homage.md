@@ -46,9 +46,16 @@ the File menu (ADR 0021), modelled on Scratch's screen menu:
 a menu button with an original document glyph, the word File,
 and a caret, opening a list of exactly the three things a
 learner can do with a project - New, Load from your computer,
-Save to your computer. The modelling is of structure, idiom,
-and behaviour; the glyph and the words are ours, and the bar
-carries no other menus and no project title, as the modelled
+Save to your computer. Beside it stands the Settings menu
+(ADR 0030), in the seat Scratch's arrangement gives it: a gear
+button opening a list whose one item is the Color Mode, with
+a submenu of the two palettes, Default and High Contrast, the
+standing one checked. The mode restyles the blocks and the
+whole chrome as one theme, and it is a shell setting, stored
+in the browser and never in the project file, so the same
+project opens identically on any machine. The modelling is of
+structure, idiom, and behaviour; the glyph and the words are
+ours, and the bar carries no project title, as the modelled
 bar carries none that this phase can honour.
 
 One Scratch furniture piece is absent on purpose, and its seat

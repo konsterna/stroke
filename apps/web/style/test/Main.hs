@@ -17,13 +17,24 @@ import Stroke.Web.Classes
   , pictureClass
   , playSoundClass
   , rightColumnClass
+  , settingsMenuButtonClass
+  , settingsMenuClass
+  , settingsMenuItemClass
+  , settingsMenuListClass
+  , settingsSubmenuListClass
   , soundControlsClass
   , stageClass
   , tempoButtonClass
   , tempoClass
   , toolbarClass
   )
-import Stroke.Web.Styles (shellCss)
+import Stroke.Web.Styles
+  ( buttonTextOnToolbarGroundHc
+  , memoTealHcComponents
+  , shellBorderHcComponents
+  , shellCss
+  , toolbarGroundHcComponents
+  )
 import System.Exit (exitFailure)
 import System.IO (hPutStrLn, stderr)
 
@@ -74,6 +85,24 @@ main = do
         , ("the file menu item is styled", Text.isInfixOf ("." <> fileMenuItemClass) shellCss)
         , ("menu scrim class is the shared constant", menuScrimClass == "menu-scrim")
         , ("the menu scrim is styled", Text.isInfixOf ("." <> menuScrimClass) shellCss)
+        , ("settings menu class is the shared constant", settingsMenuClass == "settings-menu")
+        , ("the settings menu is styled", Text.isInfixOf ("." <> settingsMenuClass) shellCss)
+        , ("settings menu button class is the shared constant", settingsMenuButtonClass == "settings-menu-button")
+        , ("the settings menu button is styled", Text.isInfixOf ("." <> settingsMenuButtonClass) shellCss)
+        , ("settings menu list class is the shared constant", settingsMenuListClass == "settings-menu-list")
+        , ("the settings menu list is styled", Text.isInfixOf ("." <> settingsMenuListClass) shellCss)
+        , ("settings menu item class is the shared constant", settingsMenuItemClass == "settings-menu-item")
+        , ("the settings menu item is styled", Text.isInfixOf ("." <> settingsMenuItemClass) shellCss)
+        , ("settings submenu list class is the shared constant", settingsSubmenuListClass == "settings-submenu-list")
+        , ("the settings submenu list is styled", Text.isInfixOf ("." <> settingsSubmenuListClass) shellCss)
+        , ("the high-contrast rules hang from the root class", Text.isInfixOf "html.stroke-high-contrast" shellCss)
+        , ("the high-contrast toolbar ground is rendered", Text.isInfixOf "#607c24" shellCss)
+        , ("the high-contrast button teal is rendered", Text.isInfixOf "#18695d" shellCss)
+        , ("the high-contrast border is rendered", Text.isInfixOf "#546a8c" shellCss)
+        , ("white on the high-contrast toolbar ground passes 4.5 to 1", contrastRatio buttonTextOnToolbarGroundHc toolbarGroundHcComponents >= 4.5)
+        , ("white on the high-contrast button teal passes 4.5 to 1", contrastRatio buttonTextOnToolbarGroundHc memoTealHcComponents >= 4.5)
+        , ("the high-contrast border passes 3 to 1 on white", contrastRatio shellBorderHcComponents (255, 255, 255) >= 3.0)
+        , ("the high-contrast border passes 3 to 1 on the shell ground", contrastRatio shellBorderHcComponents (234, 243, 255) >= 3.0)
         , ("no Blockly selector is generated", not (Text.isInfixOf ".blockly" shellCss))
         ]
   case filter (not . snd) checks of
@@ -81,3 +110,30 @@ main = do
     failures -> do
       mapM_ (hPutStrLn stderr . ("FAILED: " <>) . fst) failures
       exitFailure
+
+-- | The WCAG contrast ratio between two colours given as
+-- 8-bit components: the relative luminances, the lighter
+-- over the darker, each with the standard's 0.05 lift. This
+-- is the arithmetic ADR 0030's floor is stated in, computed
+-- here from the palette's own exported components, so the
+-- check reads the same numbers the stylesheet renders.
+contrastRatio :: (Integer, Integer, Integer) -> (Integer, Integer, Integer) -> Double
+contrastRatio first second =
+  (lighter + 0.05) / (darker + 0.05)
+  where
+    firstLuminance = relativeLuminance first
+    secondLuminance = relativeLuminance second
+    lighter = max firstLuminance secondLuminance
+    darker = min firstLuminance secondLuminance
+
+-- | A colour's relative luminance, per WCAG: each channel
+-- linearized out of its sRGB curve, then weighted.
+relativeLuminance :: (Integer, Integer, Integer) -> Double
+relativeLuminance (red, green, blue) =
+  0.2126 * linear red + 0.7152 * linear green + 0.0722 * linear blue
+  where
+    linear component =
+      let value = fromIntegral component / 255
+       in if value <= 0.03928
+            then value / 12.92
+            else ((value + 0.055) / 1.055) ** 2.4

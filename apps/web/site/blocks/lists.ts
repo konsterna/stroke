@@ -69,7 +69,7 @@ type StrokeListBlock = StrokeBlockSvg & {
   updateShape_: () => void;
 };
 
-const listsColour = 345;
+const listsStyle = 'lists_blocks';
 
 // Which value connection each dialog item stands for, recorded
 // by saveConnections and read back by compose, so a value
@@ -86,7 +86,7 @@ const strokeListBlock = {
   // hands out - and the gear dialog changes the count from
   // there.
   init: function (this: StrokeListBlock): void {
-    this.setColour(listsColour);
+    this.setStyle(listsStyle);
     this.setOutput(true, 'Array');
     this.setInputsInline(true);
     this.setTooltip(
@@ -261,7 +261,7 @@ const strokeListContainerBlock = {
   // under a heading. Scaffolding for the gear dialog, never a
   // program.
   init: function (this: StrokeBlockSvg): void {
-    this.setColour(listsColour);
+    this.setStyle(listsStyle);
     this.appendDummyInput().appendField('list');
     this.appendStatementInput('STACK');
     this.setTooltip('The items of the list, in order.');
@@ -274,7 +274,7 @@ const strokeListItemBlock = {
   // One item of the dialog's list. Dragging it into the
   // container adds an item; dragging it out removes one.
   init: function (this: StrokeBlockSvg): void {
-    this.setColour(listsColour);
+    this.setStyle(listsStyle);
     this.appendDummyInput().appendField('item');
     this.setPreviousStatement(true);
     this.setNextStatement(true);
@@ -302,7 +302,7 @@ const listsBlocks: readonly JsonBlockDefinition[] = [
     message3: '',
     args3: [],
     output: 'Array',
-    colour: listsColour,
+    style: listsStyle,
     tooltip:
       'Use a function on every item of a list: the list of its answers, in the same order.',
   },
@@ -318,7 +318,7 @@ const listsBlocks: readonly JsonBlockDefinition[] = [
     message3: '',
     args3: [],
     output: 'Array',
-    colour: listsColour,
+    style: listsStyle,
     tooltip:
       'Keep the items of a list a function answers true for: the kept items, in the same order.',
   },
@@ -337,7 +337,7 @@ const listsBlocks: readonly JsonBlockDefinition[] = [
     message4: '',
     args4: [],
     output: null,
-    colour: listsColour,
+    style: listsStyle,
     tooltip:
       'Fold a list into one value: start from a value, and use a function on the running answer and each item, in order.',
   },
@@ -346,7 +346,7 @@ const listsBlocks: readonly JsonBlockDefinition[] = [
 const listsToolbox: ToolboxCategory = {
   kind: 'category',
   name: 'Lists',
-  colour: '345',
+  categorystyle: 'lists_category',
   contents: [
     {
       kind: 'block',

@@ -55,6 +55,8 @@ interface StrokeDriver {
   reloadFacts: () => Promise<{
     consoleText: string | null;
     blockCount: number;
+    highContrastRoot: boolean;
+    storedColorMode: string | null;
   }>;
   finish: (failures: number) => Promise<void>;
 }
@@ -151,6 +153,8 @@ export async function setNarrowViewport(narrow: boolean): Promise<void> {
 export async function reloadFacts(): Promise<{
   consoleText: string | null;
   blockCount: number;
+  highContrastRoot: boolean;
+  storedColorMode: string | null;
 }> {
   return driver.__strokeReloadFacts();
 }

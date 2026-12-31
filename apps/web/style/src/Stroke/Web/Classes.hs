@@ -29,6 +29,11 @@ module Stroke.Web.Classes
   , fileMenuButtonClass
   , fileMenuListClass
   , fileMenuItemClass
+  , settingsMenuClass
+  , settingsMenuButtonClass
+  , settingsMenuListClass
+  , settingsMenuItemClass
+  , settingsSubmenuListClass
   , menuScrimClass
   , buildStampClass
   , rightColumnClass
@@ -111,6 +116,32 @@ fileMenuListClass = "file-menu-list"
 -- | The class of one item in the File menu's list.
 fileMenuItemClass :: Text
 fileMenuItemClass = "file-menu-item"
+
+-- | The class of the Settings menu's wrapper in the toolbar
+-- (ADR 0030): the gear button and, when the menu is open, its
+-- list, positioned against the button - the File menu's form,
+-- in the seat Scratch's arrangement gives it.
+settingsMenuClass :: Text
+settingsMenuClass = "settings-menu"
+
+-- | The class of the Settings menu's button: an original gear
+-- glyph and a caret, in the toolbar's menu-button form.
+settingsMenuButtonClass :: Text
+settingsMenuButtonClass = "settings-menu-button"
+
+-- | The class of the Settings menu's open list: the menu's
+-- items, dropped below the gear button.
+settingsMenuListClass :: Text
+settingsMenuListClass = "settings-menu-list"
+
+-- | The class of one item in the Settings menu's list.
+settingsMenuItemClass :: Text
+settingsMenuItemClass = "settings-menu-item"
+
+-- | The class of the Color Mode item's submenu: the two
+-- palettes' names, standing to the item's right (ADR 0030).
+settingsSubmenuListClass :: Text
+settingsSubmenuListClass = "settings-submenu-list"
 
 -- | The class of the scrim behind an open menu: a transparent
 -- element over the whole page whose one job is to catch the

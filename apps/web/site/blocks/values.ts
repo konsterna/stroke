@@ -4,13 +4,15 @@
 // palette order. The types are in defs.ts, loaded before this
 // file.
 
+const valuesStyle = 'values_blocks';
+
 const valuesBlocks: readonly JsonBlockDefinition[] = [
   {
     type: 'stroke_number',
     message0: '%1',
     args0: [{type: 'field_number', name: 'NUM', value: 0}],
     output: 'Number',
-    colour: 230,
+    style: valuesStyle,
     tooltip: 'A number. Stroke numbers are exact: 1 / 3 is a third, not 0.333...',
   },
   {
@@ -18,7 +20,7 @@ const valuesBlocks: readonly JsonBlockDefinition[] = [
     message0: '"%1"',
     args0: [{type: 'field_input', name: 'TEXT', text: 'hello'}],
     output: 'String',
-    colour: 230,
+    style: valuesStyle,
     tooltip: 'A piece of text.',
   },
   {
@@ -35,7 +37,7 @@ const valuesBlocks: readonly JsonBlockDefinition[] = [
       },
     ],
     output: 'Boolean',
-    colour: 230,
+    style: valuesStyle,
     tooltip: 'True or false: the kind of value an if block chooses with.',
   },
 ];
@@ -43,7 +45,7 @@ const valuesBlocks: readonly JsonBlockDefinition[] = [
 const valuesToolbox: ToolboxCategory = {
   kind: 'category',
   name: 'Values',
-  colour: '230',
+  categorystyle: 'values_category',
   contents: [
     {kind: 'block', type: 'stroke_number'},
     {kind: 'block', type: 'stroke_text'},

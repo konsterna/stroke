@@ -19,6 +19,7 @@ import {
 } from './harness.mts';
 import {
   runCategoryStripChecks,
+  runSettingsMenuChecks,
   runNarrowLayoutChecks,
   runToolbarAndFileMenuChecks,
 } from './shell.mts';
@@ -54,6 +55,7 @@ async function main(): Promise<void> {
   await runActivityChecks(outcomes, workspace);
   await runExampleChecks(outcomes, workspace);
   runCategoryStripChecks(outcomes);
+  await runSettingsMenuChecks(outcomes, workspace);
   await runNarrowLayoutChecks(outcomes, workspace);
 
   if (pageErrors.length > 0) {

@@ -61,13 +61,16 @@ import Stroke.Web.Present (presentTags, presentWorkspace, startingDisplay)
 import Stroke.Web.Types
   ( Action (..)
   , ActivityState (..)
+  , ColorMode (..)
   , Display (..)
   , FileMenuState (..)
   , Model (..)
+  , SettingsMenuState (..)
   )
 import Stroke.Web.View (viewModel)
 import Stroke.Web.Wire
   ( activityTickSubscription
+  , applyColorMode
   , downloadProject
   , emptyWorkspaceJson
   , loadProjectIntoEditor
@@ -75,6 +78,7 @@ import Stroke.Web.Wire
   , projectFileSubscription
   , projectLoadFailedMessage
   , readBuildStamp
+  , readColorMode
   , sendTagReports
   , showAlert
   , stageClickSubscription
@@ -89,16 +93,17 @@ import Stroke.Web.Wire
 main :: IO ()
 main = do
   stamp <- readBuildStamp
-  startApp defaultEvents (app stamp)
+  mode <- readColorMode
+  startApp defaultEvents (app stamp mode)
 
 -- | The shell as a Miso component: initial model, update, view,
 -- and the subscription that connects the editor. The build
 -- stamp is the view's, not the model's: it never changes while
 -- the page lives, so it is not state - it is a fact about the
 -- page, handed to the view once.
-app :: Text -> App Model Action
-app stamp =
-  (component initialModel updateModel (viewModel stamp))
+app :: Text -> ColorMode -> App Model Action
+app stamp mode =
+  (component (initialModel mode) updateModel (viewModel stamp))
     { subs =
         [ workspaceSubscription
         , projectFileSubscription
@@ -110,11 +115,13 @@ app stamp =
 -- | The starting model: no program has been reported yet, the
 -- menu is closed, the workspace on record is the empty one
 -- the editor starts with, and the tempo is the starting one.
-initialModel :: Model
-initialModel =
+initialModel :: ColorMode -> Model
+initialModel mode =
   Model
     { display = WaitingForProgram
     , fileMenu = FileMenuClosed
+    , settingsMenu = SettingsMenuClosed
+    , colorMode = mode
     , currentWorkspace = emptyWorkspaceJson
     , activity = NoActivity
     , tempo = defaultTempo
@@ -170,10 +177,30 @@ updateModel action = case action of
         { fileMenu = case fileMenu model of
             FileMenuClosed -> FileMenuOpen
             FileMenuOpen -> FileMenuClosed
+        , settingsMenu = SettingsMenuClosed
         }
   CloseFileMenu -> do
     model <- use this
     this .= model {fileMenu = FileMenuClosed}
+  ToggleSettingsMenu -> do
+    model <- use this
+    this
+      .= model
+        { settingsMenu = case settingsMenu model of
+            SettingsMenuClosed -> SettingsMenuOpen
+            _ -> SettingsMenuClosed
+        , fileMenu = FileMenuClosed
+        }
+  CloseSettingsMenu -> do
+    model <- use this
+    this .= model {settingsMenu = SettingsMenuClosed}
+  OpenColorModeMenu -> do
+    model <- use this
+    this .= model {settingsMenu = SettingsMenuColorModeOpen}
+  PickColorMode picked -> do
+    model <- use this
+    this .= model {colorMode = picked, settingsMenu = SettingsMenuClosed}
+    io_ (applyColorMode picked)
   NewProject -> do
     model <- use this
     this .= model {fileMenu = FileMenuClosed}

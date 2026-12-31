@@ -240,7 +240,12 @@ async function main(): Promise<void> {
   );
   await context.exposeFunction(
     '__strokeReloadFacts',
-    async (): Promise<{consoleText: string | null; blockCount: number}> => {
+    async (): Promise<{
+      consoleText: string | null;
+      blockCount: number;
+      highContrastRoot: boolean;
+      storedColorMode: string | null;
+    }> => {
       const second = await context.newPage();
       try {
         await second.goto(origin);
@@ -260,17 +265,24 @@ async function main(): Promise<void> {
           previous = consoleText;
           await second.waitForTimeout(250);
         }
-        const blockCount = await second.evaluate(() => {
+        const facts = await second.evaluate(() => {
           const workspace = (
             window as unknown as {
               strokeWorkspace?: {getAllBlocks: (ordered: boolean) => unknown[]};
             }
           ).strokeWorkspace;
-          return workspace === undefined
-            ? -1
-            : workspace.getAllBlocks(false).length;
+          return {
+            blockCount:
+              workspace === undefined
+                ? -1
+                : workspace.getAllBlocks(false).length,
+            highContrastRoot: document.documentElement.classList.contains(
+              'stroke-high-contrast',
+            ),
+            storedColorMode: window.localStorage.getItem('stroke.color-mode'),
+          };
         });
-        return {consoleText, blockCount};
+        return {consoleText, ...facts};
       } finally {
         await second.close();
       }

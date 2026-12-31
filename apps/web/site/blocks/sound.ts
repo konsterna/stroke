@@ -58,7 +58,7 @@
 // number: it gives the sound inside a waveform - a timbre -
 // and where waves nest, the outer one wins.
 
-const soundColor = 85;
+const soundStyle = 'sound_blocks';
 
 const soundBlocks: readonly JsonBlockDefinition[] = [
   {
@@ -70,7 +70,7 @@ const soundBlocks: readonly JsonBlockDefinition[] = [
     ],
     inputsInline: true,
     output: 'Sound',
-    colour: soundColor,
+    style: soundStyle,
     tooltip:
       'A note: the first number is its pitch (a MIDI note number - ' +
       '60 is middle C), the second how many beats it sounds for.',
@@ -111,7 +111,7 @@ const soundBlocks: readonly JsonBlockDefinition[] = [
     ],
     inputsInline: true,
     output: 'Number',
-    colour: soundColor,
+    style: soundStyle,
     tooltip:
       'A pitch chosen by name: the note name and its octave. ' +
       'It is the MIDI number of that name - C4, middle C, is 60 - ' +
@@ -123,7 +123,7 @@ const soundBlocks: readonly JsonBlockDefinition[] = [
     args0: [{type: 'input_value', name: 'BEATS', check: 'Number'}],
     inputsInline: true,
     output: 'Sound',
-    colour: soundColor,
+    style: soundStyle,
     tooltip: 'Silence, for the number of beats: time passing with no note in it.',
   },
   {
@@ -138,7 +138,7 @@ const soundBlocks: readonly JsonBlockDefinition[] = [
     message2: '',
     args2: [],
     output: 'Sound',
-    colour: soundColor,
+    style: soundStyle,
     tooltip:
       'A melody: the first sound, then the second starts when the first ends.',
   },
@@ -152,7 +152,7 @@ const soundBlocks: readonly JsonBlockDefinition[] = [
     message2: '',
     args2: [],
     output: 'Sound',
-    colour: soundColor,
+    style: soundStyle,
     tooltip:
       'A chord: the two sounds start together, and the whole lasts ' +
       'as long as the longer of them.',
@@ -167,7 +167,7 @@ const soundBlocks: readonly JsonBlockDefinition[] = [
     message2: '',
     args2: [],
     output: 'Sound',
-    colour: soundColor,
+    style: soundStyle,
     tooltip:
       'Shift every pitch of a sound by the number of semitones: ' +
       'up for a positive number, down for a negative one.',
@@ -192,7 +192,7 @@ const soundBlocks: readonly JsonBlockDefinition[] = [
     message2: '',
     args2: [],
     output: 'Sound',
-    colour: soundColor,
+    style: soundStyle,
     tooltip:
       'Hear the sound inside in the chosen waveform - its timbre: ' +
       'sine is smooth and plain, triangle soft, square bright. ' +
@@ -203,7 +203,7 @@ const soundBlocks: readonly JsonBlockDefinition[] = [
 const soundToolbox: ToolboxCategory = {
   kind: 'category',
   name: 'Sound',
-  colour: '85',
+  categorystyle: 'sound_category',
   contents: [
     {
       kind: 'block',
