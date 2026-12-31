@@ -402,10 +402,15 @@ export async function runActivityChecks(
   // Turbo Mode (ADR 0031): the same ticker, sped up. The
   // Edit menu's item turns the mode on; the run then takes
   // only the page's own timer for company - no ticks are
-  // delivered by hand - and in about a second of it the model
-  // must far outrun the plain rate, which the same second
-  // would carry to about thirty-six. The mode is stood down
-  // again afterwards, so the checks that follow run unturboed.
+  // delivered by hand - and the count must pass 150 well
+  // inside the five seconds the plain rate's own interval
+  // (1000/30 ms a step) needs for those steps. The count is
+  // polled for with patience - how fast a loaded machine
+  // lands its bursts is the machine's business, not the
+  // claim's - and the elapsed time is what is asserted
+  // against the floor, with a second to spare. The mode is
+  // stood down again afterwards, so the checks that follow
+  // run unturboed.
   workspace.clear();
   tickerActivity(workspace);
   outcomes.push(
@@ -428,14 +433,24 @@ export async function runActivityChecks(
     ),
   );
   activityControl('▶ Run')?.click();
-  await sleep(1200);
+  const turboStart = Date.now();
+  let turboCount = consoleValue() ?? 0;
+  const turboPatience = Date.now() + 10000;
+  while (turboCount <= 150 && Date.now() < turboPatience) {
+    await sleep(25);
+    turboCount = consoleValue() ?? 0;
+  }
+  const turboElapsed = Date.now() - turboStart;
+  const tickerControlsAtRead = activityControlLabels().join('|');
   activityControl('■ Stop')?.click();
   outcomes.push(
     checkNow(
       'a turboed run outruns the plain rate',
-      (consoleValue() ?? 0) > 150,
-      `the model reached ${consoleValue()} on the timer alone; ` +
-        'the plain rate reaches about 36 in the same time',
+      turboCount > 150 && turboElapsed < 4000,
+      `the model reached ${turboCount} in ${turboElapsed} ms ` +
+        'on the timer alone; the plain rate needs five seconds ' +
+        'of its own interval to pass 150 ' +
+        `[controls at read: ${tickerControlsAtRead}]`,
     ),
   );
   editMenuButton()?.click();
@@ -452,6 +467,52 @@ export async function runActivityChecks(
       () => !turboModeFlag(),
     ),
   );
+
+  // A report is not always an edit. The glue hands the shell
+  // the workspace's serialization on every change it hears,
+  // and a build's own events can still be settling when Run
+  // is pressed, so a late report may name the very workspace
+  // the shell already holds. Such a repeat is not an edit and
+  // must not stop a run (ADR 0026, as amended): the run below
+  // is driven, reported at with its own serialization, and
+  // driven again - it must stand past where the driving left
+  // it, still live, the repeat having moved nothing.
+  workspace.clear();
+  tickerActivity(workspace);
+  outcomes.push(
+    await expectConsole(
+      'the repeat-report ticker shows its starting model',
+      '= 0',
+    ),
+  );
+  activityControl('▶ Run')?.click();
+  activityTick();
+  activityTick();
+  activityTick();
+  outcomes.push(
+    await expectCondition(
+      'the repeat-report run is live and driven',
+      'the model passes the three delivered ticks',
+      () => (consoleValue() ?? 0) >= 3,
+    ),
+  );
+  const driven = consoleValue() ?? 0;
+  workspaceChangedCallback()(
+    JSON.stringify(
+      pageBlockly(window).serialization.workspaces.save(workspace),
+    ),
+  );
+  activityTick();
+  outcomes.push(
+    await expectCondition(
+      'an identical report is not an edit and does not stop the run',
+      'the model stands past the driven point and Stop still stands',
+      () =>
+        (consoleValue() ?? 0) > driven &&
+        activityControlLabels().includes('■ Stop'),
+    ),
+  );
+  activityControl('■ Stop')?.click();
 
   // A refusal inside a run: the refusing activity has no
   // case for a click, so delivering one stops the run and
